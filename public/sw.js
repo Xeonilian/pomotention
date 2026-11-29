@@ -4,6 +4,7 @@
 // v14: /sounds/ Range 从整文件缓存切片，避免媒体双轨分段重复上网
 // v15: /assets/ 禁 HTML 入缓存；命中缓存时拒 text/html，保留 SWR（弱网仍用旧包）
 // 本文件可增 REFRESH_APP，但勿轻易改 CACHE_VERSION：换代会删旧包，弱网易空窗
+// 策略（不升 CACHE_VERSION）：普通 navigate 改回「有壳先出本地 + 后台刷新」；文档失败不回空 503
 const CACHE_VERSION = "v15";
 const CACHE_NAME = `pomotention-cache-${CACHE_VERSION}`;
 
@@ -19,6 +20,7 @@ const APP_SHELL_REQUIRED = ["/", "/index.html"];
 const APP_SHELL_OPTIONAL = APP_SHELL.filter((u) => !APP_SHELL_REQUIRED.includes(u));
 
 const FILE_TIMEOUT_MS = 15000;
+/** 无本地壳时才等网；有壳的后台刷新也用此时限 */
 const NAVIGATE_NETWORK_MS = 8000;
 /** 手动拉新：弱网单文件耐心等 */
 const REFRESH_FILE_TIMEOUT_MS = 90000;
@@ -316,19 +318,80 @@ function assetsStaleWhileRevalidate(request) {
   });
 }
 
+/** SPA 壳：/settings 等路由不会进 cache，不能 match(request) */
+async function matchAppShellHtml() {
+  return (
+    (await caches.match("/index.html", { ignoreSearch: true })) ||
+    (await caches.match("/", { ignoreSearch: true })) ||
+    null
+  );
+}
+
+/** 把成功的导航 HTML 写入壳键，供下次软刷新 / 离线命中 */
+async function putAppShellHtml(response) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put("/index.html", response.clone());
+    await cache.put("/", response.clone());
+  } catch (err) {
+    console.warn("[SW] putAppShellHtml failed:", err);
+  }
+}
+
+/** 无壳且网络也失败：仍回 HTML，避免掉进浏览器系统「无法联网」页后刷也出不来 */
+function navigateOfflineFallbackHtml() {
+  const html =
+    "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\"/>" +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"/>' +
+    "<title>Pomotention</title>" +
+    "<style>body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.5}" +
+    "button{font-size:1rem;padding:.5rem 1rem}</style></head><body>" +
+    "<p>本地壳暂不可用，且当前无法连网。</p>" +
+    "<p>请检查网络后重试；或退出应用再从主屏幕打开。</p>" +
+    '<button type="button" onclick="location.reload()">重试</button>' +
+    "</body></html>";
+  return new Response(html, {
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+/** 无本地壳时：短超时网络；成功则回写壳。仅作兜底，普通路径走 navigateShellFirst */
 async function navigateNetworkFirst(request) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), NAVIGATE_NETWORK_MS);
   try {
     const response = await fetch(request, { signal: controller.signal });
     clearTimeout(timer);
-    if (response && response.ok) return response;
+    if (response && response.ok) {
+      await putAppShellHtml(response);
+      return response;
+    }
   } catch {
     clearTimeout(timer);
   }
   const cached = (await matchAppShellHtml()) || (await caches.match(request));
   if (cached) return cached;
-  return new Response("", { status: 503, statusText: "Offline" });
+  return navigateOfflineFallbackHtml();
+}
+
+/** 有壳先出本地（不挡离线软刷新），后台再尝试更新壳；无壳才等网 */
+async function navigateShellFirst(request) {
+  const cached = (await matchAppShellHtml()) || (await caches.match(request));
+  if (cached) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), NAVIGATE_NETWORK_MS);
+    fetch(request, { signal: controller.signal })
+      .then((response) => {
+        clearTimeout(timer);
+        if (response && response.ok) return putAppShellHtml(response);
+      })
+      .catch(() => {
+        clearTimeout(timer);
+      });
+    return cached;
+  }
+  return navigateNetworkFirst(request);
 }
 
 /** 消费一次性标记；只有客户端在 REFRESH_APP 成功后写入，与普通冷启动 / 纯 SW 升级无关 */
@@ -342,15 +405,6 @@ async function consumeCacheFirstNavFlag() {
   } catch {
     return false;
   }
-}
-
-/** SPA 壳：/settings 等路由不会进 cache，不能 match(request) */
-async function matchAppShellHtml() {
-  return (
-    (await caches.match("/index.html", { ignoreSearch: true })) ||
-    (await caches.match("/", { ignoreSearch: true })) ||
-    null
-  );
 }
 
 /**
@@ -457,7 +511,7 @@ self.addEventListener("fetch", (event) => {
         if (await consumeCacheFirstNavFlag()) {
           return navigateAfterManualRefresh(request);
         }
-        return navigateNetworkFirst(request);
+        return navigateShellFirst(request);
       })(),
     );
     return;
