@@ -30,6 +30,7 @@
         v-model="content"
         class="task-textarea"
         @keydown="handleKeydown"
+        @input="onTextareaInput"
         @blur="handleTextareaBlur"
         :title="'激活时Esc退出编辑'"
         style="position: relative; z-index: 1"
@@ -95,10 +96,118 @@ const content = ref(props.initialContent);
 const hasContent = computed(() => (content.value || "").trim().length > 1);
 const isEditing = ref(false);
 const textarea = ref<HTMLTextAreaElement | null>(null);
+// 桌面：写满可视区后垫的底部空白（px）；退出编辑清零
+const breathPadPx = ref(0);
 // 进入编辑瞬间的文案快照：无改动则 blur / 同步钩子不写 store、不标 unsynced
 const editSessionBaseline = ref("");
 // 本次进入编辑时的 `#` 标题；只有用户改过才回写 activity.title
 const headingAtEditStart = ref<string | null>(null);
+
+/** mirror 测光标在内容里的 top（相对 padding box），失败返回 null */
+function measureTextareaCaretTop(ta: HTMLTextAreaElement): number | null {
+  const pos = ta.selectionEnd;
+  const cs = getComputedStyle(ta);
+  const mirror = document.createElement("div");
+  const marker = document.createElement("span");
+  mirror.setAttribute("aria-hidden", "true");
+  mirror.style.cssText =
+    "position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;word-wrap:break-word;height:auto;";
+  const copyKeys = [
+    "direction",
+    "boxSizing",
+    "width",
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+    "paddingLeft",
+    "borderTopWidth",
+    "borderRightWidth",
+    "borderBottomWidth",
+    "borderLeftWidth",
+    "fontStyle",
+    "fontVariant",
+    "fontWeight",
+    "fontSize",
+    "fontFamily",
+    "lineHeight",
+    "letterSpacing",
+    "textTransform",
+    "textAlign",
+    "textIndent",
+  ] as const;
+  for (const key of copyKeys) {
+    mirror.style[key] = cs[key];
+  }
+  // 宽度用内容盒，避免滚动条差导致换行不一致
+  mirror.style.width = `${ta.clientWidth}px`;
+  mirror.textContent = ta.value.slice(0, pos);
+  marker.textContent = "\u200b";
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  const top = marker.offsetTop;
+  mirror.remove();
+  return top;
+}
+
+/**
+ * 桌面：写满后垫约 ⅓ 高度空白，并把滚动上推，让空白露在光标下方
+ *（只垫不滚的话，浏览器仍把光标贴底，空白永远在视口外）
+ */
+function syncBreathPad() {
+  const ta = textarea.value;
+  if (!ta || isMobile.value) return;
+
+  const prevBreath = breathPadPx.value;
+  const viewH = ta.clientHeight;
+  // scrollHeight 含已垫空白，扣掉再判断是否撑满
+  const full = ta.scrollHeight - prevBreath > viewH + 1;
+  const next = full ? Math.round(viewH / 3) : 0;
+
+  if (next !== prevBreath) {
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    breathPadPx.value = next;
+    ta.style.paddingBottom = next > 0 ? `${next}px` : "";
+    try {
+      ta.setSelectionRange(start, end);
+    } catch {
+      /* 某些环境可能不支持 */
+    }
+  }
+
+  if (next > 0) {
+    // 等浏览器先把光标滚进视口，再上推露出底部空白
+    requestAnimationFrame(() => revealBreathBelowCaret(ta, next));
+  }
+}
+
+/** 若光标落在视口底部 breath 带内，增加 scrollTop，把空白露出来 */
+function revealBreathBelowCaret(ta: HTMLTextAreaElement, breath: number) {
+  if (!ta.isConnected || breathPadPx.value <= 0) return;
+  const lineH = Number.parseFloat(getComputedStyle(ta).lineHeight) || 22;
+  const caretTop = measureTextareaCaretTop(ta);
+  const maxScroll = Math.max(0, ta.scrollHeight - ta.clientHeight);
+  if (caretTop == null) {
+    // 回退：在文末则滚到底，直接露出 padding
+    if (ta.selectionEnd >= ta.value.length) ta.scrollTop = maxScroll;
+    return;
+  }
+  const caretBottomInView = caretTop - ta.scrollTop + lineH;
+  const limit = ta.clientHeight - breath;
+  if (caretBottomInView > limit) {
+    ta.scrollTop = Math.min(maxScroll, ta.scrollTop + (caretBottomInView - limit));
+  }
+}
+
+function clearBreathPad() {
+  breathPadPx.value = 0;
+  const ta = textarea.value;
+  if (ta) ta.style.paddingBottom = "";
+}
+
+function onTextareaInput() {
+  syncBreathPad();
+}
 
 const splitNotes = computed(() => splitTaskNotes(content.value || ""));
 const noteBlocks = computed(() => splitNotes.value.notes);
@@ -194,6 +303,8 @@ const startEditing = () => {
         }
         ta.focus();
         flashCaretFlash(ta);
+        // 长文进入编辑时若已撑满，立刻垫空白
+        syncBreathPad();
       }
     }, delay);
   });
@@ -201,6 +312,7 @@ const startEditing = () => {
 
 const stopEditing = () => {
   isEditing.value = false;
+  clearBreathPad();
   if (isMobile.value) {
     settingStore.settings.showPlanner = true;
     settingStore.settings.topHeight = savedTopHeight.value;
@@ -299,14 +411,12 @@ defineExpose({
 .task-record {
   width: 100%;
   height: 100%;
-  overflow: auto;
 }
 
 .task-record-preview {
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  padding-bottom: 8px;
   box-sizing: border-box;
 }
 
@@ -321,7 +431,7 @@ defineExpose({
 .task-textarea {
   width: calc(100% - 10px);
   /* 扣除上下 margin(2+4) 与底部预留，避免撑出父级滚动条、在 area 右侧留缝 */
-  height: calc(100% - env(safe-area-inset-bottom) - 14px);
+  height: calc(100% - env(safe-area-inset-bottom));
   margin: 2px 2px 0px 6px;
   padding: 6px 12px;
   border-radius: 12px;
