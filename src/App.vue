@@ -31,6 +31,7 @@ import { resumeSharedAudioAfterForegroundAsync } from "@/core/sounds";
 import { bootMark } from "@/bootTiming";
 import { clearBootRecoveryFlags } from "@/composables/platform/chunkReloadGuard";
 import { beginBootNonAudioPhase } from "@/core/platform/bootFetchQueue";
+import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
 
 const shouldLogAppDebug = ["1", "true"].includes(
   String(import.meta.env.VITE_APP_DEBUG_LOG ?? "")
@@ -95,6 +96,9 @@ onMounted(async () => {
     // 1. 初始化本地数据
     await dataStore.loadAllData();
     bootMark("app-data-loaded");
+
+    // 周期 Project：命中日补一条根 Activity（幂等；须在 loadAllData 之后，否则幂等检查读空表）
+    ensureRepeatActivities();
 
     // 3. 本地模式：进 Home 前先挂 Auth（Login 成功后可补挂）；勿等预热后再订，避免首页弹窗误成「未登录」
     if (settingStore.settings.localOnlyMode) {
