@@ -68,7 +68,6 @@
             </div>
           </div>
         </template>
-        <div v-else class="review-empty">选个时间段再回顾</div>
       </div>
 
       <!-- 图表区域 -->
@@ -355,11 +354,6 @@ function handleConfigUpdate(index: number, newConfig: ChartConfig) {
 }
 
 .review-absent--none {
-  color: var(--color-text-secondary);
-}
-
-.review-empty {
-  font-size: 13px;
   color: var(--color-text-secondary);
 }
 

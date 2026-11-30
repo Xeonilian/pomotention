@@ -5,7 +5,8 @@
     v-if="centeredPanel"
     v-model:show="show"
     preset="card"
-    title="项目 / 周期规则"
+    title="项目规则"
+    :closable="false"
     class="project-attach-modal"
     :style="{ width: 'fit-content', maxWidth: 'min(340px, 92vw)' }"
     :mask-closable="true"
@@ -38,7 +39,9 @@
       </span>
     </template>
     <div ref="panelRef" class="project-attach__panel">
+      <!-- v-if=show：popover 内容关闭后常驻，每次打开重挂载，草稿/搜索回到当下规则 -->
       <ProjectAttachPanel
+        v-if="show"
         :activity-id="activityId"
         :project-id="projectId"
         :tag-strip-visible="tagStripVisible"
@@ -91,6 +94,9 @@ const panelRef = ref<HTMLElement | null>(null);
 function handlePointerDownCapture(e: PointerEvent) {
   if (!show.value || centeredPanel.value) return;
   const path = (typeof e.composedPath === "function" ? e.composedPath() : []) as EventTarget[];
+  // 日历弹板 teleport 到 body，不在面板路径里；点日历不算点外面
+  const inDatePanel = path.some((n) => n instanceof HTMLElement && n.closest(".n-date-panel"));
+  if (inDatePanel) return;
   const inPanel = panelRef.value != null && path.some((n) => n instanceof Node && panelRef.value!.contains(n));
   const inTrigger = triggerWrapRef.value != null && path.some((n) => n instanceof Node && triggerWrapRef.value!.contains(n));
   if (!inPanel && !inTrigger) {
