@@ -1,4 +1,4 @@
-<!-- Project 选择列表：UI/交互对齐 TagSelector（5 条/页 + 滚动加载 + 关键词搜索 + 新建行） -->
+<!-- Project 选择列表：6 条/页 + 滚动；title 搜索；点 freq tag 筛选（再点取消）；open 前排 -->
 <template>
   <div class="project-selector" @scroll="onListScroll">
     <div
@@ -10,22 +10,31 @@
       @mouseenter="highlightedIndex = index"
     >
       <span class="project-name">{{ project.title }}</span>
-      <span v-if="freqOf(project)" class="project-freq">[{{ freqOf(project) }}]</span>
+      <n-tag
+        v-if="freqOf(project)"
+        size="small"
+        :bordered="false"
+        :type="freqFilter === freqOf(project) ? 'info' : 'default'"
+        class="project-freq"
+        @click.stop="toggleFreqFilter(freqOf(project)!)"
+      >
+        {{ freqOf(project) }}
+      </n-tag>
     </div>
 
     <!-- 滚动加载提示：还有未加载项时撑一行，提醒继续滚 -->
     <div v-if="hasMore" class="project-option more-hint">…</div>
 
-    <!-- 新建：关键词不进标题（daily: open: 只过滤） -->
+    <!-- 新建：搜索词即标题 -->
     <div
       v-if="showCreate"
       class="project-option create-option"
       :class="{ highlighted: highlightedIndex === pagedProjects.length }"
-      @click.stop="$emit('create', query.text)"
+      @click.stop="$emit('create', titleQuery)"
       @mouseenter="highlightedIndex = pagedProjects.length"
     >
       <n-icon><Add20Filled /></n-icon>
-      <span>新建「{{ query.text }}」</span>
+      <span>新建「{{ titleQuery }}」</span>
     </div>
 
     <div v-if="showEmptyHint" class="project-option no-results">无匹配项目</div>
@@ -34,11 +43,16 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NIcon } from "naive-ui";
+import { NIcon, NTag } from "naive-ui";
 import { Add20Filled } from "@vicons/fluent";
 import { useProjectStore } from "@/stores/useProjectStore";
 import type { Project } from "@/core/types/Project";
-import { parseRepeatRule, parseSelectorQuery, isRepeatOpen, todayLocalIso } from "@/services/project/repeatRule";
+import {
+  parseRepeatRule,
+  isRepeatOpen,
+  todayLocalIso,
+  type RepeatFreq,
+} from "@/services/project/repeatRule";
 
 const props = defineProps<{
   searchTerm: string;
@@ -52,25 +66,34 @@ const emit = defineEmits<{
 const projectStore = useProjectStore();
 const highlightedIndex = ref(0);
 
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 6;
 const visibleCount = ref(PAGE_SIZE);
 
-const query = computed(() => parseSelectorQuery(props.searchTerm));
+/** 点行尾 freq tag 设筛选；再点同一 freq 取消 */
+const freqFilter = ref<RepeatFreq | null>(null);
 
-/** 基础排序 = 构建时间（id 即时间戳，早建在前） */
+const titleQuery = computed(() => props.searchTerm.trim());
+
+/** title 子串匹配 + 可选 freq；排序：open 在前，同组按 id（构建时间） */
 const filteredProjects = computed<Project[]>(() => {
-  const q = query.value;
   const today = todayLocalIso();
-  const text = q.text.toLowerCase();
+  const text = titleQuery.value.toLowerCase();
+  const freq = freqFilter.value;
   return projectStore.allProjects
     .filter((p) => {
       if (text && !p.title.toLowerCase().includes(text)) return false;
-      const rule = parseRepeatRule(p.description);
-      if (q.freq && rule?.freq !== q.freq) return false;
-      if (q.openOnly && !isRepeatOpen(rule, today)) return false;
+      if (freq) {
+        const rule = parseRepeatRule(p.description);
+        if (rule?.freq !== freq) return false;
+      }
       return true;
     })
-    .sort((a, b) => a.id - b.id);
+    .sort((a, b) => {
+      const aOpen = isRepeatOpen(parseRepeatRule(a.description), today) ? 0 : 1;
+      const bOpen = isRepeatOpen(parseRepeatRule(b.description), today) ? 0 : 1;
+      if (aOpen !== bOpen) return aOpen - bOpen;
+      return a.id - b.id;
+    });
 });
 
 const pagedProjects = computed(() => filteredProjects.value.slice(0, visibleCount.value));
@@ -78,26 +101,30 @@ const hasMore = computed(() => filteredProjects.value.length > visibleCount.valu
 
 /** 同名（忽略大小写）已有就不给新建行 */
 const titleExists = computed(() => {
-  const needle = query.value.text.toLowerCase();
+  const needle = titleQuery.value.toLowerCase();
   if (!needle) return false;
   return projectStore.allProjects.some((p) => p.title.toLowerCase() === needle);
 });
 
-const showCreate = computed(() => !!query.value.text && !titleExists.value);
+const showCreate = computed(() => !!titleQuery.value && !titleExists.value);
 const showEmptyHint = computed(() => filteredProjects.value.length === 0 && !showCreate.value);
 
-/** 已配规则的 P 在右侧标频次，一眼看出哪些已是周期母本 */
-function freqOf(project: Project): string | null {
+/** 已配规则的 P 在右侧标频次 */
+function freqOf(project: Project): RepeatFreq | null {
   return parseRepeatRule(project.description)?.freq ?? null;
 }
 
-watch(
-  () => props.searchTerm,
-  () => {
-    highlightedIndex.value = 0;
-    visibleCount.value = PAGE_SIZE;
-  },
-);
+function toggleFreqFilter(freq: RepeatFreq) {
+  freqFilter.value = freqFilter.value === freq ? null : freq;
+}
+
+function resetPaging() {
+  highlightedIndex.value = 0;
+  visibleCount.value = PAGE_SIZE;
+}
+
+watch(() => props.searchTerm, resetPaging);
+watch(freqFilter, resetPaging);
 
 function onListScroll(e: Event) {
   const el = e.target as HTMLElement;
@@ -124,7 +151,7 @@ function selectHighlighted() {
     const hit = pagedProjects.value[highlightedIndex.value];
     if (hit) emit("select", hit.id);
   } else if (showCreate.value) {
-    emit("create", query.value.text);
+    emit("create", titleQuery.value);
   }
 }
 
@@ -138,7 +165,6 @@ defineExpose({ navigateDown, navigateUp, selectHighlighted });
   padding: 4px;
   max-height: 240px;
   overflow-y: auto;
-  scrollbar-gutter: stable;
 }
 
 .project-option {
@@ -179,10 +205,8 @@ defineExpose({ navigateDown, navigateUp, selectHighlighted });
 
 .project-freq {
   margin-left: auto;
-  text-align: right;
-  white-space: nowrap;
   flex-shrink: 0;
-  color: var(--n-text-color-disabled);
+  cursor: pointer;
 }
 
 .more-hint,

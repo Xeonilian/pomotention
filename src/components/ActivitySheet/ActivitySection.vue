@@ -492,6 +492,9 @@ function notifyRowFocused(rowId: number) {
   emit("focus-row", rowId);
 }
 
+/** Attach 弹层：同 Section 只开一行（对齐 SearchProjectRows.attachProjectId） */
+const attachActivityId = ref<number | null>(null);
+
 provide(activitySectionRowInjectKey, {
   tagEditor,
   blurSearchInput,
@@ -502,6 +505,7 @@ provide(activitySectionRowInjectKey, {
   isMobile,
   isTouchSupported,
   onSectionFieldBlur: handleBlur,
+  attachActivityId,
 });
 
 // ======================== 拖拽柄：调序、有子项时点击折叠 ========================

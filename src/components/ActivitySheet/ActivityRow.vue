@@ -122,7 +122,7 @@
           <n-icon
             text
             :color="attachIconColor"
-            class="icon-tag"
+            class="icon-tag project-attach-trigger"
             :class="{ 'icon-attach--faded': attachIconFaded }"
             title="归属项目 / 周期规则"
             @click.stop="handleAttachIconClick"
@@ -136,12 +136,13 @@
           </n-icon>
         </template>
       </n-input>
+      <!-- 桌面 teleport→body，避免右栏 overflow 裁切后被 middle 挡住；手机仍关 teleport 防滚动区偏移 -->
       <ProjectAttachPopover
         v-model:show="attachPopoverOpen"
         :activity-id="item.id"
         :tag-strip-visible="showTagStrip"
         placement="bottom-end"
-        :teleport-disabled="true"
+        :teleport-disabled="isMobile"
         @toggle-tag-strip="handleToggleTagStrip"
       >
         <template #trigger>
@@ -159,7 +160,8 @@
         v-model:search-term="tagSearchTermWritable"
         input-mode="external"
         placement="bottom-end"
-        :teleport-disabled="true"
+        :teleport-disabled="isMobile"
+        :z-index="10001"
         :popover-style="{ '--n-space': '0px' }"
         :panel-pointer-guard="onTagPanelPointerGuard"
         @select-tag="handleTagSelected"
@@ -312,6 +314,8 @@ export type ActivitySectionRowInject = {
   isMobile: Ref<boolean>;
   isTouchSupported: boolean;
   onSectionFieldBlur: () => void;
+  /** Attach 弹层互斥：同 Section 同时只开一行 */
+  attachActivityId: Ref<number | null>;
 };
 
 export const activitySectionRowInjectKey: InjectionKey<ActivitySectionRowInject> = Symbol("activitySectionRowInject");
@@ -407,7 +411,13 @@ const tagSuffixIconHighlight = computed(() => {
 
 // --- Attach（归属项目 / 周期规则） ---
 const projectStore = useProjectStore();
-const attachPopoverOpen = ref(false);
+/** 与 SearchProjectRows 同款：Section 级 id，保证同行互斥 */
+const attachPopoverOpen = computed({
+  get: () => ctx.attachActivityId.value === props.item.id,
+  set: (open: boolean) => {
+    ctx.attachActivityId.value = open ? props.item.id : null;
+  },
+});
 
 /** 归属的 P；指向已删 P 时按未归属处理（选择器模态） */
 const attachedProject = computed(() => {
@@ -422,8 +432,9 @@ const attachIconColor = computed(() =>
 );
 const attachIconFaded = computed(() => attachedProject.value != null && attachedRule.value == null);
 
+/** 再按关闭；点别行则切过去（Section 只留一个 id） */
 function handleAttachIconClick() {
-  attachPopoverOpen.value = true;
+  attachPopoverOpen.value = !attachPopoverOpen.value;
 }
 
 /** tag 显隐不杀：原后缀钮功能搬进 Attach 面板底部 */
