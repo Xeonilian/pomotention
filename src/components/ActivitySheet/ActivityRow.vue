@@ -121,20 +121,33 @@
         <template #suffix>
           <n-icon
             text
-            :color="tagSuffixIconHighlight ? 'var(--color-blue)' : 'var(--color-text-secondary)'"
+            :color="attachIconColor"
             class="icon-tag"
-            title="显示/隐藏本行标签"
-            @click.stop="handleTagIconClick"
+            :class="{ 'icon-attach--faded': attachIconFaded }"
+            title="归属项目 / 周期规则"
+            @click.stop="handleAttachIconClick"
             @pointerdown.stop
             @mousedown.prevent.stop
             @touchstart.stop.passive
             @touchend.stop.passive
             @touchcancel.stop.passive
           >
-            <Tag16Regular />
+            <Attach20Regular />
           </n-icon>
         </template>
       </n-input>
+      <ProjectAttachPopover
+        v-model:show="attachPopoverOpen"
+        :activity-id="item.id"
+        :tag-strip-visible="showTagStrip"
+        placement="bottom-end"
+        :teleport-disabled="true"
+        @toggle-tag-strip="handleToggleTagStrip"
+      >
+        <template #trigger>
+          <span style="position: absolute; pointer-events: none"></span>
+        </template>
+      </ProjectAttachPopover>
       <TagPickerPopover
         ref="tagPickerRef"
         :show="tagPopoverOpen"
@@ -313,15 +326,18 @@ import {
   CalendarCheckmark20Regular,
   Cloud24Regular,
   Chat24Regular,
-  Tag16Regular,
+  Attach20Regular,
 } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useDataStore } from "@/stores/useDataStore";
+import { useProjectStore } from "@/stores/useProjectStore";
 import { storeToRefs } from "pinia";
 import { togglePomoType } from "@/services/activity/activityService";
+import { parseRepeatRule } from "@/services/project/repeatRule";
 import TagRenderer from "../TagSystem/TagRenderer.vue";
 import TagPickerPopover from "../TagSystem/TagPickerPopover.vue";
+import ProjectAttachPopover from "@/components/Project/ProjectAttachPopover.vue";
 import type { InputInst } from "naive-ui";
 import { TAG_IDS_HIDDEN_IN_TAG_RENDERER } from "@/core/constants";
 import { activityNavigatorInjectKey } from "@/components/ActivitySheet/activityNavigatorInject";
@@ -388,6 +404,36 @@ const tagSuffixIconHighlight = computed(() => {
   const hidden = new Set(TAG_IDS_HIDDEN_IN_TAG_RENDERER);
   return ids.some((id) => !hidden.has(id));
 });
+
+// --- Attach（归属项目 / 周期规则） ---
+const projectStore = useProjectStore();
+const attachPopoverOpen = ref(false);
+
+/** 归属的 P；指向已删 P 时按未归属处理（选择器模态） */
+const attachedProject = computed(() => {
+  const pid = props.item.projectId;
+  return pid != null ? projectStore.projectById.get(pid) ?? null : null;
+});
+const attachedRule = computed(() => parseRepeatRule(attachedProject.value?.description));
+
+/** 三态：未归属灰；归属有规则实色蓝；归属无规则淡蓝（opacity 见样式） */
+const attachIconColor = computed(() =>
+  attachedProject.value ? "var(--color-blue)" : "var(--color-text-secondary)",
+);
+const attachIconFaded = computed(() => attachedProject.value != null && attachedRule.value == null);
+
+function handleAttachIconClick() {
+  attachPopoverOpen.value = true;
+}
+
+/** tag 显隐不杀：原后缀钮功能搬进 Attach 面板底部 */
+function handleToggleTagStrip() {
+  if (!tagSuffixIconHighlight.value) return;
+  const map = settingStore.settings.activityRowTagStripVisible;
+  const cur = map[props.item.id] !== false;
+  if (cur) map[props.item.id] = false;
+  else delete map[props.item.id];
+}
 
 const pomoInputTitleText = "单击修改数量 | 双击切换类型";
 
@@ -596,14 +642,6 @@ function handleInputKeydown(event: KeyboardEvent) {
   if ((event.key === "#" || event.key === "@") && !tagEditor.popoverTargetId.value) {
     tagEditor.popoverTargetId.value = props.item.id;
   }
-}
-
-function handleTagIconClick() {
-  if (!tagSuffixIconHighlight.value) return;
-  const map = settingStore.settings.activityRowTagStripVisible;
-  const cur = map[props.item.id] !== false;
-  if (cur) map[props.item.id] = false;
-  else delete map[props.item.id];
 }
 
 function handleTagSelected(tagId: number) {
@@ -899,6 +937,11 @@ function handlePomoInputTouchCancel() {
 .icon-tag:hover {
   cursor: pointer;
   background-color: var(--color-background-light);
+}
+
+/* Attach 三态之「归属但无规则」：淡蓝 */
+.icon-attach--faded {
+  opacity: 0.35;
 }
 
 .input-min :deep(.n-input-wrapper) {
