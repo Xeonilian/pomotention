@@ -1,0 +1,178 @@
+// reviewStatsService.test.ts — 时段回顾聚合：窗口/状态/叶子/同源收集器/规则应到实到缺勤
+import { describe, it, expect } from "vitest";
+import type { Activity } from "@/core/types/Activity";
+import type { Todo } from "@/core/types/Todo";
+import type { Task, InterruptionRecord } from "@/core/types/Task";
+import type { Project } from "@/core/types/Project";
+import type { DateRange } from "@/core/types/ChartConfig";
+import { computeReview } from "@/services/chart/reviewStatsService";
+import { localIsoToTs } from "@/services/project/repeatRule";
+
+// 固定窗口：2026-11-23(周一) ~ 2026-11-30(周日=今天)，end 含整日
+const DAY_MS = 86400000;
+const TODAY = "2026-11-30";
+const RANGE: DateRange = {
+  type: "custom",
+  startDate: localIsoToTs("2026-11-23"),
+  endDate: localIsoToTs(TODAY) + DAY_MS - 1,
+};
+const ts = (iso: string) => localIsoToTs(iso);
+
+let seq = 1000;
+function act(overrides: Partial<Activity>): Activity {
+  return { id: seq++, title: "A", class: "T", parentId: null, deleted: false, synced: false, lastModified: 0, ...overrides };
+}
+function proj(overrides: Partial<Project>): Project {
+  return { id: seq++, title: "P", parentId: null, deleted: false, synced: false, lastModified: 0, ...overrides };
+}
+function todo(overrides: Partial<Todo>): Todo {
+  return {
+    id: seq++,
+    activityId: 1,
+    activityTitle: "A",
+    priority: 1,
+    deleted: false,
+    synced: false,
+    lastModified: 0,
+    ...overrides,
+  };
+}
+function ir(overrides: Partial<InterruptionRecord>): InterruptionRecord {
+  return { id: seq++, interruptionType: "E", description: "", activityType: "T", ...overrides };
+}
+function task(overrides: Partial<Task>): Task {
+  return {
+    id: seq++,
+    activityTitle: "A",
+    sourceId: 1,
+    energyRecords: [],
+    rewardRecords: [],
+    interruptionRecords: [],
+    starred: false,
+    deleted: false,
+    synced: false,
+    lastModified: 0,
+    ...overrides,
+  };
+}
+
+function run(input: Partial<Parameters<typeof computeReview>[0]>) {
+  return computeReview({ activities: [], todos: [], tasks: [], projects: [], range: RANGE, todayIso: TODAY, ...input });
+}
+
+describe("总览：完成口径", () => {
+  it("主到期入窗才计；deleted 不计；cancelled 不进分母", () => {
+    const activities = [
+      act({ dueDate: ts("2026-11-24"), status: "done" }), // 计入 done
+      act({ dueDate: ts("2026-11-24"), status: "cancelled" }), // 不进分母
+      act({ dueDate: ts("2026-11-22"), status: "done" }), // 窗外
+      act({ class: "S", dueRange: [ts("2026-11-25"), "30"], status: "ongoing" }), // S 按 dueRange[0] 入窗
+      act({ dueDate: ts("2026-11-24"), status: "done", deleted: true }), // 已删
+      act({ dueDate: null, status: "done" }), // 无到期
+    ];
+    const { overview } = run({ activities });
+    expect(overview.doneCount).toBe(1);
+    expect(overview.totalCount).toBe(2);
+  });
+});
+
+describe("总览：步数=叶子", () => {
+  it("容器不数不双计；done 叶子单独计", () => {
+    const container = act({ dueDate: ts("2026-11-24"), status: "ongoing" });
+    const activities = [
+      container,
+      act({ parentId: container.id, dueDate: ts("2026-11-24"), status: "done" }),
+      act({ parentId: container.id, dueDate: ts("2026-11-24"), status: "ongoing" }),
+      act({ dueDate: ts("2026-11-25"), status: "done" }), // 平铺根也是叶子
+    ];
+    const { overview } = run({ activities });
+    expect(overview.totalLeafSteps).toBe(3);
+    expect(overview.doneLeafSteps).toBe(2);
+  });
+});
+
+describe("总览：投入/打扰（chart 同源）", () => {
+  it("番茄按 doneTime 入窗且只算 🍅 完成数；打扰每条 1 次按 recordedAt 入窗", () => {
+    // realPomo 扁平长度须等于 sum(estPomo)，否则 ensureFlatRealPomo 判无效归零
+    const todos = [
+      todo({ pomoType: "🍅", estPomo: [2], realPomo: [1, 1], doneTime: ts("2026-11-24") + 3600000 }), // +2
+      todo({ pomoType: "🍅", estPomo: [1], realPomo: [1], doneTime: ts("2026-11-22") }), // 窗外
+      todo({ pomoType: "🍇", estPomo: [1], realPomo: [1], doneTime: ts("2026-11-24") }), // 非 🍅
+      todo({ pomoType: "🍅", estPomo: [1], realPomo: [1], doneTime: ts("2026-11-24"), deleted: true }), // 已删
+      todo({ pomoType: "🍅", estPomo: [2], realPomo: [1, -1], doneTime: ts("2026-11-24") }), // 作废不计 → +1
+    ];
+    const tasks = [
+      task({
+        interruptionRecords: [
+          ir({ interruptionType: "E", recordedAt: ts("2026-11-25") + 1000 }), // 计入
+          ir({ interruptionType: "I", id: ts("2026-11-26") + 1000 }), // recordedAt 缺省回退 id
+          ir({ interruptionType: "E", recordedAt: ts("2026-11-22") }), // 窗外
+        ],
+      }),
+    ];
+    const { overview } = run({ todos, tasks });
+    expect(overview.pomoCount).toBe(3);
+    expect(overview.interruptionCount).toBe(2);
+  });
+});
+
+describe("规则 P：应到/实到/缺勤", () => {
+  const ruleP = (id: number, description: string) => proj({ id, title: "健身", description });
+
+  it("daily：done 根 T 算实到；auto 补条未 done 的日记缺勤", () => {
+    const p = ruleP(1, '{"start":"2026-11-20","freq":"daily"}');
+    const activities = [
+      act({ projectId: 1, dueDate: ts("2026-11-23"), status: "done" }),
+      act({ projectId: 1, dueDate: ts("2026-11-25"), status: "done" }),
+      act({ projectId: 1, dueDate: ts("2026-11-24"), status: "ongoing" }), // 补条未做 → 缺勤
+    ];
+    const { projects } = run({ activities, projects: [p] });
+    expect(projects).toHaveLength(1);
+    expect(projects[0]).toMatchObject({ projectId: 1, title: "健身", freq: "daily", actual: 2, expected: 8 });
+    expect(projects[0].absentDays).toEqual([
+      "2026-11-24",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30",
+    ]);
+  });
+
+  it("窗尾超过今天时不数未来应到/缺勤", () => {
+    const p = ruleP(1, '{"start":"2026-11-28","freq":"daily"}');
+    const range: DateRange = { type: "custom", startDate: ts("2026-11-23"), endDate: ts("2026-12-03") + DAY_MS - 1 };
+    const { projects } = run({ projects: [p], range });
+    expect(projects[0].expected).toBe(3); // 28/29/30，12 月不算
+    expect(projects[0].absentDays).toEqual(["2026-11-28", "2026-11-29", "2026-11-30"]);
+  });
+
+  it("实到只认 根+T类+done：子项 / S 类 / cancelled 不算；同日多条如实超应到", () => {
+    // 窗口 8 天，周一(11-23)会中两天；改用周二(11-24)只中一天
+    const p = ruleP(1, '{"start":"2026-11-23","freq":"weekly","weekdays":[2]}');
+    const root = act({ projectId: 1, dueDate: ts("2026-11-24"), status: "done" });
+    const activities = [
+      root,
+      act({ projectId: 1, dueDate: ts("2026-11-24"), status: "done" }), // 同日第二条 → actual 2 > expected 1
+      act({ projectId: 1, parentId: root.id, dueDate: ts("2026-11-24"), status: "done" }), // 子项不算
+      act({ projectId: 1, class: "S", dueRange: [ts("2026-11-24"), "30"], status: "done" }), // S 不算
+      act({ projectId: 1, dueDate: ts("2026-11-24"), status: "cancelled" }), // cancelled 不算
+    ];
+    const { projects } = run({ activities, projects: [p] });
+    expect(projects[0].actual).toBe(2);
+    expect(projects[0].expected).toBe(1);
+    expect(projects[0].absentDays).toEqual([]);
+  });
+
+  it("auto:false 仍上卡（回顾基线）；until 截断应到；无规则 P 不上卡；rule.name 覆盖标题", () => {
+    const paused = ruleP(1, '{"start":"2026-11-23","freq":"daily","auto":false}');
+    const untilP = ruleP(2, '{"start":"2026-11-23","freq":"daily","until":"2026-11-25"}');
+    const named = ruleP(3, '{"start":"2026-11-30","freq":"daily","name":"晨跑"}');
+    const noRule = proj({ id: 4, title: "普通项目" });
+    const { projects } = run({ projects: [paused, untilP, named, noRule] });
+    expect(projects.map((p) => p.projectId)).toEqual([1, 2, 3]);
+    expect(projects[0].expected).toBe(8); // auto:false 不影响应到
+    expect(projects[1].expected).toBe(3); // 23/24/25
+    expect(projects[2].title).toBe("晨跑");
+  });
+});
