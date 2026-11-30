@@ -133,7 +133,7 @@ defineExpose({ navigateDown, navigateUp, selectHighlighted });
 
 <style scoped>
 .project-selector {
-  width: 200px;
+  width: 100%;
   box-sizing: border-box;
   padding: 4px;
   max-height: 240px;
