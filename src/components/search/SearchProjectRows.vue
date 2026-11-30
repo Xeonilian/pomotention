@@ -106,7 +106,13 @@
         </TagPickerPopover>
         <!-- 周期规则：与 ActivityRow 后缀同一 Attach 弹层；手机走居中 Modal -->
         <span class="attach-anchor">
-          <n-button text size="tiny" title="周期规则" @click="onAttachShow(item.project.id, true)">
+          <n-button
+            text
+            size="tiny"
+            title="周期规则"
+            class="project-attach-trigger"
+            @click="onAttachToggle(item.project.id)"
+          >
             <template #icon>
               <n-icon size="16"><Attach20Regular /></n-icon>
             </template>
@@ -320,6 +326,11 @@ const attachProjectId = ref<number | null>(null);
 
 function onAttachShow(projectId: number, open: boolean) {
   attachProjectId.value = open ? projectId : null;
+}
+
+/** 再按同一行 = 关闭 */
+function onAttachToggle(projectId: number) {
+  attachProjectId.value = attachProjectId.value === projectId ? null : projectId;
 }
 
 /** 标题：轻点选中/双触改名；横滑拖；竖滑交给列表；手机仅整理态长按进拖 */

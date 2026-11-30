@@ -26,7 +26,7 @@ Project 可挂 repeat 规则（description JSON），ActivityRow tag 钮变 Atta
 
 ## 验收标准（3 条）
 
-1. **Attach**：ActivityRow tag 钮与数据页 P 行可完成 归属（projectSelector：5 条/滚动/搜索/`daily:`等+`open:`）/ 新建 / 解绑 / 编辑六字段规则；灰=无归属，状态正确。
+1. **Attach**：ActivityRow tag 钮与数据页 P 行可完成 归属（projectSelector：6 条/滚动/title 搜索/点 freq tag 筛·再点取消/open 前排；手机不 autofocus）/ 新建 / 解绑 / 编辑六字段规则；灰=无归属，状态正确。
 2. **补齐**：挂上合法规则的 P，命中日打开 App 出现且仅一条主到期=今天的根 Activity，进今日到期；漏日不补；不写 urgent tag。
 3. **回顾**：仪表盘选时间段（默认 7 天）出完成/步数（数叶子）/投入；带规则的 P 显示「实到 m / 应到 n」与缺勤日；无时间段不扫全库。
 

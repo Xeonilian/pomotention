@@ -13,7 +13,11 @@ export interface RepeatRule {
   freq: RepeatFreq;
   /** 每 N 个周期，缺省 1 */
   interval?: number;
-  /** ISO 1=周一…7=周日；仅 daily/weekly 生效 */
+  /**
+   * ISO 1=周一…7=周日；仅 daily/weekly 生效。
+   * - daily：缺省/省略 = 每天；有列表 = 只在这些天（可为空=永不）
+   * - weekly：必须显式选择；缺省/空 = 不命中（不再默认跟 start 的星期）
+   */
   weekdays?: number[];
   /** 结束日 YYYY-MM-DD 或 null（含当日） */
   until?: string | null;
@@ -22,6 +26,9 @@ export interface RepeatRule {
   /** 缺省 true；false = 暂停自动补条（规则仍作回顾应到基线） */
   auto?: boolean;
 }
+
+/** 周一…周日全选（daily 表单缺省勾选） */
+export const ALL_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
 
 export const REPEAT_FREQS: readonly RepeatFreq[] = ["daily", "weekly", "monthly", "yearly"];
 
@@ -49,9 +56,10 @@ export function parseRepeatRule(description?: string | null): RepeatRule | null 
   if (typeof o.interval === "number" && Number.isInteger(o.interval) && o.interval >= 1) {
     rule.interval = o.interval;
   }
-  if (Array.isArray(o.weekdays)) {
+  // 键在则采纳（可为空数组）；缺键 = daily 每天 / weekly 未选
+  if ("weekdays" in o && Array.isArray(o.weekdays)) {
     const days = o.weekdays.filter((d): d is number => typeof d === "number" && Number.isInteger(d) && d >= 1 && d <= 7);
-    if (days.length) rule.weekdays = [...new Set(days)].sort((a, b) => a - b);
+    rule.weekdays = [...new Set(days)].sort((a, b) => a - b);
   }
   if (isDateIso(o.until)) rule.until = o.until;
   else if (o.until === null) rule.until = null;
@@ -64,7 +72,8 @@ export function parseRepeatRule(description?: string | null): RepeatRule | null 
 export function buildRepeatRuleJson(rule: RepeatRule): string {
   const out: Record<string, unknown> = { start: rule.start, freq: rule.freq };
   if (rule.interval != null && rule.interval > 1) out.interval = rule.interval;
-  if (rule.weekdays?.length) out.weekdays = [...rule.weekdays].sort((a, b) => a - b);
+  // 显式列表才写出（含空数组：daily 全不选 = 永不）；全 7 天由调用方省略键
+  if (rule.weekdays !== undefined) out.weekdays = [...rule.weekdays].sort((a, b) => a - b);
   if (rule.until !== undefined) out.until = rule.until;
   if (rule.name) out.name = rule.name;
   // 只写 false：缺省即 true，保持 JSON 瘦
@@ -121,7 +130,8 @@ function daysInMonth(y: number, m: number): number {
 
 /**
  * dayIso 是否为规则命中日（含 start/until 当日）。
- * - weekly：weekdays 缺省 = start 的星期；周间隔按 start 所在周一为第 0 周
+ * - daily：无 weekdays = 每天；有列表（可空）= 只在列出的周几
+ * - weekly：必须有 weekdays；空/缺省 = 不命中；周间隔按 start 所在周一为第 0 周
  * - monthly/yearly：按 start 的「号」对齐，当月/当年没这天 → 凑最近日（31→月末，2/29→2/28），每期仍只命中一天
  */
 export function isRepeatDueOn(rule: RepeatRule, dayIso: string): boolean {
@@ -132,14 +142,15 @@ export function isRepeatDueOn(rule: RepeatRule, dayIso: string): boolean {
   if (rule.freq === "daily") {
     const diffDays = Math.round((localIsoToTs(dayIso) - localIsoToTs(rule.start)) / DAY_MS);
     if (diffDays % interval !== 0) return false;
-    return rule.weekdays?.length ? rule.weekdays.includes(isoWeekdayOf(dayIso)) : true;
+    if (rule.weekdays !== undefined) return rule.weekdays.includes(isoWeekdayOf(dayIso));
+    return true;
   }
 
   if (rule.freq === "weekly") {
+    if (!rule.weekdays?.length) return false;
     const weekDiff = Math.round((startOfIsoWeekTs(localIsoToTs(dayIso)) - startOfIsoWeekTs(localIsoToTs(rule.start))) / (7 * DAY_MS));
     if (weekDiff % interval !== 0) return false;
-    const wanted = rule.weekdays?.length ? rule.weekdays : [isoWeekdayOf(rule.start)];
-    return wanted.includes(isoWeekdayOf(dayIso));
+    return rule.weekdays.includes(isoWeekdayOf(dayIso));
   }
 
   const [sy, sm, sd] = rule.start.split("-").map(Number);
@@ -182,9 +193,11 @@ export function nextRepeatDueOn(rule: RepeatRule, fromIso: string): string | nul
   if (rule.until != null && from > rule.until) return null;
   const interval = rule.interval ?? 1;
 
+  if (rule.freq === "weekly" && !rule.weekdays?.length) return null;
+
   if (rule.freq === "daily" || rule.freq === "weekly") {
-    // daily 无 weekdays 至多 interval 天；有 weekdays 周期 ≤ 7*interval；weekly ≤ 7*(interval+1)
-    const cap = rule.freq === "daily" && !rule.weekdays?.length ? interval : 7 * (interval + 1);
+    // daily 无 weekdays 至多 interval 天；有 weekdays / weekly 周期 ≤ 7*(interval+1)
+    const cap = rule.freq === "daily" && rule.weekdays === undefined ? interval : 7 * (interval + 1);
     let ts = localIsoToTs(from);
     for (let i = 0; i <= cap; i++) {
       const d = new Date(ts);
@@ -247,33 +260,4 @@ export function collectDueRepeatInstances(projects: Project[], activities: Activ
     if (!exists) out.push({ projectId: p.id, title: rule.name ?? p.title });
   }
   return out;
-}
-
-/** projectSelector 的查询：freq 关键词 + open: + 剩余文本 */
-export interface ProjectSelectorQuery {
-  text: string;
-  freq: RepeatFreq | null;
-  openOnly: boolean;
-}
-
-/** 解析 `daily: open: 跑步` 这类输入；freq 关键词与 open: 可组合，其余并入文本搜索 */
-export function parseSelectorQuery(input: string): ProjectSelectorQuery {
-  const tokens = input.trim().split(/\s+/).filter(Boolean);
-  let freq: RepeatFreq | null = null;
-  let openOnly = false;
-  const rest: string[] = [];
-  for (const t of tokens) {
-    const lower = t.toLowerCase();
-    if (lower === "open:") {
-      openOnly = true;
-      continue;
-    }
-    const hit = REPEAT_FREQS.find((f) => lower === `${f}:`);
-    if (hit) {
-      freq = hit;
-      continue;
-    }
-    rest.push(t);
-  }
-  return { text: rest.join(" "), freq, openOnly };
 }

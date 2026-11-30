@@ -3,7 +3,6 @@ import {
   parseRepeatRule,
   buildRepeatRuleJson,
   isRepeatOpen,
-  parseSelectorQuery,
   isRepeatDueOn,
   nextRepeatDueOn,
   collectDueRepeatInstances,
@@ -75,9 +74,17 @@ describe("buildRepeatRuleJson", () => {
     expect(parseRepeatRule(json)).toEqual({ start: "2026-11-01", freq: "daily" });
   });
 
-  it("weekdays 排序输出", () => {
+  it("weekdays 排序输出；空数组也写出", () => {
     const json = buildRepeatRuleJson({ start: "2026-11-01", freq: "weekly", weekdays: [5, 1, 3], until: null, name: "课" });
     expect(json).toBe('{"start":"2026-11-01","freq":"weekly","weekdays":[1,3,5],"until":null,"name":"课"}');
+    expect(buildRepeatRuleJson({ start: "2026-11-01", freq: "daily", weekdays: [] })).toBe(
+      '{"start":"2026-11-01","freq":"daily","weekdays":[]}',
+    );
+    expect(parseRepeatRule('{"start":"2026-11-01","freq":"daily","weekdays":[]}')).toEqual({
+      start: "2026-11-01",
+      freq: "daily",
+      weekdays: [],
+    });
   });
 
   it("auto 只写 false，且与 parse 往返", () => {
@@ -101,22 +108,6 @@ describe("isRepeatOpen", () => {
   });
 });
 
-describe("parseSelectorQuery", () => {
-  it("纯文本", () => {
-    expect(parseSelectorQuery("心理咨询")).toEqual({ text: "心理咨询", freq: null, openOnly: false });
-  });
-
-  it("freq 关键词 + open: 组合", () => {
-    expect(parseSelectorQuery("daily: open:")).toEqual({ text: "", freq: "daily", openOnly: true });
-    expect(parseSelectorQuery("weekly: 英语 open:")).toEqual({ text: "英语", freq: "weekly", openOnly: true });
-  });
-
-  it("大小写不敏感；非关键词保留为文本", () => {
-    expect(parseSelectorQuery("DAILY: Open:")).toEqual({ text: "", freq: "daily", openOnly: true });
-    expect(parseSelectorQuery("day: 跑步")).toEqual({ text: "day: 跑步", freq: null, openOnly: false });
-  });
-});
-
 // 日期锚点：2026-11-30 周一；2026-11-29 周日；2026-12-07/14 周一；2026-12-02/09 周三
 describe("isRepeatDueOn", () => {
   it("daily：start 前不命中，start 当日命中，interval 2 隔天命中", () => {
@@ -137,10 +128,11 @@ describe("isRepeatDueOn", () => {
     expect(isRepeatDueOn(monWed, "2026-12-02")).toBe(true); // 周三
   });
 
-  it("weekly：weekdays 缺省 = start 的星期", () => {
+  it("weekly：未选 weekdays → 永不命中（不再默认跟 start 星期）", () => {
     const rule = { start: "2026-11-30", freq: "weekly" } as const;
-    expect(isRepeatDueOn(rule, "2026-12-07")).toBe(true); // 下周一
-    expect(isRepeatDueOn(rule, "2026-12-02")).toBe(false); // 周三不是周一
+    expect(isRepeatDueOn(rule, "2026-11-30")).toBe(false);
+    expect(isRepeatDueOn(rule, "2026-12-07")).toBe(false);
+    expect(nextRepeatDueOn(rule, "2026-11-30")).toBeNull();
   });
 
   it("weekly + weekdays：同周多一天；interval 2 按周隔", () => {
@@ -149,7 +141,7 @@ describe("isRepeatDueOn", () => {
     expect(isRepeatDueOn(wed, "2026-12-09")).toBe(true); // 下周三
     expect(isRepeatDueOn(wed, "2026-12-07")).toBe(false); // 周一不在名单
 
-    const biweekly = { start: "2026-11-30", freq: "weekly", interval: 2 } as const;
+    const biweekly: RepeatRule = { start: "2026-11-30", freq: "weekly", interval: 2, weekdays: [1] };
     expect(isRepeatDueOn(biweekly, "2026-12-07")).toBe(false); // +1 周
     expect(isRepeatDueOn(biweekly, "2026-12-14")).toBe(true); // +2 周
   });

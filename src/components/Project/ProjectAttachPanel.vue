@@ -1,145 +1,133 @@
-<!-- Attach 弹层内容：未归属=选 P；已归属/Project 行=标题栏(解绑/删规则/关闭) + 有规则:From/To/Next+失焦保存表单 / 无规则:添加按钮 -->
+<!-- Attach 弹层：未归属=选 P；已归属=题头+规则表单；关靠外点/Esc；样式尽量用 naive 原件 -->
 <template>
   <div class="project-attach-panel">
-    <!-- 模态 1 · 未归属：选择器（对齐 TagPickerPopover：搜索框 + 列表） -->
+    <!-- 模态 1 · 未归属：选择器 -->
     <template v-if="mode === 'select'">
-      <div class="panel-search-row">
-        <n-input
-          v-model:value="searchTerm"
-          size="small"
-          clearable
-          placeholder="搜索 / 新建；daily: open: 等前缀过滤"
-          class="panel-search panel-search--quiet"
-          @keydown="handleSelectorKeydown"
-        />
-      </div>
-      <ProjectSelector
-        ref="selectorRef"
-        :search-term="searchTerm"
-        @select="attachTo"
-        @create="createAndAttach"
+      <n-input
+        v-model:value="searchTerm"
+        size="small"
+        clearable
+        placeholder="搜索 / 新建"
+        class="panel-search--quiet"
+        @keydown="handleSelectorKeydown"
       />
+      <ProjectSelector ref="selectorRef" :search-term="searchTerm" @select="attachTo" @create="createAndAttach" />
     </template>
 
-    <!-- 模态 2 · 已归属 / Project 行：规则表单 -->
+    <!-- 模态 2 · 已归属 / Project 行 -->
     <template v-else>
-      <div v-if="targetProject" class="panel-header">
-        <span class="panel-title" :title="targetProject.title">{{ targetProject.title }}</span>
-        <span class="panel-header-btns">
-          <button v-if="mode === 'attached'" type="button" class="icon-btn" title="与 P 解绑" @click="unbind">
-            <n-icon :size="16"><PlugDisconnected20Regular /></n-icon>
-          </button>
-          <button v-if="hasRule" type="button" class="icon-btn" title="删除规则" @click="deleteRule">
-            <n-icon :size="16"><Delete20Regular /></n-icon>
-          </button>
-          <button type="button" class="icon-btn" title="关闭" @click="$emit('close')">
-            <n-icon :size="16"><Dismiss20Regular /></n-icon>
-          </button>
-        </span>
+      <!-- 标题相对面板居中；右侧操作绝对定位，不挤偏标题 -->
+      <div v-if="targetProject" class="panel-title-row">
+        <n-ellipsis class="panel-title" :tooltip="false">{{ targetProject.title }}</n-ellipsis>
+        <n-space class="panel-title-actions" :size="8" :wrap="false">
+          <n-button
+            v-if="showTagStripToggle"
+            text
+            size="tiny"
+            :type="tagStripVisible ? 'info' : 'default'"
+            :title="tagStripVisible ? '隐藏本行标签' : '显示本行标签'"
+            @click="$emit('toggle-tag-strip')"
+          >
+            <template #icon>
+              <n-icon :size="16"><Tag16Regular /></n-icon>
+            </template>
+          </n-button>
+          <n-button v-if="mode === 'attached'" text size="tiny" title="从项目移除" @click="unbind">
+            <template #icon>
+              <n-icon :size="16"><PlugDisconnected20Regular /></n-icon>
+            </template>
+          </n-button>
+        </n-space>
       </div>
 
-      <template v-if="hasRule">
-      <!-- From/To/Next：等宽字体，日期同一起点 -->
-      <div class="rule-dates">
-        <label class="dt-row">
-          <span class="dt-label">From</span>
-          <n-date-picker
-            v-model:value="startTs"
-            type="date"
-            size="small"
-            :clearable="false"
-            :z-index="POPUP_Z_INDEX"
-            class="dt-picker"
-          />
-        </label>
-        <label class="dt-row">
-          <span class="dt-label">To</span>
-          <n-date-picker
-            v-model:value="untilTs"
-            type="date"
-            size="small"
-            clearable
-            placeholder="不限"
-            :z-index="POPUP_Z_INDEX"
-            class="dt-picker"
-          />
-        </label>
-        <div class="dt-row">
-          <span class="dt-label">Next</span>
-          <span class="dt-value">{{ nextDueDisplay }}</span>
-        </div>
-      </div>
-
-      <div class="rule-form">
-
-        <div class="rule-field">
-          <n-radio-group v-model:value="freq" size="small">
-            <n-radio-button value="daily">每天</n-radio-button>
-            <n-radio-button value="weekly">每周</n-radio-button>
-            <n-radio-button value="monthly">每月</n-radio-button>
-            <n-radio-button value="yearly">每年</n-radio-button>
-          </n-radio-group>
-        </div>
-
-        <label class="rule-field">
-          <span class="rule-control rule-interval">
-            <span>每</span>
-            <n-input-number v-model:value="interval" size="small" :min="1" :max="99" :show-button="false" />
-            <span>{{ intervalUnit }}</span>
-          </span>
-        </label>
-
-        <!-- ISO 1=周一…7=周日；仅 daily/weekly 生效，与规则语义一致 -->
-        <div v-if="freq === 'daily' || freq === 'weekly'" class="rule-field">
-          <span class="rule-control rule-weekdays">
-            <button
+      <n-form
+        v-if="hasRule"
+        size="small"
+        label-placement="left"
+        :label-width="52"
+        :show-feedback="false"
+        :show-require-mark="false"
+        style="width: 100%"
+      >
+        <n-form-item label="Info">
+          <n-input v-model:value="ruleName" placeholder="activity..." @blur="commitDraft" />
+        </n-form-item>
+        <n-form-item label="From">
+          <n-date-picker v-model:value="startTs" type="date" :clearable="false" :z-index="POPUP_Z_INDEX" style="width: 100%" />
+        </n-form-item>
+        <n-form-item label="To">
+          <n-date-picker v-model:value="untilTs" type="date" clearable placeholder="" :z-index="POPUP_Z_INDEX" style="width: 100%" />
+        </n-form-item>
+        <n-form-item label="Next">
+          <n-space justify="space-between" align="center" style="width: 100%" :wrap="false">
+            <n-text depth="3">{{ nextDueDisplay }}</n-text>
+            <n-switch v-model:value="autoEnabled" size="small" title="自动补当日条" :rail-style="autoSwitchRailStyle" />
+          </n-space>
+        </n-form-item>
+        <n-form-item label="Every">
+          <n-space align="center" :wrap="false">
+            <n-input-number v-model:value="interval" :min="1" :max="99" style="width: 92px" />
+            <n-popselect
+              :value="freq"
+              :options="FREQ_OPTIONS"
+              size="small"
+              trigger="click"
+              :show-checkmark="false"
+              :z-index="POPUP_Z_INDEX"
+              content-class="freq-popselect-grid"
+              @update:value="onFreqChange"
+            >
+              <n-button size="small" secondary type="info">{{ freqUnitEn }}</n-button>
+            </n-popselect>
+          </n-space>
+        </n-form-item>
+        <!-- 无 label；满宽 + justify 才居中（align 只管交叉轴） -->
+        <n-form-item v-if="freq === 'daily' || freq === 'weekly'" :show-label="false">
+          <n-space justify="center" :size="8" :wrap="false" style="width: 100%">
+            <n-button
               v-for="d in 7"
               :key="d"
-              type="button"
-              class="weekday-btn"
-              :class="{ 'is-on': weekdays.includes(d) }"
+              circle
+              size="tiny"
+              :type="weekdays.includes(d) ? 'info' : 'tertiary'"
               @click="toggleWeekday(d)"
             >
               {{ WEEKDAY_LABELS[d - 1] }}
-            </button>
-          </span>
-        </div>
+            </n-button>
+          </n-space>
+        </n-form-item>
+      </n-form>
 
-        <label class="rule-field">
-          <n-input v-model:value="ruleName" size="small" placeholder="实例显示名，缺省用文件夹名" class="rule-control" @blur="commitDraft" />
-        </label>
+      <n-button v-if="!hasRule" dashed block size="small" @click="addRule">+ 添加周期规则</n-button>
 
-        <label class="rule-field">
-          <span class="rule-label">自动</span>
-          <span class="rule-control rule-auto">
-            <n-switch v-model:value="autoEnabled" size="small" />
-          </span>
-        </label>
-      </div>
-      </template>
-      <!-- 无规则态：没有表单，删除规则后也回到这里，和「有规则」一眼可分 -->
-      <button v-if="!hasRule" type="button" class="add-rule-btn" @click="addRule">+ 添加周期规则</button>
-
-      <!-- 散文描述会被规则 JSON 整段覆盖，先给一句提示 -->
-      <div v-if="proseOverwriteWarning" class="panel-warning">现有描述非规则 JSON，改动后将覆盖</div>
+      <n-text v-if="proseOverwriteWarning" type="warning" depth="3" style="font-size: 12px">现有描述非规则 JSON，改动后将覆盖</n-text>
     </template>
-
-    <!-- tag 显隐入口不杀：从原后缀钮搬进面板底部 -->
-    <div v-if="showTagStripToggle" class="panel-footer" @click="$emit('toggle-tag-strip')">
-      {{ tagStripVisible ? "隐藏本行标签" : "显示本行标签" }}
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NDatePicker, NIcon, NInput, NInputNumber, NRadioButton, NRadioGroup, NSwitch } from "naive-ui";
-import { Delete20Regular, Dismiss20Regular, PlugDisconnected20Regular } from "@vicons/fluent";
+import {
+  NButton,
+  NDatePicker,
+  NEllipsis,
+  NForm,
+  NFormItem,
+  NIcon,
+  NInput,
+  NInputNumber,
+  NPopselect,
+  NSpace,
+  NSwitch,
+  NText,
+} from "naive-ui";
+import { PlugDisconnected20Regular, Tag16Regular } from "@vicons/fluent";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { TAG_IDS_HIDDEN_IN_TAG_RENDERER } from "@/core/constants";
 import { getDateKey } from "@/core/utils";
 import {
+  ALL_WEEKDAYS,
   buildRepeatRuleJson,
   localIsoToTs,
   nextRepeatDueOn,
@@ -170,11 +158,26 @@ const emit = defineEmits<{
 const dataStore = useDataStore();
 const projectStore = useProjectStore();
 
-const WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"];
-/** 面板内 naive 弹层（日历）层级：须高于 Attach 弹层 10001，否则被压住点不中 */
+/** ISO 1=周一…7=周日 → 圆圈英文缩写 */
+const WEEKDAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
+/** Next 行：JS getDay 0=Sun…6=Sat → Mon…Sun */
+const JS_DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const FREQ_OPTIONS: { label: string; value: RepeatFreq }[] = [
+  { label: "day", value: "daily" },
+  { label: "week", value: "weekly" },
+  { label: "month", value: "monthly" },
+  { label: "year", value: "yearly" },
+];
+/** 面板内 naive 弹层（日历 / popselect）层级：须高于 Attach 弹层 10001 */
 const POPUP_Z_INDEX = 10010;
 
-const activity = computed(() => (props.activityId != null ? dataStore.activityById.get(props.activityId) ?? null : null));
+/** 开启轨用项目蓝，与 weekday info 钮一致 */
+function autoSwitchRailStyle({ checked }: { checked: boolean }) {
+  // rail-style 要求始终返回 string | CSSProperties，不能 undefined
+  return checked ? { background: "var(--color-blue, #2080f0)" } : {};
+}
+
+const activity = computed(() => (props.activityId != null ? (dataStore.activityById.get(props.activityId) ?? null) : null));
 
 /** 规则表单目标 P：Project 行直入优先，其次 Activity 已归属的 P */
 const targetProject = computed(() => {
@@ -235,7 +238,7 @@ const interval = ref(1);
 const weekdays = ref<number[]>([]);
 const untilTs = ref<number | null>(null);
 const ruleName = ref("");
-/** 自动生成：缺省开；关掉 = 暂停补条但保留规则（回顾基线） */
+/** 自动生成：缺省开；关掉 = 暂停补条但保留规则（回顾基线）；关时不显示 Next 预测 */
 const autoEnabled = ref(true);
 
 const currentRule = computed(() => parseRepeatRule(targetProject.value?.description));
@@ -246,29 +249,47 @@ const proseOverwriteWarning = computed(() => {
   return !!desc && currentRule.value == null;
 });
 
-const intervalUnit = computed(() => ({ daily: "天", weekly: "周", monthly: "月", yearly: "年" })[freq.value]);
+const freqUnitEn = computed(() => FREQ_OPTIONS.find((o) => o.value === freq.value)?.label ?? "day");
 
 /** 草稿 → 规则（自动保存与 Next 行共用）；start 缺失时不算 */
 const draftRule = computed<RepeatRule | null>(() => {
   if (startTs.value == null) return null;
   const rule: RepeatRule = { start: getDateKey(startTs.value), freq: freq.value };
   if (interval.value > 1) rule.interval = interval.value;
-  if ((freq.value === "daily" || freq.value === "weekly") && weekdays.value.length) {
-    rule.weekdays = [...weekdays.value].sort((a, b) => a - b);
+  if (freq.value === "daily") {
+    // 全选 = 省略 weekdays（每天）；否则写出列表（可空=永不）
+    if (weekdays.value.length < ALL_WEEKDAYS.length) {
+      rule.weekdays = [...weekdays.value].sort((a, b) => a - b);
+    }
+  } else if (freq.value === "weekly") {
+    // 未选则省略 → 引擎不命中；有选才写出
+    if (weekdays.value.length) rule.weekdays = [...weekdays.value].sort((a, b) => a - b);
   }
   if (untilTs.value != null) rule.until = getDateKey(untilTs.value);
   return rule;
 });
 
-/** Next 行：含今天（今天命中则 Next=今天）；不再命中给实话 */
+/**
+ * Next：auto 关 / weekly 未选星期 → 空白；有命中日才显示 `YYYY-MM-DD Mon`
+ */
 const nextDueDisplay = computed(() => {
+  if (!autoEnabled.value) return "";
   const r = draftRule.value;
-  if (!r) return "—";
+  if (!r) return "";
+  if (r.freq === "weekly" && !r.weekdays?.length) return "";
   const next = nextRepeatDueOn(r, todayLocalIso());
-  if (!next) return "不再命中";
+  if (!next) return "";
   const js = new Date(localIsoToTs(next)).getDay();
-  return `${next}（周${WEEKDAY_LABELS[(js === 0 ? 7 : js) - 1]}）`;
+  return `${next} ${JS_DAY_SHORT[js]}`;
 });
+
+/** 切换频次时重置星期：daily 全选；weekly 全不选 */
+function onFreqChange(next: RepeatFreq) {
+  freq.value = next;
+  if (next === "daily") weekdays.value = [...ALL_WEEKDAYS];
+  else if (next === "weekly") weekdays.value = [];
+  else weekdays.value = [];
+}
 
 /** 失焦/改动即保存的基准：草稿离此有变才写回，无变化不刷写 */
 const lastSyncedJson = ref<string | null>(null);
@@ -292,13 +313,13 @@ function initDraft() {
   startTs.value = rule ? localIsoToTs(rule.start) : todayStart.getTime();
   freq.value = rule?.freq ?? "daily";
   interval.value = rule?.interval ?? 1;
-  if (rule?.weekdays) {
+  if (rule?.weekdays !== undefined) {
     weekdays.value = [...rule.weekdays];
-  } else if (rule?.freq === "weekly") {
-    // weekly 缺省 weekday = start 的星期；回显预勾，「全不亮」会被当成没设
-    const js = new Date(localIsoToTs(rule.start)).getDay();
-    weekdays.value = [js === 0 ? 7 : js];
+  } else if ((rule?.freq ?? "daily") === "daily") {
+    // daily 省略 weekdays = 每天 → 表单全勾
+    weekdays.value = [...ALL_WEEKDAYS];
   } else {
+    // weekly/月年：未写 weekdays → 全不勾（weekly 须用户自选才有 Next）
     weekdays.value = [];
   }
   untilTs.value = rule?.until ? localIsoToTs(rule.until) : null;
@@ -324,14 +345,7 @@ function toggleWeekday(d: number) {
   else weekdays.value.push(d);
 }
 
-/** 垃圾桶：删规则，面板留开露出「无规则」态（删除的可见反馈）。不动草稿——动了会被自动保存写回来 */
-function deleteRule() {
-  const p = targetProject.value;
-  if (!p) return;
-  projectStore.updateProjectById(p.id, { description: "" });
-}
-
-/** 添加周期规则：立刻落一条默认规则（今天起每天），之后靠改动即存微调 */
+/** 添加周期规则：立刻落一条默认规则（今天起每天），之后靠改动即存微调；挂上后只靠自动开关暂停，不提供清空 */
 function addRule() {
   const p = targetProject.value;
   if (!p) return;
@@ -349,7 +363,7 @@ function unbind() {
   dataStore.updateActivityById(props.activityId, { projectId: undefined });
 }
 
-// --- tag 显隐（原后缀钮功能） ---
+// --- tag 显隐（原后缀钮 / 底部文案 → 题头 tag 钮） ---
 const showTagStripToggle = computed(() => {
   if (props.activityId == null) return false;
   const ids = activity.value?.tagIds;
@@ -360,208 +374,76 @@ const showTagStripToggle = computed(() => {
 </script>
 
 <style scoped>
+/* 宽约束 + 与 TagPicker 同款安静搜索框；其余交给 naive */
 .project-attach-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 300px; /* 与 naive 日历弹板宽度对齐，避免宽宽窄窄 */
+  width: 228px;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 4px;
+  /* 内核离边框：上右下 6、左 4 */
+  padding: 6px 12px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.panel-search-row {
+.panel-title-row {
+  position: relative;
   display: flex;
   align-items: center;
-  padding: 0 0 4px;
+  justify-content: center;
+  width: 100%;
+  min-height: 24px;
 }
 
-.panel-search {
-  flex: 1;
-  min-width: 0;
+.panel-title {
+  max-width: calc(100% - 56px);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
 }
 
-/* 与 TagPickerPopover 一致：去掉焦点外发光环 */
-:deep(.n-input.panel-search--quiet),
-:deep(.n-input-wrapper.panel-search--quiet) {
+.panel-title-actions {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+:deep(.n-input.panel-search--quiet) {
   --n-box-shadow-focus: none !important;
   --n-border: none !important;
   --n-border-focus: none !important;
 }
 
-.panel-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 4px;
+/* form-item 默认底边距偏大；标签不换行，控件区吃满剩余宽 */
+:deep(.n-form-item) {
+  margin-bottom: 8px;
 }
-
-.panel-title {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--n-text-color);
-  overflow: hidden;
-  text-overflow: ellipsis;
+:deep(.n-form-item:last-child) {
+  margin-bottom: 0;
+}
+:deep(.n-form-item-label) {
   white-space: nowrap;
 }
-
-.panel-header-btns {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--n-text-color-disabled);
-  cursor: pointer;
-}
-
-.icon-btn:hover {
-  background: rgba(0, 0, 0, 0.08);
-  color: var(--n-text-color);
-}
-
-/* From/To/Next：等宽字体，日期同一起点 */
-.rule-dates {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 2px 4px;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-}
-
-.dt-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-
-.dt-label {
-  flex: 0 0 4ch; /* From/To/Next 等宽对齐，日期起点一致 */
-  color: var(--n-text-color-disabled);
-}
-
-.dt-picker {
+:deep(.n-form-item-blank) {
   flex: 1;
   min-width: 0;
 }
+</style>
 
-.dt-picker :deep(.n-input__input-el) {
-  font-family: inherit;
-}
-
-/* 对齐 input 内文字起点（1px 边框 + 内左距） */
-.dt-value {
-  padding-left: 11px;
-  color: var(--n-text-color);
-}
-
-.rule-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 2px 4px;
-}
-
-.rule-field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-
-.rule-label {
-  flex: 0 0 2.4em;
-  color: var(--n-text-color-disabled);
-}
-
-.rule-control {
-  flex: 1;
-  min-width: 0;
-}
-
-.rule-interval {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.rule-interval :deep(.n-input-number) {
-  width: 56px;
-}
-
-.rule-auto {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.rule-weekdays {
-  display: inline-flex;
+<!-- popselect 2×2：内容 teleport 到 body，只能非 scoped -->
+<style>
+.freq-popselect-grid .n-base-select-menu .n-scrollbar-content,
+.freq-popselect-grid .n-base-select-menu__list {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
   gap: 2px;
-}
-
-.weekday-btn {
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 1px solid var(--n-border-color, #e0e0e6);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--n-text-color);
-  font-size: 12px;
-  cursor: pointer;
-  line-height: 1;
-}
-
-.weekday-btn.is-on {
-  background: var(--n-primary-color, #2080f0);
-  border-color: var(--n-primary-color, #2080f0);
-  color: #fff;
-}
-
-.add-rule-btn {
-  margin: 2px 4px;
-  padding: 6px 0;
-  border: 1px dashed var(--n-border-color, #e0e0e6);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--n-text-color-disabled);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.add-rule-btn:hover {
-  color: var(--n-text-color);
-}
-
-.panel-warning {
-  padding: 0 4px;
-  font-size: 12px;
-  color: var(--n-warning-color, #f0a020);
-}
-
-.panel-footer {
-  margin-top: 2px;
   padding: 4px;
-  border-top: 1px dashed var(--n-border-color, #e0e0e6);
-  font-size: 12px;
-  color: var(--n-text-color-disabled);
-  cursor: pointer;
+  min-width: 0;
 }
 
-.panel-footer:hover {
-  color: var(--n-text-color);
+.freq-popselect-grid .n-base-select-option {
+  justify-content: center;
 }
 </style>
