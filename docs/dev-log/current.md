@@ -14,7 +14,7 @@
 | **主题**   | 周期 Project：Attach 归属/规则 + 当日补齐 + 仪表盘时段回顾 |
 | **分支**   | `dev` |
 | **更新**   | 2026-11-30 |
-| **停在哪** | 块 0/块 1 码完；块 1 待用户实测验收；块 2（仪表盘回顾）未开工 |
+| **停在哪** | 块 0/1/2 码完；块 1/块 2 待用户实测验收 |
 
 ---
 
@@ -48,7 +48,7 @@ Project 可挂 repeat 规则（description JSON），ActivityRow tag 钮变 Atta
 
 - [x] **0.** Attach 弹层（主流程用户已验收；UI 遗留见下）
 - [x] **1.** 当日补齐（码完待实测：`isRepeatDueOn`/`collectDueRepeatInstances` 纯函数 + `ensureRepeatActivities`，挂 App.vue loadAllData 后与 systemDateSync 跨天；27 条单测；规则第 7 键 `auto` 暂停开关；monthly/yearly 边角日凑最近日）
-- [ ] **2.** 仪表盘回顾
+- [x] **2.** 仪表盘回顾（码完待实测：`reviewStatsService` 纯函数 + 7 条单测；ChartView 回顾区=daterange 默认近 7 天/清空不算 + 总览行 + 规则 P 卡「实到 m/应到 n」+ 缺勤日 chip 跳日；实到只认 根+T类+done，应到/缺勤不数未来日）
 
 ## UI 遗留（功能关后统一改，用户实测反馈）
 
