@@ -36,6 +36,19 @@
         </template>
         <div class="mobile-home-fab__left">
           <n-button
+            v-if="!showActivityPanel"
+            size="large"
+            secondary
+            circle
+            :title="isLandscapeNow ? '切回竖屏' : '锁定横屏'"
+            @click.stop="toggleOrientationByDirection"
+          >
+            <template #icon>
+              <n-icon :component="ArrowRotateCounterclockwise20Regular" />
+            </template>
+          </n-button>
+          <n-button
+            v-if="showActivityPanel"
             size="large"
             secondary
             circle
@@ -48,6 +61,7 @@
             </template>
           </n-button>
           <n-button
+            v-if="showActivityPanel"
             size="large"
             secondary
             circle
@@ -240,6 +254,7 @@ import {
   DismissCircle20Regular,
   ArrowUp20Regular,
   ArrowDown20Regular,
+  ArrowRotateCounterclockwise20Regular,
 } from "@vicons/fluent";
 import { hasActivityVisibleRows, moveActivityVisibleSelection } from "@/composables/keyboard/useActivityKeyboardNavigator";
 import { hasPlannerNavigatorRows, movePlannerNavigator } from "@/composables/keyboard/usePlannerKeyboardNavigator";
@@ -248,6 +263,7 @@ import { timestampToDatetime } from "@/core/utils";
 import { hasAnyProgress } from "@/services/timer/realPomoState";
 import { useDataStore } from "@/stores/useDataStore";
 import { useSettingStore } from "@/stores/useSettingStore";
+import { useDevice } from "@/composables/platform/useDevice";
 
 const emit = defineEmits<{
   (e: "notify", message: string): void;
@@ -273,6 +289,7 @@ const props = defineProps<{
 }>();
 const { taskRecordEditing, suppressFinishEditFab } = toRefs(props);
 const settingStore = useSettingStore();
+const { isLandscape } = useDevice();
 
 const dataStore = useDataStore();
 const {
@@ -447,6 +464,90 @@ function handleOpenStateLog() {
   emit("open-state-log");
 }
 
+/** 为 lock 临时进的全屏；解锁/切方向失败时退出 */
+let enteredFullscreenForLock = false;
+
+/** 以实际方向为准（不靠会话 flag；unlock  alone 在安卓常停在横屏） */
+const isLandscapeNow = computed(() => {
+  const type = getScreenOrientation()?.type;
+  if (type?.startsWith("landscape")) return true;
+  if (type?.startsWith("portrait")) return false;
+  return isLandscape.value;
+});
+
+function getScreenOrientation(): ScreenOrientation | null {
+  if (typeof screen === "undefined") return null;
+  return screen.orientation ?? null;
+}
+
+async function exitFullscreenIfNeeded() {
+  if (!enteredFullscreenForLock) return;
+  enteredFullscreenForLock = false;
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+  } catch {
+    // ignore
+  }
+}
+
+async function ensureFullscreenForLock() {
+  if (typeof document === "undefined" || document.fullscreenElement) return;
+  const el = document.documentElement as HTMLElement & {
+    requestFullscreen?: () => Promise<void>;
+    webkitRequestFullscreen?: () => void;
+  };
+  if (typeof el.requestFullscreen === "function") {
+    await el.requestFullscreen();
+    enteredFullscreenForLock = true;
+    return;
+  }
+  if (typeof el.webkitRequestFullscreen === "function") {
+    el.webkitRequestFullscreen();
+    enteredFullscreenForLock = true;
+  }
+}
+
+async function lockOrientationWithFallback(o: ScreenOrientation, orientation: OrientationLockType) {
+  try {
+    await o.lock(orientation);
+    return;
+  } catch (firstErr) {
+    try {
+      await ensureFullscreenForLock();
+      await o.lock(orientation);
+      return;
+    } catch {
+      throw firstErr;
+    }
+  }
+}
+
+/** 按当前方向切换：竖→锁横，横→锁竖（比 unlock 更能转回来） */
+async function toggleOrientationByDirection() {
+  const o = getScreenOrientation();
+  if (!o || typeof o.lock !== "function") {
+    panelShow.value = false;
+    return;
+  }
+  const target: OrientationLockType = isLandscapeNow.value ? "portrait" : "landscape";
+  try {
+    await lockOrientationWithFallback(o, target);
+  } catch {
+    await exitFullscreenIfNeeded();
+  }
+  panelShow.value = false;
+}
+
+async function releaseOrientationLock() {
+  const o = getScreenOrientation();
+  try {
+    o?.unlock?.();
+  } catch {
+    // ignore
+  }
+  await exitFullscreenIfNeeded();
+}
+
 watch(taskRecordEditing, (editing) => {
   if (editing) {
     panelShow.value = false;
@@ -462,8 +563,16 @@ watch(panelShow, (show) => {
   }
 });
 
+// Activity 打开时解开方向锁，避免 sticky
+watch(showActivityPanel, (show) => {
+  if (show) {
+    void releaseOrientationLock();
+  }
+});
+
 onUnmounted(() => {
   clearDismissTimer();
+  void releaseOrientationLock();
 });
 </script>
 
