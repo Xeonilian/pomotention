@@ -437,9 +437,8 @@ function handleAttachIconClick() {
   attachPopoverOpen.value = !attachPopoverOpen.value;
 }
 
-/** tag 显隐不杀：原后缀钮功能搬进 Attach 面板底部 */
+/** tag 显隐：原后缀钮功能搬进 Attach；有 activity 即可切换（不因暂无可见 tag 早退） */
 function handleToggleTagStrip() {
-  if (!tagSuffixIconHighlight.value) return;
   const map = settingStore.settings.activityRowTagStripVisible;
   const cur = map[props.item.id] !== false;
   if (cur) map[props.item.id] = false;
