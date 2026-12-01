@@ -470,7 +470,6 @@ defineExpose({
 }
 .pomodoro-view-wrapper.is-phone-mode .pomodoro-content-area {
   width: var(--phone-design-width);
-  /* --phone-scale 由脚本按 visualViewport 宽高双轴写入 */
   transform: scale(var(--phone-scale, 1));
   transform-origin: center center;
   padding-bottom: env(safe-area-inset-bottom);
