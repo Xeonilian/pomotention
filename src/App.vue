@@ -97,18 +97,16 @@ onMounted(async () => {
     await dataStore.loadAllData();
     bootMark("app-data-loaded");
 
-    // 周期 Project：命中日补一条根 Activity（幂等；须在 loadAllData 之后，否则幂等检查读空表）
-    ensureRepeatActivities();
-
-    // 3. 本地模式：进 Home 前先挂 Auth（Login 成功后可补挂）；勿等预热后再订，避免首页弹窗误成「未登录」
+    // 3. 本地模式：进 Home 前先挂 Auth；补条只走本地
     if (settingStore.settings.localOnlyMode) {
       appDebugLog("✅ 本地模式，跳过登录检查，直接进入Home");
+      ensureRepeatActivities();
       subscribeAuthStateChanges();
       await goHomeAndSignalReady();
       return;
     }
 
-    // 4. Supabase：先恢复会话并订阅，再进 Home / 预热（预热很慢，订晚了会误弹「去登录」）
+    // 4. Supabase：先恢复会话并等首轮 sync（含下载）完成，再本地补条
     if (isSupabaseEnabled() && supabase) {
       settingStore.settings.autoSupabaseSync = true;
 
@@ -118,7 +116,8 @@ onMounted(async () => {
 
         const session = data?.session ?? null;
         if (session) {
-          await applySignedInSession(session, { backgroundSync: true });
+          // 不用 backgroundSync：必须下完再生成，避免他端已有实例时本地空表误补
+          await applySignedInSession(session);
         } else {
           appDebugLog("ℹ️ 用户未登录，继续使用本地功能");
           syncStore.isLoggedIn = false;
@@ -129,6 +128,9 @@ onMounted(async () => {
     } else {
       appDebugLog("ℹ️ Supabase未启用，使用本地模式");
     }
+
+    // 周期补条：纯本地幂等（云数据已在上一轮 sync 并入）
+    ensureRepeatActivities();
 
     subscribeAuthStateChanges();
 

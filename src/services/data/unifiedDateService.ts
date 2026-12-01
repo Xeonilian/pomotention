@@ -303,7 +303,7 @@ export function unifiedDateService({ activityList, scheduleList, todoList }: Uni
     dateState.system = newSystemTimestamp;
     processTodoForNewDay();
     processActivityForNewDay();
-    // 周期 Project：跨天后给新一天补命中实例（幂等，与打开 App 共用同一函数）
+    // 周期补条纯本地；跨天落盘+防抖同步照旧
     ensureRepeatActivities();
     persistAndSyncAfterCrossDay();
     return true;
