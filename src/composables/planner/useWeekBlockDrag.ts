@@ -10,10 +10,14 @@ import {
 } from "@/services/activity/repeatActivityToDay";
 import { startOfDay } from "@/core/utils/weekDays";
 
-const AXIS_LOCK_PX = 8;
-/** 时间格下沿向外的下周热区（px） */
-const BOTTOM_EDGE_BAND_PX = 28;
+const AXIS_LOCK_PX = 10;
+/** 横拖需明显大于纵移才锁定，避免当日改时时微偏碰到邻列被当成复制 */
+const HORIZONTAL_DOMINANCE = 1.35;
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function resolveAxisMode(dx: number, dy: number): "horizontal" | "vertical" {
+  return Math.abs(dx) >= Math.abs(dy) * HORIZONTAL_DOMINANCE ? "horizontal" : "vertical";
+}
 
 export type WeekAxisMetrics = {
   startHour: number;
@@ -79,22 +83,23 @@ export function useWeekBlockDrag(options: UseWeekBlockDragOptions) {
     return null;
   }
 
-  /** 指针是否越过时间格下沿（进下周热区） */
+  /** 指针是否在时间格下沿之外（下周热区仅格外，不含格内底部，避免当日改时误复制到本列下周） */
   function isBottomNextWeekEdge(clientY: number): boolean {
     const grids = document.querySelectorAll<HTMLElement>(".week-planner .time-grid-container");
+    let maxBottom = -Infinity;
     if (!grids.length) {
       const grid = document.querySelector(".week-planner .grid") as HTMLElement | null;
       if (!grid) return false;
-      const gr = grid.getBoundingClientRect();
-      return clientY >= gr.bottom - BOTTOM_EDGE_BAND_PX;
+      maxBottom = grid.getBoundingClientRect().bottom;
+    } else {
+      grids.forEach((el) => {
+        const b = el.getBoundingClientRect().bottom;
+        if (b > maxBottom) maxBottom = b;
+      });
     }
-    let maxBottom = -Infinity;
-    grids.forEach((el) => {
-      const b = el.getBoundingClientRect().bottom;
-      if (b > maxBottom) maxBottom = b;
-    });
     if (!Number.isFinite(maxBottom)) return false;
-    return clientY >= maxBottom - BOTTOM_EDGE_BAND_PX;
+    // 仅格外（含再往下）；格内底部不再算下周，避免当日改时误复制到本列下周
+    return clientY > maxBottom;
   }
 
   function applyCopyToDay(targetDayStart: number): boolean {
@@ -211,7 +216,7 @@ export function useWeekBlockDrag(options: UseWeekBlockDragOptions) {
 
       if (axisMode === "pending") {
         if (Math.hypot(dx, dy) < AXIS_LOCK_PX) return;
-        axisMode = Math.abs(dx) >= Math.abs(dy) ? "horizontal" : "vertical";
+        axisMode = resolveAxisMode(dx, dy);
         if (dragUi.value) dragUi.value.mode = axisMode;
       }
 
@@ -233,16 +238,23 @@ export function useWeekBlockDrag(options: UseWeekBlockDragOptions) {
     },
     onEnd: (event, ctx) => {
       lastDragEndedAt.value = Date.now();
-      const mode = axisMode;
       const dx = event.clientX - ctx.startClientX;
       const dy = event.clientY - ctx.startClientY;
       const wantNextWeek = dragUi.value?.edgeNextWeek === true || isBottomNextWeekEdge(event.clientY);
       const sourceDayForWeek = dragUi.value?.sourceDayStart ?? startOfDay(ctx.payload.start);
+      // 以整段位移重判：纠正 lock 瞬间微抖把「改时」锁成「复制」；已进下周热区则保持纵拖
+      const mode = wantNextWeek
+        ? "vertical"
+        : axisMode === "pending"
+          ? Math.hypot(dx, dy) >= 6
+            ? resolveAxisMode(dx, dy)
+            : "pending"
+          : resolveAxisMode(dx, dy);
 
-      if (mode === "horizontal" || (mode === "pending" && Math.abs(dx) >= Math.abs(dy) && Math.hypot(dx, dy) >= 6)) {
+      if (mode === "horizontal") {
         const dayHit = findDayStartAtPoint(event.clientX, event.clientY);
         if (dayHit != null) applyCopyToDay(dayHit);
-      } else if (mode === "vertical" || (mode === "pending" && Math.abs(dy) > Math.abs(dx))) {
+      } else if (mode === "vertical") {
         if (wantNextWeek) {
           const targetDay = sourceDayForWeek + DAY_MS * 7;
           if (applyCopyToDay(targetDay)) {

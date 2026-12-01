@@ -5,7 +5,7 @@
     :class="[
       { 'item--selected': selectedRowId === block.item.id },
       { 'item--drag-active': dragSourceItemId === block.item.id },
-      { 'item--bar-only': isMobile },
+      { 'item--bar-only': compactWeekBlock },
       `time-block--${block.type}`,
     ]"
     :style="{
@@ -17,7 +17,7 @@
     @click.stop="handleClick"
   >
     <TagRenderer
-      v-if="blockTagIds.length > 0 && !isMobile"
+      v-if="blockTagIds.length > 0 && !compactWeekBlock"
       :tag-ids="blockTagIds"
       :isCloseable="false"
       size="tiny"
@@ -25,12 +25,12 @@
       :showIdx="2"
       class="tag-renderer"
     />
-    <span v-if="!isMobile && block.item.activityDueRange?.[0]" class="schedule-time">
+    <span v-if="!compactWeekBlock && block.item.activityDueRange?.[0]" class="schedule-time">
       {{ timestampToTimeString(block.item.activityDueRange?.[0]) }}
     </span>
     <span v-if="trimmedBlockTitle" class="title-slot">
       <NPopover
-        :trigger="isMobile ? 'manual' : 'click'"
+        :trigger="compactWeekBlock ? 'manual' : 'click'"
         placement="top"
         to="body"
         :show-arrow="true"
@@ -41,11 +41,11 @@
         <template #trigger>
           <span
             class="title title--popover-trigger"
-            :title="isMobile ? undefined : block.item.title"
+            :title="compactWeekBlock ? undefined : block.item.title"
             role="button"
             :aria-label="trimmedBlockTitle"
           >
-            <template v-if="!isMobile">{{ trimmedBlockTitle }}</template>
+            <template v-if="!compactWeekBlock">{{ trimmedBlockTitle }}</template>
           </span>
         </template>
         <p class="week-block-title-popover">{{ block.item.title }}</p>
@@ -69,7 +69,9 @@ import { useDevice } from "@/composables/platform/useDevice";
 const dataStore = useDataStore();
 const tagStore = useTagStore();
 const { selectedRowId } = storeToRefs(dataStore);
-const { isMobile } = useDevice();
+const { isMobile, isLandscape } = useDevice();
+/** 手机竖屏空间不够只画色条；横屏与桌面一样显示文字 */
+const compactWeekBlock = computed(() => isMobile.value && !isLandscape.value);
 
 const props = defineProps<{
   block: WeekBlockItemType;
@@ -128,7 +130,7 @@ const MOBILE_BAR_INSET_Y = 2;
 
 const itemBlockStyle = computed(() => {
   const base = { ...props.getItemBlockStyle(props.block, props.dayStartTs) };
-  if (!isMobile.value || base.display === "none") {
+  if (!compactWeekBlock.value || base.display === "none") {
     return base;
   }
 
@@ -179,7 +181,7 @@ function onPointerDown(event: PointerEvent) {
 
 const handleClick = () => {
   if (props.shouldSuppressClick?.()) return;
-  if (isMobile.value && trimmedBlockTitle.value) {
+  if (compactWeekBlock.value && trimmedBlockTitle.value) {
     openTitlePopoverFor3s();
   }
   const { item } = props.block;
