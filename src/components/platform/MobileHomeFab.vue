@@ -602,7 +602,8 @@ watch(showActivityPanel, (show) => {
 
 onUnmounted(() => {
   clearDismissTimer();
-  void releaseOrientationLock();
+  // 不在卸载时 unlock/退全屏：进 mini 番茄钟会卸掉 Home/FAB，
+  // 若此处释放，PWA 上点 expand 会退出全屏并丢掉横屏锁
 });
 </script>
 
