@@ -10,12 +10,14 @@
     :auto-focus="false"
     :trap-focus="false"
     class="project-attach-modal"
-    :style="{ width: 'min(256px, 94vw)' }"
+    :style="{ width: '85vw' }"
     :mask-closable="true"
     :z-index="zIndex"
     @click.stop
   >
+    <!-- v-if=show：与桌面 popover 同款重挂载，避免草稿/搜索残留 -->
     <ProjectAttachPanel
+      v-if="show"
       :activity-id="activityId"
       :project-id="projectId"
       :tag-strip-visible="tagStripVisible"
@@ -92,7 +94,7 @@ const teleportTo = computed(() => (props.teleportDisabled ? false : undefined));
 const triggerWrapRef = ref<HTMLSpanElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
 
-/** 点落在这些 teleport 浮层 / 锚点上不算外点（日历 / 频率 popselect / Attach 钮本身走 toggle） */
+/** 点落在这些 teleport 浮层 / 锚点上不算外点（日历 / 频率 / 智能 tag 选择器 / Attach 钮） */
 function pathHitsOverlay(path: EventTarget[]): boolean {
   return path.some((n) => {
     if (!(n instanceof HTMLElement)) return false;
@@ -100,6 +102,7 @@ function pathHitsOverlay(path: EventTarget[]): boolean {
       n.closest(".n-date-panel") ||
       n.closest(".n-base-select-menu") ||
       n.closest(".freq-popselect-grid") ||
+      n.closest(".tag-picker-panel") ||
       n.closest(".project-attach-trigger")
     );
   });
@@ -143,15 +146,23 @@ onUnmounted(() => {
 }
 </style>
 
-<!-- modal teleport → body；无 header；收紧 content padding，面板吃满宽 -->
+<!-- modal teleport → body；无 header；content padding=0 与桌面 popover 一致，边距只交给 Panel -->
 <style>
+.project-attach-modal.n-modal .n-card,
+.project-attach-modal .n-card {
+  border-radius: 6px;
+}
 .project-attach-modal .n-card-header {
   display: none !important;
+  padding: 0 !important;
 }
 .project-attach-modal .n-card__content {
-  padding: 4px 8px 10px !important;
+  padding: 0 !important;
 }
+/* 手机 Modal 固定 85vw：选择器 / 规则表单同宽铺满 */
 .project-attach-modal .project-attach-panel {
-  width: 100%;
+  width: 100% !important;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 </style>

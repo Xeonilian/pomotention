@@ -22,8 +22,8 @@
       </n-tag>
     </div>
 
-    <!-- 滚动加载提示：还有未加载项时撑一行，提醒继续滚 -->
-    <div v-if="hasMore" class="project-option more-hint">…</div>
+    <!-- 还有未加载：点按或滚到底加载下一批（6 条刚好装满时滚不动，靠点击兜底） -->
+    <div v-if="hasMore" class="project-option more-hint" @click.stop="loadMore">…</div>
 
     <!-- 新建：搜索词即标题 -->
     <div
@@ -81,6 +81,8 @@ const filteredProjects = computed<Project[]>(() => {
   const freq = freqFilter.value;
   return projectStore.allProjects
     .filter((p) => {
+      // 已完成：不再作为挂靠候选
+      if (p.status === "done") return false;
       if (text && !p.title.toLowerCase().includes(text)) return false;
       if (freq) {
         const rule = parseRepeatRule(p.description);
@@ -126,11 +128,16 @@ function resetPaging() {
 watch(() => props.searchTerm, resetPaging);
 watch(freqFilter, resetPaging);
 
+function loadMore() {
+  if (!hasMore.value) return;
+  visibleCount.value += PAGE_SIZE;
+}
+
 function onListScroll(e: Event) {
   const el = e.target as HTMLElement;
   if (!hasMore.value) return;
   if (el.scrollTop + el.clientHeight >= el.scrollHeight - 8) {
-    visibleCount.value += PAGE_SIZE;
+    loadMore();
   }
 }
 
@@ -162,15 +169,16 @@ defineExpose({ navigateDown, navigateUp, selectHighlighted });
 .project-selector {
   width: 100%;
   box-sizing: border-box;
-  padding: 4px;
-  max-height: 240px;
+  padding: 0;
+  /* 约 5.5 行高：6 条装不满视口，才能滚出下一批；点 … 也可加载 */
+  max-height: 168px;
   overflow-y: auto;
 }
 
 .project-option {
   display: flex;
   align-items: center;
-  padding: 4px 4px;
+  padding: 3px 4px;
   border-radius: 4px;
   cursor: pointer;
   transition: background-color 0.2s;
@@ -212,9 +220,14 @@ defineExpose({ navigateDown, navigateUp, selectHighlighted });
 .more-hint,
 .no-results {
   justify-content: center;
-  cursor: default;
   color: var(--n-text-color-disabled);
   font-weight: normal;
   min-height: 22px;
+}
+.more-hint {
+  cursor: pointer;
+}
+.no-results {
+  cursor: default;
 }
 </style>

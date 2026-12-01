@@ -88,12 +88,18 @@ export function computeReview(input: {
 
   const projects: ProjectReview[] = [];
   for (const p of input.projects) {
-    if (p.deleted) continue;
+    // done：彻底完成，不再进应到/缺勤
+    if (p.deleted || p.status === "done") continue;
     const rule = parseRepeatRule(p.description);
     if (!rule) continue;
 
+    // 实到：根 + done；T/S 都认（类型只表示有无他人约定时间）
     const doneRoots = windowActs.filter(
-      (a) => a.projectId === p.id && a.parentId == null && a.class === "T" && a.status === "done",
+      (a) =>
+        a.projectId === p.id &&
+        a.parentId == null &&
+        (a.class === "T" || a.class === "S") &&
+        a.status === "done",
     );
     const doneDaySet = new Set(doneRoots.map((a) => getDateKey(getActivityPrimaryDueMs(a)!)));
 

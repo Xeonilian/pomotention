@@ -1,23 +1,69 @@
 <!-- Attach 弹层：未归属=选 P；已归属=题头+规则表单；关靠外点/Esc；样式尽量用 naive 原件 -->
 <template>
-  <div class="project-attach-panel">
+  <div class="project-attach-panel" :class="{ 'project-attach-panel--select': mode === 'select' }">
     <!-- 模态 1 · 未归属：选择器 -->
     <template v-if="mode === 'select'">
-      <n-input
-        v-model:value="searchTerm"
-        size="small"
-        clearable
-        placeholder="搜索 / 新建"
-        class="panel-search--quiet"
-        @keydown="handleSelectorKeydown"
-      />
+      <!-- 不用 n-space：其子项包一层导致 flex:1 失效，会把右侧 tag 钮挤出视口 -->
+      <div class="select-search-row">
+        <n-input
+          v-model:value="searchTerm"
+          size="small"
+          clearable
+          placeholder="搜索 / 新建"
+          class="panel-search--quiet"
+          @keydown="handleSelectorKeydown"
+        />
+        <n-button
+          v-if="showTagStripToggle"
+          text
+          size="tiny"
+          class="select-tag-btn"
+          :type="tagStripVisible ? 'info' : 'default'"
+          :title="tagStripVisible ? '隐藏本行标签' : '显示本行标签'"
+          @click="$emit('toggle-tag-strip')"
+        >
+          <template #icon>
+            <n-icon :size="16"><Tag16Regular /></n-icon>
+          </template>
+        </n-button>
+      </div>
       <ProjectSelector ref="selectorRef" :search-term="searchTerm" @select="attachTo" @create="createAndAttach" />
     </template>
 
     <!-- 模态 2 · 已归属 / Project 行 -->
     <template v-else>
-      <!-- 标题相对面板居中；右侧操作绝对定位，不挤偏标题 -->
+      <!-- 标题相对面板居中；左 done 勾或智能 tag / 右操作绝对定位，不挤偏标题 -->
       <div v-if="targetProject" class="panel-title-row">
+        <n-checkbox
+          v-if="mode === 'project'"
+          class="panel-title-done"
+          :checked="isDone"
+          title="完成：选择器隐藏，不可再配周期规则"
+          @update:checked="onDoneChange"
+        />
+        <!-- Activity 侧：标题前 TagRenderer 占位/显示智能 tag；点选绑定，不提供删除 -->
+        <span v-else-if="mode === 'attached'" class="panel-title-smart-tag">
+          <TagPickerPopover
+            v-model:show="smartTagPickerShow"
+            v-model:search-term="smartTagSearch"
+            input-mode="internal"
+            placement="bottom-start"
+            :z-index="POPUP_Z_INDEX"
+            @select-tag="onSmartTagSelected"
+            @create-tag="onSmartTagCreate"
+          >
+            <template #trigger>
+              <TagRenderer
+                :tag-ids="smartTagIdsForRender"
+                :is-closeable="false"
+                :display-length="3"
+                size="tiny"
+                title="智能标签"
+                @tag-click="onSmartTagChipClick"
+              />
+            </template>
+          </TagPickerPopover>
+        </span>
         <n-ellipsis class="panel-title" :tooltip="false">{{ targetProject.title }}</n-ellipsis>
         <n-space class="panel-title-actions" :size="8" :wrap="false">
           <n-button
@@ -47,26 +93,71 @@
         :label-width="52"
         :show-feedback="false"
         :show-require-mark="false"
+        :disabled="isDone"
         style="width: 100%"
       >
-        <n-form-item label="Info">
-          <n-input v-model:value="ruleName" placeholder="activity..." @blur="commitDraft" />
+        <!-- label 位放类型钮（无 Info 文案）；右侧格对齐 ActivityRow estPomo / min -->
+        <n-form-item>
+          <template #label>
+            <n-popselect
+              :value="kind"
+              :options="KIND_OPTIONS"
+              size="small"
+              trigger="click"
+              :show-checkmark="false"
+              :z-index="POPUP_Z_INDEX"
+              @update:value="onKindChange"
+            >
+              <n-button text type="error">{{ kind === "S" ? "Sche." : "Todo" }}</n-button>
+            </n-popselect>
+          </template>
+          <n-space align="center" :size="6" :wrap="false" style="width: 100%">
+            <n-input v-model:value="ruleName" size="small" placeholder="activity..." style="flex: 1; min-width: 0" @blur="commitDraft" />
+            <n-input
+              v-if="kind === 'T'"
+              maxlength="1"
+              :value="estPomoI"
+              placeholder="🍅"
+              title="预估番茄"
+              class="pomo-input input-center"
+              @update:value="onEstPomoInput"
+              @blur="commitDraft"
+            />
+            <n-input
+              v-else
+              :value="durationMin"
+              placeholder="min"
+              title="持续时间(分钟)"
+              class="pomo-input input-center input-min"
+              @update:value="(v) => (durationMin = v)"
+              @blur="commitDraft"
+            />
+          </n-space>
         </n-form-item>
-        <n-form-item label="From">
-          <n-date-picker v-model:value="startTs" type="date" :clearable="false" :z-index="POPUP_Z_INDEX" style="width: 100%" />
-        </n-form-item>
-        <n-form-item label="To">
-          <n-date-picker v-model:value="untilTs" type="date" clearable placeholder="" :z-index="POPUP_Z_INDEX" style="width: 100%" />
+        <!-- 仅 Schedule：开始时间 + 地点；空 label 占位，与上行输入列对齐 -->
+        <n-form-item v-if="kind === 'S'" label=" ">
+          <n-space :size="6" :wrap="false" style="width: 100%">
+            <n-input v-model:value="startTime" size="small" placeholder="HH:mm" style="width: 70px" @blur="commitDraft" />
+            <n-input v-model:value="location" size="small" placeholder="location" style="flex: 1; min-width: 0" @blur="commitDraft" />
+          </n-space>
         </n-form-item>
         <n-form-item label="Next">
           <n-space justify="space-between" align="center" style="width: 100%" :wrap="false">
-            <n-text depth="3">{{ nextDueDisplay }}</n-text>
+            <n-text style="padding-left: 2px; white-space: nowrap; flex-shrink: 0" depth="3">{{ nextDueDisplay }}</n-text>
             <n-switch v-model:value="autoEnabled" size="small" title="自动补当日条" :rail-style="autoSwitchRailStyle" />
           </n-space>
         </n-form-item>
+        <n-form-item label="From">
+          <n-input v-model:value="startIso" size="small" placeholder="yyyy-mm-dd" style="width: 100%" @blur="onStartIsoBlur" />
+        </n-form-item>
+        <n-form-item label="To">
+          <n-input v-model:value="untilIso" size="small" placeholder="yyyy-mm-dd" style="width: 100%" @blur="onUntilIsoBlur" />
+        </n-form-item>
+
         <n-form-item label="Every">
-          <n-space align="center" :wrap="false">
-            <n-input-number v-model:value="interval" :min="1" :max="99" style="width: 92px" />
+          <!-- number 吃剩余宽；频次钮固定，避免手机变宽时裁切 -->
+          <div class="every-row">
+            <n-input-number v-model:value="interval" :min="1" :max="99" size="small" class="every-interval" style="width: 100%" />
             <n-popselect
               :value="freq"
               :options="FREQ_OPTIONS"
@@ -77,19 +168,20 @@
               content-class="freq-popselect-grid"
               @update:value="onFreqChange"
             >
-              <n-button size="small" secondary type="info">{{ freqUnitEn }}</n-button>
+              <n-button size="small" secondary type="info" class="freq-unit-btn">{{ freqUnitEn }}</n-button>
             </n-popselect>
-          </n-space>
+          </div>
         </n-form-item>
-        <!-- 无 label；满宽 + justify 才居中（align 只管交叉轴） -->
+        <!-- 星期靠右：前面多出空白无所谓 -->
         <n-form-item v-if="freq === 'daily' || freq === 'weekly'" :show-label="false">
-          <n-space justify="center" :size="8" :wrap="false" style="width: 100%">
+          <n-space justify="end" :size="8" :wrap="false" style="width: 100%">
             <n-button
               v-for="d in 7"
               :key="d"
               circle
               size="tiny"
-              :type="weekdays.includes(d) ? 'info' : 'tertiary'"
+              secondary
+              :type="weekdays.includes(d) ? 'info' : 'default'"
               @click="toggleWeekday(d)"
             >
               {{ WEEKDAY_LABELS[d - 1] }}
@@ -98,7 +190,7 @@
         </n-form-item>
       </n-form>
 
-      <n-button v-if="!hasRule" dashed block size="small" @click="addRule">+ 添加周期规则</n-button>
+      <n-button v-if="!hasRule && !isDone" dashed block size="small" @click="addRule">+ 添加周期规则</n-button>
 
       <n-text v-if="proseOverwriteWarning" type="warning" depth="3" style="font-size: 12px">现有描述非规则 JSON，改动后将覆盖</n-text>
     </template>
@@ -107,36 +199,34 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import {
-  NButton,
-  NDatePicker,
-  NEllipsis,
-  NForm,
-  NFormItem,
-  NIcon,
-  NInput,
-  NInputNumber,
-  NPopselect,
-  NSpace,
-  NSwitch,
-  NText,
-} from "naive-ui";
+import { NButton, NCheckbox, NEllipsis, NForm, NFormItem, NIcon, NInput, NInputNumber, NPopselect, NSpace, NSwitch, NText } from "naive-ui";
 import { PlugDisconnected20Regular, Tag16Regular } from "@vicons/fluent";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
-import { TAG_IDS_HIDDEN_IN_TAG_RENDERER } from "@/core/constants";
-import { getDateKey } from "@/core/utils";
+import { useTagStore } from "@/stores/useTagStore";
 import {
   ALL_WEEKDAYS,
   buildRepeatRuleJson,
   localIsoToTs,
   nextRepeatDueOn,
   parseRepeatRule,
+  repeatKindOf,
   todayLocalIso,
   type RepeatFreq,
+  type RepeatKind,
   type RepeatRule,
 } from "@/services/project/repeatRule";
+import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
 import ProjectSelector from "@/components/Project/ProjectSelector.vue";
+import TagPickerPopover from "@/components/TagSystem/TagPickerPopover.vue";
+import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
+
+const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const KIND_OPTIONS = [
+  { label: "Todo", value: "T" },
+  { label: "Sche.", value: "S" },
+];
 
 const props = withDefaults(
   defineProps<{
@@ -157,6 +247,7 @@ const emit = defineEmits<{
 
 const dataStore = useDataStore();
 const projectStore = useProjectStore();
+const tagStore = useTagStore();
 
 /** ISO 1=周一…7=周日 → 圆圈英文缩写 */
 const WEEKDAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -191,6 +282,83 @@ const mode = computed<"select" | "attached" | "project">(() => {
   if (props.projectId != null) return "project";
   return targetProject.value ? "attached" : "select";
 });
+
+/** Search 行：勾选完成 → status=done（选择器隐藏、不可配规则） */
+const isDone = computed(() => targetProject.value?.status === "done");
+
+/** Activity 侧智能 tag：有则显示，无则 TagRenderer id=0 空占位；不可删 */
+const smartTagPickerShow = ref(false);
+const smartTagSearch = ref("");
+/** 选完后 popover 卸掉，同一次 click 会落到 chip 上再打开——短时吞掉 */
+let suppressSmartTagOpenUntil = 0;
+const smartTagIdsForRender = computed(() => {
+  const tid = targetProject.value?.tagId;
+  return tid != null ? [tid] : [0];
+});
+
+function onSmartTagChipClick() {
+  if (Date.now() < suppressSmartTagOpenUntil) return;
+  smartTagPickerShow.value = !smartTagPickerShow.value;
+  if (smartTagPickerShow.value) smartTagSearch.value = "";
+}
+
+function bindSmartTag(tagId: number) {
+  const p = targetProject.value;
+  if (!p || tagId === 0) return;
+  smartTagPickerShow.value = false;
+  smartTagSearch.value = "";
+  suppressSmartTagOpenUntil = Date.now() + 400;
+  // 同一 tag 全局最多绑一个 P
+  for (const other of projectStore.allProjects) {
+    if (other.tagId === tagId && other.id !== p.id) {
+      projectStore.updateProjectById(other.id, { tagId: undefined });
+    }
+  }
+  projectStore.updateProjectById(p.id, { tagId });
+  // 当前 Activity 也带上该 tag（若尚未有）
+  if (props.activityId != null) {
+    const act = dataStore.activityById.get(props.activityId);
+    const ids = act?.tagIds ?? [];
+    if (!ids.includes(tagId)) dataStore.setActivityTags(props.activityId, [...ids, tagId]);
+  }
+}
+
+function onSmartTagSelected(tagId: number) {
+  bindSmartTag(tagId);
+}
+
+function onSmartTagCreate(name: string) {
+  const tag = tagStore.addTag(name, "#2080f0", "rgba(206, 227, 252, 0.5)");
+  bindSmartTag(tag.id);
+}
+
+/**
+ * 勾 done：记完成日；取消只清 status（until/auto/dueDate 不回滚，要改自己改）。
+ * - 有规则 → until=今天 + auto:false
+ * - 无规则 → dueDate=当天零点
+ */
+function onDoneChange(checked: boolean) {
+  const p = targetProject.value;
+  if (!p) return;
+  if (!checked) {
+    projectStore.updateProjectById(p.id, { status: "" });
+    return;
+  }
+  const today = todayLocalIso();
+  const rule = parseRepeatRule(p.description);
+  if (rule) {
+    rule.until = today;
+    rule.auto = false;
+    const json = buildRepeatRuleJson(rule);
+    projectStore.updateProjectById(p.id, { status: "done", description: json });
+    // 同步只读表单展示
+    untilIso.value = today;
+    autoEnabled.value = false;
+    lastSyncedJson.value = json;
+  } else {
+    projectStore.updateProjectById(p.id, { status: "done", dueDate: localIsoToTs(today) });
+  }
+}
 
 // --- 模态 1：选择器 ---
 const searchTerm = ref("");
@@ -231,15 +399,20 @@ function handleSelectorKeydown(event: KeyboardEvent) {
   }
 }
 
-// --- 模态 2：规则表单草稿（离散控件改动即存；名称输入失焦存） ---
-const startTs = ref<number | null>(null);
+// --- 模态 2：规则表单草稿（离散控件改动即存；名称/日期输入失焦存） ---
+const startIso = ref("");
+const untilIso = ref("");
 const freq = ref<RepeatFreq>("daily");
 const interval = ref(1);
 const weekdays = ref<number[]>([]);
-const untilTs = ref<number | null>(null);
 const ruleName = ref("");
 /** 自动生成：缺省开；关掉 = 暂停补条但保留规则（回顾基线）；关时不显示 Next 预测 */
 const autoEnabled = ref(true);
+const kind = ref<RepeatKind>("T");
+const estPomoI = ref("");
+const durationMin = ref("");
+const startTime = ref("");
+const location = ref("");
 
 const currentRule = computed(() => parseRepeatRule(targetProject.value?.description));
 const hasRule = computed(() => currentRule.value != null);
@@ -251,10 +424,11 @@ const proseOverwriteWarning = computed(() => {
 
 const freqUnitEn = computed(() => FREQ_OPTIONS.find((o) => o.value === freq.value)?.label ?? "day");
 
-/** 草稿 → 规则（自动保存与 Next 行共用）；start 缺失时不算 */
+/** 草稿 → 规则（自动保存与 Next 行共用）；From 非法则不算 */
 const draftRule = computed<RepeatRule | null>(() => {
-  if (startTs.value == null) return null;
-  const rule: RepeatRule = { start: getDateKey(startTs.value), freq: freq.value };
+  const start = startIso.value.trim();
+  if (!DATE_ISO_RE.test(start)) return null;
+  const rule: RepeatRule = { start, freq: freq.value };
   if (interval.value > 1) rule.interval = interval.value;
   if (freq.value === "daily") {
     // 全选 = 省略 weekdays（每天）；否则写出列表（可空=永不）
@@ -265,7 +439,16 @@ const draftRule = computed<RepeatRule | null>(() => {
     // 未选则省略 → 引擎不命中；有选才写出
     if (weekdays.value.length) rule.weekdays = [...weekdays.value].sort((a, b) => a - b);
   }
-  if (untilTs.value != null) rule.until = getDateKey(untilTs.value);
+  const until = untilIso.value.trim();
+  if (DATE_ISO_RE.test(until)) rule.until = until;
+  if (kind.value === "S") {
+    rule.kind = "S";
+    if (durationMin.value.trim()) rule.durationMin = durationMin.value.trim();
+    if (startTime.value.trim()) rule.time = startTime.value.trim();
+    if (location.value.trim()) rule.location = location.value.trim();
+  } else if (/^[1-5]$/.test(estPomoI.value)) {
+    rule.estPomoI = estPomoI.value;
+  }
   return rule;
 });
 
@@ -291,26 +474,54 @@ function onFreqChange(next: RepeatFreq) {
   else weekdays.value = [];
 }
 
+function onKindChange(next: RepeatKind) {
+  kind.value = next;
+}
+
+/** 与 ActivityRow.onInputUpdate 同口径：maxlength=1，原样写入（JSON 仍只持久化 1–5） */
+function onEstPomoInput(value: string) {
+  estPomoI.value = value;
+}
+
+/** From 失焦：非法则回退今天；合法才写回 */
+function onStartIsoBlur() {
+  const v = startIso.value.trim();
+  if (!DATE_ISO_RE.test(v)) startIso.value = todayLocalIso();
+  else startIso.value = v;
+  commitDraft();
+}
+
+/** To 失焦：空=不限；非法则清空 */
+function onUntilIsoBlur() {
+  const v = untilIso.value.trim();
+  if (!v) untilIso.value = "";
+  else if (!DATE_ISO_RE.test(v)) untilIso.value = "";
+  else untilIso.value = v;
+  commitDraft();
+}
+
 /** 失焦/改动即保存的基准：草稿离此有变才写回，无变化不刷写 */
 const lastSyncedJson = ref<string | null>(null);
 
 function commitDraft() {
   const p = targetProject.value;
   const rule = draftRule.value;
-  if (!p || !rule) return;
+  // done：规则只读，不写回
+  if (!p || !rule || p.status === "done") return;
   if (ruleName.value.trim()) rule.name = ruleName.value.trim();
   if (!autoEnabled.value) rule.auto = false;
   const json = buildRepeatRuleJson(rule);
   if (json === lastSyncedJson.value) return;
   projectStore.updateProjectById(p.id, { description: json });
   lastSyncedJson.value = json;
+  // 规则写回后立刻本地幂等补当日（不拉/推云：单机操作中）
+  ensureRepeatActivities();
 }
 
 function initDraft() {
   const rule = currentRule.value;
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  startTs.value = rule ? localIsoToTs(rule.start) : todayStart.getTime();
+  startIso.value = rule?.start ?? todayLocalIso();
+  untilIso.value = rule?.until ?? "";
   freq.value = rule?.freq ?? "daily";
   interval.value = rule?.interval ?? 1;
   if (rule?.weekdays !== undefined) {
@@ -322,9 +533,13 @@ function initDraft() {
     // weekly/月年：未写 weekdays → 全不勾（weekly 须用户自选才有 Next）
     weekdays.value = [];
   }
-  untilTs.value = rule?.until ? localIsoToTs(rule.until) : null;
   ruleName.value = rule?.name ?? "";
   autoEnabled.value = rule?.auto !== false;
+  kind.value = rule ? repeatKindOf(rule) : "T";
+  estPomoI.value = rule?.estPomoI ?? "";
+  durationMin.value = rule?.durationMin ?? "";
+  startTime.value = rule?.time ?? "";
+  location.value = rule?.location ?? "";
   // 基准 JSON：自动保存只写真变化
   lastSyncedJson.value = rule ? buildRepeatRuleJson(rule) : null;
 }
@@ -336,8 +551,8 @@ watch(
   { immediate: true },
 );
 
-// 离散控件改动即存（注册在 initDraft 之后，初始回填不会触发写回）；名称输入框 @blur 存
-watch([draftRule, autoEnabled], commitDraft);
+// 离散控件改动即存（注册在 initDraft 之后，初始回填不会触发写回）；文本框 @blur 存
+watch([draftRule, autoEnabled, kind], commitDraft);
 
 function toggleWeekday(d: number) {
   const i = weekdays.value.indexOf(d);
@@ -348,13 +563,14 @@ function toggleWeekday(d: number) {
 /** 添加周期规则：立刻落一条默认规则（今天起每天），之后靠改动即存微调；挂上后只靠自动开关暂停，不提供清空 */
 function addRule() {
   const p = targetProject.value;
-  if (!p) return;
+  if (!p || p.status === "done") return;
   initDraft(); // 防残留：上一轮删掉的旧字段值不带进新规则
   const rule = draftRule.value;
   if (!rule) return;
   const json = buildRepeatRuleJson(rule);
   projectStore.updateProjectById(p.id, { description: json });
   lastSyncedJson.value = json;
+  ensureRepeatActivities();
 }
 
 function unbind() {
@@ -363,14 +579,8 @@ function unbind() {
   dataStore.updateActivityById(props.activityId, { projectId: undefined });
 }
 
-// --- tag 显隐（原后缀钮 / 底部文案 → 题头 tag 钮） ---
-const showTagStripToggle = computed(() => {
-  if (props.activityId == null) return false;
-  const ids = activity.value?.tagIds;
-  if (!ids?.length) return false;
-  const hidden = new Set(TAG_IDS_HIDDEN_IN_TAG_RENDERER);
-  return ids.some((id) => !hidden.has(id));
-});
+// --- tag 显隐：Activity 入口即显示钮（不依赖当前是否已有可见 tag） ---
+const showTagStripToggle = computed(() => props.activityId != null);
 </script>
 
 <style scoped>
@@ -386,6 +596,28 @@ const showTagStripToggle = computed(() => {
   gap: 8px;
 }
 
+/* 选择态：收紧边距，搜索与列表贴紧 */
+.project-attach-panel--select {
+  padding: 4px;
+  gap: 2px;
+}
+
+.select-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+.select-search-row .panel-search--quiet {
+  flex: 1;
+  min-width: 0;
+}
+.select-tag-btn {
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
 .panel-title-row {
   position: relative;
   display: flex;
@@ -395,12 +627,39 @@ const showTagStripToggle = computed(() => {
   min-height: 24px;
 }
 
+.panel-title-done {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+
+.panel-title-smart-tag {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  cursor: pointer;
+}
+.panel-title-smart-tag :deep(.tag-container) {
+  padding: 0;
+  flex-wrap: nowrap;
+}
+.panel-title-smart-tag :deep(.n-tag) {
+  min-width: 2.4em;
+  justify-content: center;
+}
+
 .panel-title {
-  max-width: calc(100% - 56px);
+  max-width: calc(100% - 72px);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.3;
   text-align: center;
+  /* 避免 ellipsis 盖住左右绝对定位控件 */
+  pointer-events: none;
 }
 
 .panel-title-actions {
@@ -408,6 +667,55 @@ const showTagStripToggle = computed(() => {
   right: 0;
   top: 50%;
   transform: translateY(-50%);
+  z-index: 2;
+}
+
+.every-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.every-interval {
+  flex: 1;
+  min-width: 0;
+}
+/* day/week/month/year 固定宽，不随文案伸缩 */
+.freq-unit-btn {
+  width: 66px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+/* 固定方格；清掉 naive 左右 padding，否则 🍅 视觉偏左 */
+.pomo-input {
+  width: 28px !important;
+  min-width: 28px !important;
+  max-width: 28px !important;
+  flex-shrink: 0;
+  --n-height: 28px !important;
+  --n-padding-left: 0px !important;
+  --n-padding-right: 0px !important;
+}
+.input-center :deep(.n-input__input),
+.input-center :deep(.n-input__input-el) {
+  text-align: center;
+  padding: 0 !important;
+}
+/* 面板内 placeholder：13 + secondary 口径 */
+.project-attach-panel :deep(.n-input .n-input__placeholder) {
+  font-size: 13px;
+  color: var(--n-text-color-3, rgba(0, 0, 0, 0.4)) !important;
+  opacity: 1;
+}
+.pomo-input :deep(.n-input__placeholder) {
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  text-align: center !important;
+  line-height: 28px;
+  padding: 0 !important;
 }
 
 :deep(.n-input.panel-search--quiet) {
