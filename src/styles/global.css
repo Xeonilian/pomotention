@@ -76,11 +76,14 @@ html.fab-force-landscape .app-layout {
   height: 100% !important;
   height: 100dvh !important;
 }
-/* 手机 mini 番茄钟：按去留白后的整屏几何居中，避免横屏看起来偏右 */
+/* 手机全屏番茄钟：fixed 铺满可视区，避开顶栏占位留下的白边；scale 仍按 inner* */
 html.fab-force-landscape .pomodoro-view-wrapper.is-phone-mode {
-  width: 100%;
-  min-height: 100%;
-  height: 100%;
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  z-index: 200;
 }
 html.fab-force-landscape .pomodoro-view-wrapper.is-phone-mode .pomodoro-content-area {
   padding-bottom: 0;

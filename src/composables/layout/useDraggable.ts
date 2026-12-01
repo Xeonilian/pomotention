@@ -230,6 +230,11 @@ export function useDraggable(dragThreshold = 5) {
     if (draggableContainer.value) {
       if (show) {
         setInitialPosition();
+        // 横屏下沿用竖屏坐标常会跑出可视区，看起来像「打不开」
+        const landscape =
+          typeof window !== "undefined" && window.innerWidth > window.innerHeight;
+        if (landscape) repositionToCenter();
+        else ensureWithinBounds();
         draggableContainer.value.style.visibility = "visible";
       } else {
         // 记录位置以便恢复
