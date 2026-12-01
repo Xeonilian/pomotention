@@ -121,13 +121,20 @@ const pomodoroTimerRef = ref<{
 } | null>(null);
 
 // Android 上 calc(100vw/…) 放进 scale() 常不生效，用 visualViewport 写 --phone-scale 更稳；横屏需同时约束高度
+function isFabForceLandscape(): boolean {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("fab-force-landscape");
+}
+
 function readPhoneViewportWidthPx(): number {
   if (typeof window === "undefined") return 0;
+  // 强制横屏全屏：用 inner*，避免 visualViewport 偏小把居中/缩放算歪
+  if (isFabForceLandscape()) return window.innerWidth;
   return window.visualViewport?.width ?? window.innerWidth;
 }
 
 function readPhoneViewportHeightPx(): number {
   if (typeof window === "undefined") return 0;
+  if (isFabForceLandscape()) return window.innerHeight;
   return window.visualViewport?.height ?? window.innerHeight;
 }
 
