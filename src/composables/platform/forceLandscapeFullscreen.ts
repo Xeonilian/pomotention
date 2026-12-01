@@ -69,4 +69,6 @@ export async function ensureLandscapeFullscreen(): Promise<void> {
   }
 
   setForceLandscapeUi(true);
+  // 通知布局：已强制横屏，可把已打开的悬浮钟摆回中间
+  window.dispatchEvent(new CustomEvent("pomotention:force-landscape"));
 }

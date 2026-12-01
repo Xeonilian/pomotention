@@ -146,6 +146,7 @@ const phoneViewportHeightPx = ref(0);
 
 function syncPhoneVisualViewport() {
   if (!isPhoneMode.value) return;
+  // 始终按视口算 scale（高/宽取 min 保比例）；容器 clientHeight 在 height:100% 塌缩时会小到离谱
   phoneViewportWidthPx.value = readPhoneViewportWidthPx();
   phoneViewportHeightPx.value = readPhoneViewportHeightPx();
 }
@@ -187,8 +188,9 @@ watch(
     }
     await nextTick();
     syncPhoneVisualViewport();
-    // 横屏全屏后尺寸可能晚一拍，再同步一次居中
-    window.setTimeout(() => syncPhoneVisualViewport(), 50);
+    // 横屏全屏后容器尺寸可能晚一拍，再同步缩放避免左右裁切
+    requestAnimationFrame(() => syncPhoneVisualViewport());
+    window.setTimeout(() => syncPhoneVisualViewport(), 120);
     window.addEventListener("resize", syncPhoneVisualViewport);
     window.visualViewport?.addEventListener("resize", syncPhoneVisualViewport);
   },
