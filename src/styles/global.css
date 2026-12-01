@@ -89,39 +89,6 @@ html.fab-force-landscape .pomodoro-view-wrapper.is-phone-mode .pomodoro-content-
   padding-bottom: 0;
 }
 
-/*
- * DEBUG 裁切层上色（求证「中间一条」是否被父级 overflow 裁掉）
- * 黄=#app  橙=.app-layout  红=content(常 overflow:hidden)  蓝=mini-wrapper
- * 绿=phone-mode 壳  品红=content-area 布局盒（scale 前的真实宽，疑似 140/220）
- */
-html.fab-force-landscape #app {
-  background-color: rgba(255, 255, 0, 0.35) !important;
-}
-html.fab-force-landscape .app-layout {
-  outline: 5px solid orange;
-  background-color: rgba(255, 165, 0, 0.2);
-}
-html.fab-force-landscape .app-layout__content--full-height {
-  outline: 5px solid red;
-  background-color: rgba(255, 0, 0, 0.25);
-}
-html.fab-force-landscape .pomodoro-mini-view-wrapper {
-  outline: 5px solid dodgerblue;
-  background-color: rgba(30, 144, 255, 0.15);
-}
-html.fab-force-landscape .pomodoro-mini-view-wrapper .n-layout-scroll-container {
-  outline: 5px dashed cyan;
-  background-color: rgba(0, 255, 255, 0.12);
-}
-html.fab-force-landscape .pomodoro-view-wrapper.is-phone-mode {
-  outline: 5px solid lime;
-  background-color: rgba(0, 255, 0, 0.18);
-}
-html.fab-force-landscape .pomodoro-view-wrapper.is-phone-mode .pomodoro-content-area {
-  outline: 6px solid magenta;
-  background-color: rgba(255, 0, 255, 0.35);
-}
-
 /* 主内容滚动由各视图内层（如 Home 的 task/planner 容器）承担，避免与悬浮层冲突 */
 #app > * {
   height: 100%;
