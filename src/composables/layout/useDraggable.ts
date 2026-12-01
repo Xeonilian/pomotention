@@ -133,6 +133,21 @@ export function useDraggable(dragThreshold = 5) {
     }
   }
 
+  /** 摆到父容器正中（横屏后底部时钟可能跑出可视区） */
+  function repositionToCenter() {
+    if (!draggableContainer.value) return;
+    const parent = draggableContainer.value.parentElement;
+    if (!parent) return;
+    const el = draggableContainer.value;
+    const w = el.offsetWidth || 220;
+    const h = el.offsetHeight || 140;
+    const left = Math.max(0, Math.round((parent.clientWidth - w) / 2));
+    const top = Math.max(0, Math.round((parent.clientHeight - h) / 2));
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    lastPosition.value = { x: left, y: top };
+  }
+
   // 以下边为基准重新定位，避免 showPomoSeq 展开时超出视口
   // 不传 customHeight 时用容器实际 offsetHeight（含 border/padding），更准
   function repositionToBottom(customHeight?: number) {
@@ -244,6 +259,7 @@ export function useDraggable(dragThreshold = 5) {
   return {
     draggableContainer, // 绑定 ref="draggableContainer"
     setInitialPosition, // 用于初始化
+    repositionToCenter, // 摆到父容器正中（横屏时）
     repositionToBottom, // 以下边为基准重新定位（showPomoSeq 展开/收缩时用）
     ensureWithinBounds, // 检查并调整位置，只在超出边界时才重定位
     lastPosition, // 记录位置状态

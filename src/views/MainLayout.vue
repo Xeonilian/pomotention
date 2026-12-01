@@ -135,6 +135,7 @@
               ref="pomotentionTimerRef"
               :showPomoSeq="showPomoSeq"
               :isMiniMode="isMiniMode"
+              :isMobile="isMobile"
               @toggle-pomo-seq="showPomoSeq = !showPomoSeq"
               @report-size="handlePomotentionTimerSizeReport"
               @enter-mini="() => handleToggleOntopMode(reportedPomodoroWidth, reportedPomodoroHeight)"
@@ -300,7 +301,14 @@ const dataStore = useDataStore();
 
 // === 1. 初始化 Composables ===
 const { buttonStyle, viewControls, toggleSettingPanel } = useButtonStyle();
-const { draggableContainer, handleDragStart, ensureWithinBounds, updateDraggableContainerVisibility, onExitMiniMode } = useDraggable(5);
+const {
+  draggableContainer,
+  handleDragStart,
+  ensureWithinBounds,
+  repositionToCenter,
+  updateDraggableContainerVisibility,
+  onExitMiniMode,
+} = useDraggable(5);
 
 const {
   isMiniMode,
@@ -320,7 +328,7 @@ void draggableContainer;
 const syncStore = useSyncStore();
 const { syncIcon, handleUpload, handleDownload } = useSyncWidget(); //relativeTime,
 const { isLoggedIn } = storeToRefs(syncStore);
-const { isMobile } = useDevice();
+const { isMobile, isLandscape } = useDevice();
 const pomotentionTimerRef = ref<{
   canStartWorkShortcut: () => boolean;
   triggerWorkStartShortcut: () => boolean;
@@ -528,6 +536,17 @@ watch([() => reportedPomodoroWidth.value, () => reportedPomodoroHeight.value], a
       ensureWithinBounds(reportedPomodoroWidth.value, reportedPomodoroHeight.value);
     });
   }
+});
+
+// 进入横屏：若悬浮时钟已打开，摆到中间；未打开不主动打开
+watch(isLandscape, async (land) => {
+  if (!land) return;
+  if (!settingStore.settings.showPomodoro) return;
+  if (isMiniMode.value) return;
+  await nextTick();
+  requestAnimationFrame(() => {
+    repositionToCenter();
+  });
 });
 
 // 只对 ontop 做隐藏：非 Tauri 不显示；Tauri 下始终显示。其余按钮始终显示，由 buttonStyle(control.show) 控制灰显

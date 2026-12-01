@@ -264,6 +264,10 @@ import { hasAnyProgress } from "@/services/timer/realPomoState";
 import { useDataStore } from "@/stores/useDataStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useDevice } from "@/composables/platform/useDevice";
+import {
+  ensureLandscapeFullscreen,
+  setForceLandscapeUi,
+} from "@/composables/platform/forceLandscapeFullscreen";
 
 const emit = defineEmits<{
   (e: "notify", message: string): void;
@@ -481,17 +485,6 @@ function getScreenOrientation(): ScreenOrientation | null {
   return screen.orientation ?? null;
 }
 
-const FORCE_LANDSCAPE_CLASS = "fab-force-landscape";
-
-function setForceLandscapeUi(on: boolean) {
-  if (typeof document === "undefined") return;
-  document.documentElement.classList.toggle(FORCE_LANDSCAPE_CLASS, on);
-  // 横屏全屏用 innerHeight，避免 visualViewport 偏小在顶上留一条空
-  if (on) {
-    document.documentElement.style.setProperty("--app-vvh", `${window.innerHeight}px`);
-  }
-}
-
 /** 回竖屏时退出全屏，让系统栏直接出来 */
 async function exitFullscreenAlways() {
   if (typeof document === "undefined") return;
@@ -511,35 +504,22 @@ async function exitFullscreenAlways() {
   }
 }
 
-async function ensureFullscreenForLock() {
-  if (typeof document === "undefined" || document.fullscreenElement) return;
-  const el = document.documentElement as HTMLElement & {
-    requestFullscreen?: () => Promise<void>;
-    webkitRequestFullscreen?: () => void;
-  };
-  if (typeof el.requestFullscreen === "function") {
-    await el.requestFullscreen();
-    return;
-  }
-  if (typeof el.webkitRequestFullscreen === "function") {
-    el.webkitRequestFullscreen();
-  }
-}
-
-async function lockOrientationWithFallback(o: ScreenOrientation, orientation: OrientationLockType) {
+async function lockPortraitWithFallback(o: ScreenOrientation) {
   try {
-    await o.lock(orientation);
+    await o.lock("portrait");
   } catch (firstErr) {
     try {
-      await ensureFullscreenForLock();
-      await o.lock(orientation);
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen?.();
+      }
+      await o.lock("portrait");
     } catch {
       throw firstErr;
     }
   }
 }
 
-/** 竖→横：锁横并保持全屏，去掉顶留白；横→竖：锁竖并退出全屏 */
+/** 竖→横：锁横并保持全屏；横→竖：锁竖并退出全屏 */
 async function toggleOrientationByDirection() {
   const o = getScreenOrientation();
   if (!o || typeof o.lock !== "function") {
@@ -549,14 +529,11 @@ async function toggleOrientationByDirection() {
   const toPortrait = isLandscapeNow.value;
   try {
     if (toPortrait) {
-      await lockOrientationWithFallback(o, "portrait");
+      await lockPortraitWithFallback(o);
       setForceLandscapeUi(false);
       await exitFullscreenAlways();
     } else {
-      // 横屏要全屏本身，只去掉 #app safe-area 顶空，不要退出全屏
-      await ensureFullscreenForLock();
-      await lockOrientationWithFallback(o, "landscape");
-      setForceLandscapeUi(true);
+      await ensureLandscapeFullscreen();
     }
   } catch {
     if (toPortrait) {
