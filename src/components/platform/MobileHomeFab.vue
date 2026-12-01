@@ -36,7 +36,7 @@
         </template>
         <div class="mobile-home-fab__left">
           <n-button
-            v-if="!showActivityPanel"
+            v-if="!showActivityPanel && !isAppleMobile"
             size="large"
             secondary
             circle
@@ -289,7 +289,11 @@ const props = defineProps<{
 }>();
 const { taskRecordEditing, suppressFinishEditFab } = toRefs(props);
 const settingStore = useSettingStore();
-const { isLandscape } = useDevice();
+const { isLandscape, isIOS, isIOSDevice } = useDevice();
+/** iPhone/iPad 无 orientation.lock，隐藏强制横屏钮 */
+const isAppleMobile = computed(
+  () => isIOS || isIOSDevice.value || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+);
 
 const dataStore = useDataStore();
 const {
@@ -464,10 +468,7 @@ function handleOpenStateLog() {
   emit("open-state-log");
 }
 
-/** 为 lock 临时进的全屏；解锁/切方向失败时退出 */
-let enteredFullscreenForLock = false;
-
-/** 以实际方向为准（不靠会话 flag；unlock  alone 在安卓常停在横屏） */
+/** 以实际方向为准（不靠会话 flag；unlock alone 在安卓常停在横屏） */
 const isLandscapeNow = computed(() => {
   const type = getScreenOrientation()?.type;
   if (type?.startsWith("landscape")) return true;
@@ -480,11 +481,31 @@ function getScreenOrientation(): ScreenOrientation | null {
   return screen.orientation ?? null;
 }
 
-async function exitFullscreenIfNeeded() {
-  if (!enteredFullscreenForLock) return;
-  enteredFullscreenForLock = false;
+const FORCE_LANDSCAPE_CLASS = "fab-force-landscape";
+
+function setForceLandscapeUi(on: boolean) {
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle(FORCE_LANDSCAPE_CLASS, on);
+  // 横屏全屏用 innerHeight，避免 visualViewport 偏小在顶上留一条空
+  if (on) {
+    document.documentElement.style.setProperty("--app-vvh", `${window.innerHeight}px`);
+  }
+}
+
+/** 回竖屏时退出全屏，让系统栏直接出来 */
+async function exitFullscreenAlways() {
+  if (typeof document === "undefined") return;
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitExitFullscreen?: () => void;
+  };
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
+  } catch {
+    // ignore
+  }
+  try {
+    if (doc.webkitFullscreenElement) doc.webkitExitFullscreen?.();
   } catch {
     // ignore
   }
@@ -498,42 +519,50 @@ async function ensureFullscreenForLock() {
   };
   if (typeof el.requestFullscreen === "function") {
     await el.requestFullscreen();
-    enteredFullscreenForLock = true;
     return;
   }
   if (typeof el.webkitRequestFullscreen === "function") {
     el.webkitRequestFullscreen();
-    enteredFullscreenForLock = true;
   }
 }
 
 async function lockOrientationWithFallback(o: ScreenOrientation, orientation: OrientationLockType) {
   try {
     await o.lock(orientation);
-    return;
   } catch (firstErr) {
     try {
       await ensureFullscreenForLock();
       await o.lock(orientation);
-      return;
     } catch {
       throw firstErr;
     }
   }
 }
 
-/** 按当前方向切换：竖→锁横，横→锁竖（比 unlock 更能转回来） */
+/** 竖→横：锁横并保持全屏，去掉顶留白；横→竖：锁竖并退出全屏 */
 async function toggleOrientationByDirection() {
   const o = getScreenOrientation();
   if (!o || typeof o.lock !== "function") {
     panelShow.value = false;
     return;
   }
-  const target: OrientationLockType = isLandscapeNow.value ? "portrait" : "landscape";
+  const toPortrait = isLandscapeNow.value;
   try {
-    await lockOrientationWithFallback(o, target);
+    if (toPortrait) {
+      await lockOrientationWithFallback(o, "portrait");
+      setForceLandscapeUi(false);
+      await exitFullscreenAlways();
+    } else {
+      // 横屏要全屏本身，只去掉 #app safe-area 顶空，不要退出全屏
+      await ensureFullscreenForLock();
+      await lockOrientationWithFallback(o, "landscape");
+      setForceLandscapeUi(true);
+    }
   } catch {
-    await exitFullscreenIfNeeded();
+    if (toPortrait) {
+      setForceLandscapeUi(false);
+      await exitFullscreenAlways();
+    }
   }
   panelShow.value = false;
 }
@@ -545,7 +574,8 @@ async function releaseOrientationLock() {
   } catch {
     // ignore
   }
-  await exitFullscreenIfNeeded();
+  setForceLandscapeUi(false);
+  await exitFullscreenAlways();
 }
 
 watch(taskRecordEditing, (editing) => {
