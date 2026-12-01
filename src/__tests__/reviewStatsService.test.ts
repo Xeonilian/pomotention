@@ -147,19 +147,18 @@ describe("规则 P：应到/实到/缺勤", () => {
     expect(projects[0].absentDays).toEqual(["2026-11-28", "2026-11-29", "2026-11-30"]);
   });
 
-  it("实到只认 根+T类+done：子项 / S 类 / cancelled 不算；同日多条如实超应到", () => {
+  it("实到认 根+(T|S)+done：子项 / cancelled 不算；S done 计入", () => {
     // 窗口 8 天，周一(11-23)会中两天；改用周二(11-24)只中一天
     const p = ruleP(1, '{"start":"2026-11-23","freq":"weekly","weekdays":[2]}');
     const root = act({ projectId: 1, dueDate: ts("2026-11-24"), status: "done" });
     const activities = [
       root,
-      act({ projectId: 1, dueDate: ts("2026-11-24"), status: "done" }), // 同日第二条 → actual 2 > expected 1
       act({ projectId: 1, parentId: root.id, dueDate: ts("2026-11-24"), status: "done" }), // 子项不算
-      act({ projectId: 1, class: "S", dueRange: [ts("2026-11-24"), "30"], status: "done" }), // S 不算
+      act({ projectId: 1, class: "S", dueRange: [ts("2026-11-24"), "30"], status: "done" }), // S 算实到
       act({ projectId: 1, dueDate: ts("2026-11-24"), status: "cancelled" }), // cancelled 不算
     ];
     const { projects } = run({ activities, projects: [p] });
-    expect(projects[0].actual).toBe(2);
+    expect(projects[0].actual).toBe(2); // 根 T + 根 S
     expect(projects[0].expected).toBe(1);
     expect(projects[0].absentDays).toEqual([]);
   });
@@ -174,5 +173,16 @@ describe("规则 P：应到/实到/缺勤", () => {
     expect(projects[0].expected).toBe(8); // auto:false 不影响应到
     expect(projects[1].expected).toBe(3); // 23/24/25
     expect(projects[2].title).toBe("晨跑");
+  });
+
+  it("Project.status=done 不上回顾卡（规则可保留）", () => {
+    const doneP = proj({
+      id: 1,
+      title: "已结课",
+      status: "done",
+      description: '{"start":"2026-11-23","freq":"daily"}',
+    });
+    const { projects } = run({ projects: [doneP] });
+    expect(projects).toEqual([]);
   });
 });

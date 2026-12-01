@@ -7,6 +7,9 @@ import { getDateKey } from "@/core/utils";
 
 export type RepeatFreq = "daily" | "weekly" | "monthly" | "yearly";
 
+/** 生成实例 class；缺省 T（旧规则兼容） */
+export type RepeatKind = "T" | "S";
+
 export interface RepeatRule {
   /** 本地日历日 YYYY-MM-DD，含当日 */
   start: string;
@@ -21,10 +24,20 @@ export interface RepeatRule {
   weekdays?: number[];
   /** 结束日 YYYY-MM-DD 或 null（含当日） */
   until?: string | null;
-  /** 生成实例展示名；缺省用 Project 标题 */
+  /** 生成实例 title；缺省用 Project 标题（与 P.title 区分故叫 name） */
   name?: string;
   /** 缺省 true；false = 暂停自动补条（规则仍作回顾应到基线） */
   auto?: boolean;
+  /** 缺省 T；S = 日程（时间/时长/地点） */
+  kind?: RepeatKind;
+  /** Todo：预估番茄 1–5（字符串，与 Activity.estPomoI 同口径） */
+  estPomoI?: string;
+  /** Schedule：时长分钟（字符串，写入 dueRange[1]） */
+  durationMin?: string;
+  /** Schedule：开始时刻 HH:mm，拼到命中日 dueRange[0] */
+  time?: string;
+  /** Schedule：地点 */
+  location?: string;
 }
 
 /** 周一…周日全选（daily 表单缺省勾选） */
@@ -65,7 +78,29 @@ export function parseRepeatRule(description?: string | null): RepeatRule | null 
   else if (o.until === null) rule.until = null;
   if (typeof o.name === "string" && o.name.trim()) rule.name = o.name.trim();
   if (typeof o.auto === "boolean") rule.auto = o.auto;
+  if (o.kind === "S" || o.kind === "T") rule.kind = o.kind;
+  if (typeof o.estPomoI === "string" && /^[1-5]$/.test(o.estPomoI)) rule.estPomoI = o.estPomoI;
+  if (typeof o.durationMin === "string" && o.durationMin.trim()) rule.durationMin = o.durationMin.trim();
+  if (typeof o.time === "string" && /^\d{1,2}:\d{2}$/.test(o.time.trim())) rule.time = o.time.trim();
+  if (typeof o.location === "string" && o.location.trim()) rule.location = o.location.trim();
   return rule;
+}
+
+/** 有效 kind：缺省 / 非法 → T */
+export function repeatKindOf(rule: RepeatRule): RepeatKind {
+  return rule.kind === "S" ? "S" : "T";
+}
+
+/** 命中日零点 + 可选 HH:mm → 本地时间戳（供 S.dueRange[0]） */
+export function localDayTimeToTs(dayIso: string, timeHHmm?: string): number {
+  const base = localIsoToTs(dayIso);
+  if (!timeHHmm) return base;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(timeHHmm.trim());
+  if (!m) return base;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (!Number.isInteger(h) || !Number.isInteger(min) || h > 23 || min > 59) return base;
+  return base + h * 3_600_000 + min * 60_000;
 }
 
 /** 固定键序输出，便于对比与测试 */
@@ -78,6 +113,16 @@ export function buildRepeatRuleJson(rule: RepeatRule): string {
   if (rule.name) out.name = rule.name;
   // 只写 false：缺省即 true，保持 JSON 瘦
   if (rule.auto === false) out.auto = false;
+  const kind = repeatKindOf(rule);
+  // 只写 S：缺省即 T
+  if (kind === "S") {
+    out.kind = "S";
+    if (rule.durationMin) out.durationMin = rule.durationMin;
+    if (rule.time) out.time = rule.time;
+    if (rule.location) out.location = rule.location;
+  } else if (rule.estPomoI && /^[1-5]$/.test(rule.estPomoI)) {
+    out.estPomoI = rule.estPomoI;
+  }
   return JSON.stringify(out);
 }
 
@@ -238,25 +283,23 @@ export function nextRepeatDueOn(rule: RepeatRule, fromIso: string): string | nul
 
 /**
  * 命中 todayIso 且当日还没有实例的 P。
- * 幂等键 = projectId + 主到期日：存在未删根 Activity（class T、dueDate 当日）即视为已到。
- * 子 Activity / S 类不算实例；不补历史漏日（只看 todayIso 一天）。
+ * 幂等键 = projectId + 主到期日：未删根 + class 匹配 kind + 主到期日=当日。
+ * T 看 dueDate；S 看 dueRange[0]；子项不算；不补历史漏日。
  */
 export function collectDueRepeatInstances(projects: Project[], activities: Activity[], todayIso: string): DueRepeatInstance[] {
   const out: DueRepeatInstance[] = [];
   for (const p of projects) {
-    if (p.deleted) continue;
+    if (p.deleted || p.status === "done") continue;
     const rule = parseRepeatRule(p.description);
     // auto === false：暂停自动补条（规则仍在，回顾应到照算）
     if (!rule || rule.auto === false || !isRepeatDueOn(rule, todayIso)) continue;
-    const exists = activities.some(
-      (a) =>
-        !a.deleted &&
-        a.projectId === p.id &&
-        a.parentId == null &&
-        a.class === "T" &&
-        a.dueDate != null &&
-        getDateKey(a.dueDate) === todayIso,
-    );
+    const kind = repeatKindOf(rule);
+    const exists = activities.some((a) => {
+      if (a.deleted || a.projectId !== p.id || a.parentId != null || a.class !== kind) return false;
+      if (kind === "T") return a.dueDate != null && getDateKey(a.dueDate) === todayIso;
+      const start = a.dueRange?.[0];
+      return start != null && start !== 0 && getDateKey(start) === todayIso;
+    });
     if (!exists) out.push({ projectId: p.id, title: rule.name ?? p.title });
   }
   return out;

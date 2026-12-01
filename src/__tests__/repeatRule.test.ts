@@ -28,6 +28,46 @@ describe("parseRepeatRule 鸭子类型", () => {
     expect(parseRepeatRule('{"start":"2026/11/01","freq":"daily"}')).toBeNull();
   });
 
+  it("kind / estPomoI / Schedule 字段；非法 estPomo 丢弃；缺省 kind=T", () => {
+    expect(parseRepeatRule('{"start":"2026-11-01","freq":"daily","estPomoI":"3"}')).toEqual({
+      start: "2026-11-01",
+      freq: "daily",
+      estPomoI: "3",
+    });
+    expect(parseRepeatRule('{"start":"2026-11-01","freq":"daily","estPomoI":"9"}')).toEqual({
+      start: "2026-11-01",
+      freq: "daily",
+    });
+    expect(
+      parseRepeatRule('{"start":"2026-11-01","freq":"weekly","kind":"S","time":"14:30","durationMin":"50","location":"诊所"}'),
+    ).toEqual({
+      start: "2026-11-01",
+      freq: "weekly",
+      kind: "S",
+      time: "14:30",
+      durationMin: "50",
+      location: "诊所",
+    });
+  });
+
+  it("build：S 写出 kind 等；T 只写合法 estPomoI", () => {
+    expect(buildRepeatRuleJson({ start: "2026-11-01", freq: "daily", estPomoI: "2" })).toBe(
+      '{"start":"2026-11-01","freq":"daily","estPomoI":"2"}',
+    );
+    expect(
+      buildRepeatRuleJson({
+        start: "2026-11-01",
+        freq: "weekly",
+        kind: "S",
+        time: "9:00",
+        durationMin: "45",
+        location: "A",
+        estPomoI: "3", // S 不写番茄
+      }),
+    ).toBe('{"start":"2026-11-01","freq":"weekly","kind":"S","durationMin":"45","time":"9:00","location":"A"}');
+  });
+
+
   it("最小合法规则", () => {
     expect(parseRepeatRule('{"start":"2026-11-01","freq":"daily"}')).toEqual({ start: "2026-11-01", freq: "daily" });
   });
@@ -188,8 +228,8 @@ describe("collectDueRepeatInstances", () => {
   const TODAY = "2026-11-30"; // 周一
   const todayTs = localIsoToTs(TODAY);
 
-  function mkProject(id: number, description?: string, deleted = false): Project {
-    return { id, title: `P${id}`, description, parentId: null, synced: false, lastModified: id, deleted };
+  function mkProject(id: number, description?: string, deleted = false, status: Project["status"] = ""): Project {
+    return { id, title: `P${id}`, description, status, parentId: null, synced: false, lastModified: id, deleted };
   }
 
   function mkActivity(over: Partial<Activity> & { id: number }): Activity {
@@ -223,17 +263,27 @@ describe("collectDueRepeatInstances", () => {
     expect(collectDueRepeatInstances(projects, acts, TODAY)).toEqual([]);
   });
 
-  it("子级 / S 类 / 已删实例都不算，仍收集", () => {
+  it("子级 / 错 class / 已删实例都不算，仍收集", () => {
     const projects = [mkProject(1, dailyJson)];
     const child = mkActivity({ id: 100, projectId: 1, dueDate: todayTs, parentId: 999 });
     expect(collectDueRepeatInstances(projects, [child], TODAY)).toHaveLength(1);
 
+    // 规则缺省 T：已有 S 不算幂等
     const sClass = mkActivity({ id: 101, projectId: 1, class: "S", dueRange: [todayTs, "30"] });
     expect(collectDueRepeatInstances(projects, [sClass], TODAY)).toHaveLength(1);
 
     const deleted = mkActivity({ id: 102, projectId: 1, dueDate: todayTs, deleted: true });
     expect(collectDueRepeatInstances(projects, [deleted], TODAY)).toHaveLength(1);
   });
+
+  it("kind S：已有当日根 S 则跳过；仅有 T 仍收集", () => {
+    const projects = [mkProject(1, '{"start":"2026-11-30","freq":"daily","kind":"S","time":"10:00","durationMin":"50"}')];
+    const sDone = mkActivity({ id: 101, projectId: 1, class: "S", dueRange: [todayTs, "50"] });
+    expect(collectDueRepeatInstances(projects, [sDone], TODAY)).toEqual([]);
+    const tOnly = mkActivity({ id: 102, projectId: 1, dueDate: todayTs });
+    expect(collectDueRepeatInstances(projects, [tOnly], TODAY)).toHaveLength(1);
+  });
+
 
   it("实例主到期在昨天 → 不算当日，仍收集（漏日不补，各管各天）", () => {
     const projects = [mkProject(1, dailyJson)];
@@ -258,6 +308,11 @@ describe("collectDueRepeatInstances", () => {
     // 显式 auto:true 与缺省行为一致
     const on = [mkProject(2, '{"start":"2026-11-30","freq":"daily","auto":true}')];
     expect(collectDueRepeatInstances(on, [], TODAY)).toHaveLength(1);
+  });
+
+  it("status=done 跳过补条（规则可保留）", () => {
+    const done = [mkProject(1, dailyJson, false, "done")];
+    expect(collectDueRepeatInstances(done, [], TODAY)).toEqual([]);
   });
 });
 
