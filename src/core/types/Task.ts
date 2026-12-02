@@ -37,8 +37,13 @@ export interface InterruptionRecord {
   interruptionType: "E" | "I";
   description: string;
   activityType: "T" | "S" | null;
-  /** 用户指定的记录时刻；缺省时展示与排序回退 id */
+  /** 用户指定的记录时刻（段起点）；缺省时展示与排序回退 id */
   recordedAt?: number;
+  /**
+   * 打扰持续分钟；可选，旧条不补写。
+   * 备注：将来凡「需要算 duration」且本字段缺失时，可默认 5；触发场景未定，勿在录入侧硬写。
+   */
+  durationMinutes?: number;
 }
 export type EatCourse = "meal" | "dessert" | "apple" | "supplement";
 export type DrinkKind = "beverage" | "water" | "coffee" | "wine";
