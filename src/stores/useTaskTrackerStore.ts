@@ -80,6 +80,7 @@ export const useTaskTrackerStore = defineStore("taskTracker", () => {
     activityType?: "T" | "S";
     dueDate?: number | null;
     recordedAt: number;
+    durationMinutes?: number;
   }) {
     if (selectedTaskId.value) {
       const record = taskService.addInterruptionRecord(
@@ -88,6 +89,7 @@ export const useTaskTrackerStore = defineStore("taskTracker", () => {
         data.description,
         data.activityType,
         data.recordedAt,
+        data.durationMinutes,
       );
       if (data.asActivity && record && data.activityType) {
         const newActivity = taskService.createActivityFromInterruption(selectedTaskId.value, record?.id, data.activityType, data.dueDate);
