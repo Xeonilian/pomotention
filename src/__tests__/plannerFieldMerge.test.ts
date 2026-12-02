@@ -42,6 +42,19 @@ describe("mergePlannerFields", () => {
     expect(merged.reupload).toBe(false);
   });
 
+  it("ongoing 不能挡住云端 done（fill-only）", () => {
+    const merged = mergePlannerFields({ status: "ongoing" }, { status: "done", doneTime: 1_700_000_100_000 }, "fill-only");
+    expect(merged.status).toBe("done");
+    expect(merged.changed).toBe(true);
+    expect(merged.reupload).toBe(false);
+  });
+
+  it("云端 ongoing 不能盖掉本地 done", () => {
+    const merged = mergePlannerFields({ status: "done" }, { status: "ongoing" }, "cloud-wins");
+    expect(merged.status).toBe("done");
+    expect(merged.reupload).toBe(true);
+  });
+
   it("云端不更新时，只把云端有的值补进本地空格", () => {
     const merged = mergePlannerFields(
       { status: "", startTime: undefined, doneTime: undefined },
