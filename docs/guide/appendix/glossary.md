@@ -55,7 +55,8 @@ description: Activity、活动清单、Todo、Task 等中英文与层级关系�
 | External Interruption | 外部打扰 | 例如：来自他人来电、信息等的事项。                                                                                                                            |
 | Internal Interruption | 内部打扰 | 例如：来自个人情绪、想法和感受等的事项。                                                                                                                      |
 | Planner               | 计划表   | 首页中上区域：按日/周/月查看，把待办、预约等排进具体日期，管理执行与完成状态。                                                                                |
-| Project               | 文件夹   | 数据页里的归堆容器：可嵌套；Activity 多对一挂 `projectId`。跨主题仍靠标签。操作见 [数据查看](../reference/search.md#project-文件夹)。                          |
+| Project               | 文件夹   | 数据页里的归堆容器：可嵌套；Activity 多对一挂 `projectId`。跨主题仍靠标签。可挂 **周期规则**（命中日自动补 Activity），也可标完成。操作见 [数据查看](../reference/search.md#project-文件夹)。 |
+| Repeat rule           | 周期规则 | 写在 Project 上的重复生成配置（日/周/月/年等）。活动清单与数据页均用 <img src="/icons/Attach20Regular.svg" width="16" style="display:inline-block;vertical-align:middle;margin:0;"> Attach 面板编辑。详见 [周期规则与完成](../reference/search.md#周期规则与完成)。 |
 | Reward                | 奖赏值   | 任务追踪里记录的当下情绪与满意程度（1–10 分），时间轴上用 🏵️ 显示；仪表盘中的「平均奖赏值」也来自此类记录。                                                   |
 | Schedule              | 预约     | 与他人约定具体时间、地点和时长的事项。                                                                                                                        |
 | Task                  | 任务     | 任务追踪里当前这一轮执行的记录：描述、精力、奖赏、打扰等都记在这里；通常从活动清单里某条活动点「追踪」后产生。与日常说的「任务」或 GTD 里的任务不是同一概念。 |
@@ -70,4 +71,5 @@ description: Activity、活动清单、Todo、Task 等中英文与层级关系�
 - [模块联动](../reference/workflow.md)（数据流与生命周期）
 - [附录：按钮一览](./buttons.md)（工具栏图标与英文标签速查）
 - [生活记录](../reference/life.md)（喝水 / 吃饭 / 活动 / 睡觉）
-- [数据查看](../reference/search.md)（搜索、Project 文件夹、筛选导出）
+- [数据查看](../reference/search.md)（搜索、Project 文件夹、周期规则、筛选导出）
+- [活动清单 · 归属与周期](../reference/activity.md#归属-project-与周期规则)

@@ -3,7 +3,8 @@
 ## 快速导航
 
 - 我想在标题里快速打标签：见 [从标题输入标签](#从标题输入标签)
-- 我想从面板选择标签：见 [从标签管理面板操作](#从标签管理面板操作)
+- 我想从标签管理面板操作：见 [从标签管理面板操作](#从标签管理面板操作)
+- 我想显隐标签条 / 绑智能标签：见 [Project 关联面板里的标签](#project-关联面板里的标签)
 - 我想改颜色或改名称：见 [标签管理](#标签管理)
 - 我想在数据页筛选：见 [标签搜索与筛选](#标签搜索与筛选)
 
@@ -13,20 +14,27 @@
 - 输入文本可筛选已有标签，方向键选择后回车关联。
 - 未命中时可选择最后一行 `+ 标签`，回车新建并关联。  
   <img src="/tag-input.png" alt="Tag Input" width="300">
-- 按住 `ALT/OPT` + 点击 <img src="/icons/Tag16Regular.svg" width="20" style="display: inline-block; vertical-align: middle; margin:0;"> 可切换标签显示状态（每列活动清单独立）。
-- 标签显示状态下，点击 <img src="/icons/CancelOutlined.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> 删除该标签关联。
+- 标签条显示时，点标签旁 <img src="/icons/CancelOutlined.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> 可去掉该关联。
   <img src="/tag-toggle.png" alt="Tag Toggle" width="400">
 
 ## 从标签管理面板操作
 
-- 每行活动描述输入区右侧有标签按钮：
-  - 无标签：<img src="/icons/Tag16Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">
-  - 已有标签：<img src="/icons/Tag16RegularBlue.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">
-- 点击按钮打开 `标签管理面板`，可搜索并切换选中/取消。
-- 单活动支持多个标签，建议不超过 10 个以保持界面清晰。
-- 未命中可点击 <img src="/icons/Add16Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;background:rgb(193, 226, 255);border-radius: 6px;"> 新建标签。  
-  <img src="/tag-manager.png" alt="Tag Manger" width="300">
-- 在 `数据页` 打开任意 Todo/Schedule/Activity，也可在信息区使用标签按钮编辑。
+入口：
+
+- **任务追踪**：工具条上的 <img src="/icons/Tag16Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">。
+- **数据页**：打开条目详情后，信息区星标旁的 <img src="/icons/Tag16Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">。
+
+点击打开 `标签管理面板`，可搜索并切换选中 / 取消。单活动支持多个标签，建议不超过 10 个。未命中可点 <img src="/icons/Add16Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;background:rgb(193, 226, 255);border-radius: 6px;"> 新建。  
+ <img src="/tag-manager.png" alt="Tag Manager" width="300">
+
+## Project 关联面板里的标签
+
+- **显示 / 隐藏本行标签条**：点击活动清单行 <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> 打开归属 / 周期面板，点击 <img src="/icons/Tag16Regular.svg" width="18" style="display:inline-block;vertical-align:middle;margin:0;">。
+- **智能标签**：面板标题旁可点选 / 新建一个标签，绑到当前 Project。
+  - 绑上后，当前这条 Activity 也会带上该标签。
+  - 同一标签全局最多绑一个 Project（另绑会挤掉先前绑定）。
+  - 该标签即数据页文件夹上的「智能标签」：无归属条目若打上同一标签，可被自动收纳进该文件夹（见 [数据查看 · 智能标签](./search.md#智能标签与收纳)）。
+  - 周期规则补出的当日实例，也会带上 Project 已绑的智能标签。
 
 ## 标签管理
 

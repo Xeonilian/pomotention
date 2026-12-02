@@ -1,13 +1,14 @@
 # 活动清单说明
 
 ::: tip
-与其他模块的协作关系见 [模块联动](./workflow.md)。周期长、未排期的事项可用 [长期事项与待办库存](../practices/long-horizon-inventory.md) 中的「无日期活动 + Task 清单」做法。
+与其他模块的协作关系见 [模块联动](./workflow.md)。可把活动挂到 [Project 文件夹](./search.md#project-文件夹)，并配置周期规则。周期长、未排期的事项也可用 [长期事项与待办库存](../practices/long-horizon-inventory.md) 中的「无日期活动 + Task 清单」做法。
 :::
 
 ## 快速导航
 
 - 我想了解活动类型：见 [活动类型](#活动类型)
 - 我想新建、删除、复制活动：见 [通用操作](#通用操作)
+- 我想归属 Project / 配周期规则：见 [归属 Project 与周期规则](#归属-project-与周期规则)
 - 我想调整层级或切换待办子类型：见 [待办 Todo 专属操作](#待办-todo-专属操作)
 - 我想筛选、排序、管理看板列：见 [视图与筛选](#视图与筛选)
 - 我想查看颜色含义：见 [视觉规则](#视觉规则)
@@ -42,7 +43,20 @@
   - `Untaetigkeit`：修改活动时间，自动添加到设置日期的 `计划表`
 - **跳转到执行日期**：选中活动，点击 <img src="/icons/ChevronCircleLeft48Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;background:rgb(224, 224, 224);border-radius: 6px;">，`计划表` 跳转到执行日期
 - **输入区编辑**：支持编辑活动描述、地点、持续时间、预约时间、预估番茄数、标签
-- **标签显示**：点击 <img src="/icons/Tag16Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;background:rgb(193, 226, 255);border-radius: 6px;">显示或隐藏标签，若当前无标签<img src="/icons/Tag16Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;border-radius: 6px;">
+- **归属 / 周期**：标题输入区右侧 <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;border-radius: 6px;">（见下节）
+
+## 归属 Project 与周期规则
+
+活动清单行与数据页 Project 行共用同一套 Attach 面板；此处从 **活动行** 进入。
+
+- **入口**：标题右侧 <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">（悬停提示：归属项目 / 周期规则）。
+- **图标色态**
+  - 灰色：尚未归属 Project
+  - 淡蓝：已归属，但该 Project **没有**周期规则
+  - 蓝色：已归属，且已有周期规则
+- **未归属**：打开选择器，搜索已有文件夹或回车新建；选中即写入归属。新建 / 选中后 **不会** 立刻建规则，需再点「+ 添加周期规则」。
+- **已归属**：面板顶部显示所属 Project；可配置周期规则、解绑归属；右侧 <img src="/icons/Tag16Regular.svg" width="18" style="display:inline-block;vertical-align:middle;margin:0;"> 可显示 / 隐藏本行标签条；标题旁可绑智能标签（仅 Activity 入口）。
+- **周期规则（摘要）**：规则挂在 Project 上；打开 App 且命中日时，幂等补一条根 Activity（主到期=今天）。无规则时先看到「+ 添加周期规则」。字段含类型（Todo / Sche.）、名称、Every / 星期、From / To、自动补条开关与 Next 预览。完整说明见 [数据查看 · 周期规则](./search.md#周期规则与完成)。
 
 ## 待办 todo 专属操作
 
@@ -96,3 +110,4 @@
 ## 说明
 
 - 标签使用说明见 [标签系统](tag.md)
+- Project 文件夹、周期规则与「完成」勾选见 [数据查看](./search.md#project-文件夹)

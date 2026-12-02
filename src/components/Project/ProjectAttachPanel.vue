@@ -508,6 +508,8 @@ function commitDraft() {
   const rule = draftRule.value;
   // done：规则只读，不写回
   if (!p || !rule || p.status === "done") return;
+  // 尚无规则：只展示「+ 添加」，等用户点 addRule 才落库（与 Search 入口一致）
+  if (!parseRepeatRule(p.description)) return;
   if (ruleName.value.trim()) rule.name = ruleName.value.trim();
   if (!autoEnabled.value) rule.auto = false;
   const json = buildRepeatRuleJson(rule);
