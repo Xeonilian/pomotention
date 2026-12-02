@@ -1,7 +1,7 @@
 # 数据查看说明
 
 ::: tip
-数据页用来 **找、归堆、打开详情、导出筛选结果**。列表以 Activity（计划侧待办 / 预约等）为主；**Project 文件夹** 用来把条目收成树，和标签筛选可叠加。
+数据页用来 **找、归堆、打开详情、导出筛选结果**。列表以 Activity（计划侧待办 / 预约等）为主；**Project 文件夹** 用来把条目收成树，和标签筛选可叠加。可配置 **周期规则**，或把 Project 标为完成。
 :::
 
 ## 快速导航
@@ -10,6 +10,7 @@
 - 我想按标签过滤：见 [标签筛选](#标签筛选)
 - 我想只看加星：见 [星标筛选](#星标筛选)
 - 我想用文件夹归堆：见 [Project 文件夹](#project-文件夹)
+- 我想配周期规则 / 标记完成：见 [周期规则与完成](#周期规则与完成)
 - 我想导出当前命中：见 [导出筛选结果](#导出筛选结果)
 - 我想在手机上切布局：见 [手机布局三态](#手机布局三态)
 - 我想在结果里继续编辑：见 [结果查看与编辑](#结果查看与编辑)
@@ -20,27 +21,28 @@
 
 工具条与文件夹行上的图标一览（后文按场景展开）。
 
-| 按钮图标 | 功能说明 |
-| :---: | :--- |
-| <img src="/icons/Search20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 搜索框前缀：输入关键字或 `#` 选标签 |
-| <img src="/icons/DismissCircle16Filled.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 清空搜索框（有字时出现） |
-| <img src="/icons/Star20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 仅显示有加星任务的条目 |
-| <img src="/icons/Folder20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 新建 **根** Project（未选中文件夹时） |
-| <img src="/icons/FolderArrowRight20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 在 **当前选中** Project 下新建子文件夹 |
-| <img src="/icons/ArrowDownload20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 导出 **当前筛选命中**（Markdown / JSON / CSV） |
-| <img src="/icons/ChevronUpDown20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 手机：在「列表整理 / 分屏 / 上满」间切换 |
-| <img src="/icons/Dismiss12Filled.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 清除全部标签筛选；或关闭已打开的标签页 |
-| <img src="/icons/ChevronDown20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 文件夹行：展开 / 收起（合起时朝右） |
-| <img src="/icons/FolderArrowUp20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 文件夹升一层（直至根） |
-| <img src="/icons/ArrowCollapseAll20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 收起该文件夹整棵子树 |
-| <img src="/icons/CalendarLtr20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 按月分组开 / 关（仅无子文件夹时） |
-| <img src="/icons/TagSearch20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 绑定智能标签（并触发一次收纳） |
-| <img src="/icons/TagReset20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 清除智能标签（不踢出已进堆条目） |
-| <img src="/icons/Delete20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 删除文件夹（软删子树；条目只移出不删） |
-| <img src="/icons/TaskListSquareRtl20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 列表行：待办类型标记（可拖进 / 出文件夹） |
-| <img src="/icons/CalendarEmpty20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 列表行：预约类型标记（可拖进 / 出文件夹） |
-| <img src="/icons/Note20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 详情：Note 编辑模式 |
-| <img src="/icons/Highlight20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 详情：后批高亮笔（色块 + 擦除） |
+|                                                         按钮图标                                                          | 功能说明                                       |
+| :-----------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------- |
+|      <img src="/icons/Search20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 搜索框前缀：输入关键字或 `#` 选标签            |
+|   <img src="/icons/DismissCircle16Filled.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">    | 清空搜索框（有字时出现）                       |
+|       <img src="/icons/Star20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">        | 仅显示有加星任务的条目                         |
+|      <img src="/icons/Folder20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 新建 **根** Project（未选中文件夹时）          |
+| <img src="/icons/FolderArrowRight20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">  | 在 **当前选中** Project 下新建子文件夹         |
+|   <img src="/icons/ArrowDownload20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 导出 **当前筛选命中**（Markdown / JSON / CSV） |
+|   <img src="/icons/ChevronUpDown20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 手机：在「列表整理 / 分屏 / 上满」间切换       |
+|      <img src="/icons/Dismiss12Filled.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 清除全部标签筛选；或关闭已打开的标签页         |
+|    <img src="/icons/ChevronDown20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">    | 文件夹行：展开 / 收起（合起时朝右）            |
+|   <img src="/icons/FolderArrowUp20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 文件夹升一层（直至根）                         |
+| <img src="/icons/ArrowCollapseAll20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">  | 收起该文件夹整棵子树                           |
+|    <img src="/icons/CalendarLtr20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">    | 按月分组开 / 关（仅无子文件夹时）              |
+|     <img src="/icons/TagSearch20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">     | 绑定智能标签（并触发一次收纳）                 |
+|     <img src="/icons/TagReset20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 清除智能标签（不踢出已进堆条目）               |
+|      <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 文件夹行：周期规则 / 完成勾选                  |
+|      <img src="/icons/Delete20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 删除文件夹（软删子树；条目只移出不删）         |
+| <img src="/icons/TaskListSquareRtl20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 列表行：待办类型标记（可拖进 / 出文件夹）      |
+|   <img src="/icons/CalendarEmpty20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 列表行：预约类型标记（可拖进 / 出文件夹）      |
+|       <img src="/icons/Note20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">        | 详情：Note 编辑模式                            |
+|     <img src="/icons/Highlight20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">     | 详情：后批高亮笔（色块 + 擦除）                |
 
 ## 基础搜索与高亮
 
@@ -72,7 +74,7 @@
 ## Project 文件夹
 
 在数据页用浅紫的 **文件夹行** 组织计划侧条目（待办 / 预约等）。一条 Activity **只进一个** Project；跨主题继续靠标签，不必双挂文件夹。  
-  <img src="/search-project.png" alt="Project 文件夹" width="600">
+ <img src="/search-project.png" alt="Project 文件夹" width="600">
 
 ### 建、改名、层级
 
@@ -107,6 +109,38 @@
 
 - 删文件夹会软删整棵子树；里面的 Activity **先清归属、不删实体**，再按智能规则尝试重新归堆。
 
+### 周期规则与完成
+
+规则挂在 **Project** 上（不是单条 Activity）。活动清单行尾 Attach 与数据页文件夹行 Attach **共用同一面板**；活动侧还可顺带归属 / 解绑，见 [活动清单 · 归属与周期](./activity.md#归属-project-与周期规则)。
+
+#### 入口（数据页）
+
+- 文件夹行操作区点 <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">（提示：周期规则）。
+- **尚无规则**时，面板先出现虚线按钮 **「+ 添加周期规则」**；点了才写入默认规则（今天起、每天），之后改动即存。
+- **已有规则**时直接编辑表单。
+
+#### 规则字段
+
+| 项        | 说明                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| 类型      | **Todo**（补待办）或 **Sche.**（补预约）                                            |
+| 名称      | 生成实例的展示名；空则用 Project 标题                                               |
+| Todo 侧   | 预估番茄（1–5）                                                                     |
+| Sche. 侧  | 时长（分钟）、开始时间 `HH:mm`、地点                                                |
+| Every     | 间隔 + 频次（day / week / month / year）；日 / 周可点选星期                         |
+| From / To | 起止日（`yyyy-mm-dd`）；To 空=不限                                                  |
+| 自动补条  | 开：命中日打开 App 时幂等补一条根 Activity（主到期=今天）；关：暂停补条，规则仍保留 |
+| Next      | 下一命中日预览（自动关或周规则未选星期时为空）                                      |
+
+- **不**补历史漏日；同一天同一 Project **不**重复造条。
+- 已完成（见下）的 Project：**不能**再添加或改规则；已有表单只读。
+
+#### 完成勾选
+
+- 面板标题行 **最左** 勾选 → 将该 Project 标为完成。
+- 完成后：活动侧选择器 **不再列出**；不能再加 / 改周期规则；自动补条停止。
+- 取消勾选只清除完成状态，**不**自动回滚截止日或其它字段。
+
 ## 导出筛选结果
 
 与设置里的 **全量数据备份** 不同：这里只导出 **当前筛选命中的计划侧条目**（待办 / 预约等），不含生活记录、账本日桶等。
@@ -125,11 +159,11 @@
 
 搜索行旁的 <img src="/icons/ChevronUpDown20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> 在三种布局间循环（桌面不用）：
 
-| 状态 | 作用 |
-| --- | --- |
+| 状态         | 作用                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------- |
 | **列表整理** | 列表占满；点行 **不打开详情、不选中**（文件夹行操作钮仍可点），方便滚动与长按拖拽归堆 |
-| **分屏** | 上列表、下详情（默认） |
-| **上满** | 藏列表，详情占满；搜索行仍保留，可再切回 |
+| **分屏**     | 上列表、下详情（默认）                                                                |
+| **上满**     | 藏列表，详情占满；搜索行仍保留，可再切回                                              |
 
 整理态下用 **长按拖拽** 移动条目或文件夹；需要点开详情时先切到分屏。
 
@@ -152,8 +186,8 @@
 
 ## 限制与说明
 
-- 数据页 **不替代** 计划表排日；这里偏查找、归堆与导出素材。
+- 数据页 **不替代** 计划表排日；这里偏查找、归堆与导出素材。周期规则只在命中日 **补当日条**，不灌历史漏日。
 - 导出是当前命中快照，**不是** 账号全量备份；全量见 [账号与数据](../intro/account-and-data.md)。
 - 生活记录、账本等不会出现在本页主列表，也不会进「筛选导出」。
-- Project 与云同步：登录且权益有效时，文件夹会随同步上下传；与标签一样走本地优先 / 后写覆盖策略。
+- Project 与云同步：登录且权益有效时，文件夹与其上的周期规则会随同步上下传；与标签一样走本地优先 / 后写覆盖策略。
 - 周期很长、目标常变时的 backlog 写法，可另见 [长期事项与待办库存](../practices/long-horizon-inventory.md)。
