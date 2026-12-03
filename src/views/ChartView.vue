@@ -1,65 +1,93 @@
 <template>
+  <!-- 桌面：左指标 | 右热力+月+回顾；手机竖排：热力→月→指标→回顾 -->
   <div class="chart-container">
-    <!-- 左半：热力 + 月指标 -->
-    <div class="chart-pane">
-      <div class="heatmap-block">
-        <HeatmapChart :config="heatmapConfig" />
-      </div>
+    <div class="heatmap-block">
+      <HeatmapChart :config="heatmapConfig" />
+    </div>
 
-      <div class="month-nav" :class="{ 'is-mobile': isMobile }">
-        <n-button class="nav-button" text :size="monthBtnSize" @click="shiftMonth(-1)">
-          <template #icon>
-            <n-icon><ArrowLeft24Filled /></n-icon>
-          </template>
-        </n-button>
-        <span class="month-label">{{ monthLabel }}</span>
-        <n-button class="nav-button" text :size="monthBtnSize" :disabled="monthOffset >= 0" @click="shiftMonth(1)">
-          <template #icon>
-            <n-icon><ArrowRight24Filled /></n-icon>
-          </template>
-        </n-button>
-      </div>
+    <div class="month-nav" :class="{ 'is-mobile': isMobile }">
+      <n-button class="nav-button" text :size="monthBtnSize" @click="shiftMonth(-1)">
+        <template #icon>
+          <n-icon><ArrowLeft24Filled /></n-icon>
+        </template>
+      </n-button>
+      <span class="month-label">{{ monthLabel }}</span>
+      <n-button class="nav-button" text :size="monthBtnSize" :disabled="monthOffset >= 0" @click="shiftMonth(1)">
+        <template #icon>
+          <n-icon><ArrowRight24Filled /></n-icon>
+        </template>
+      </n-button>
+    </div>
 
+    <div class="metrics-pane">
       <div class="metric-rows">
         <ChartMetricRow metric="pomodoro" kind="pomo" icon="🍅" :date-range="monthRange" />
         <ChartMetricRow metric="energy" kind="avg-month" icon="⚡" :date-range="monthRange" />
         <ChartMetricRow metric="reward" kind="avg-month" icon="😀" :date-range="monthRange" />
+
+        <ChartMetricRow
+          icon="💧"
+          :date-range="monthRange"
+          :custom-primary="drinkPrimary"
+          :custom-series="drinkSeries"
+          dual-y
+        />
+        <ChartMetricRow
+          icon="🍚"
+          :date-range="monthRange"
+          :custom-primary="eatPrimary"
+          :custom-series="eatSeries"
+        />
+        <ChartMetricRow
+          icon="😴"
+          :date-range="monthRange"
+          :custom-primary="sleepPrimary"
+          :custom-series="sleepSeries"
+          dual-y
+        />
+        <ChartMetricRow
+          icon="🚪"
+          :date-range="monthRange"
+          :custom-primary="activityPrimary"
+          :custom-series="activitySeries"
+          dual-y
+        />
+
+        <ChartLedgerBlock :date-range="monthRange" />
       </div>
     </div>
 
-    <!-- 右半：项目回顾（与左侧共用月） -->
-    <div class="review-pane">
-      <div class="review-section">
-        <div class="review-header">
-          <span class="review-title">项目回顾</span>
-        </div>
-        <div v-if="review?.projects.length" class="review-projects">
-          <div v-for="p in review.projects" :key="p.projectId" class="review-project">
-            <span class="review-project-name">{{ p.title }}</span>
-            <span class="review-project-freq">{{ freqLabel(p.freq) }}</span>
-            <span class="review-project-ratio" :class="{ 'is-short': p.actual < p.expected }">
-              实到 {{ p.actual }} / 应到 {{ p.expected }}
-            </span>
-            <span v-if="p.absentDays.length" class="review-absent">
-              缺勤
-              <button v-for="d in p.absentDays" :key="d" class="absent-chip" type="button" @click="jumpToDay(d)">
-                {{ formatAbsentDay(d) }}
-              </button>
-            </span>
-            <span v-else class="review-absent review-absent--none">全勤</span>
-          </div>
-        </div>
-        <div v-else-if="review" class="review-empty">本月无周期项目</div>
+    <div class="review-section">
+      <div class="review-header">
+        <span class="review-title">项目回顾</span>
       </div>
+      <div v-if="review?.projects.length" class="review-projects">
+        <div v-for="p in review.projects" :key="p.projectId" class="review-project">
+          <span class="review-project-name">{{ p.title }}</span>
+          <span class="review-project-freq">{{ freqLabel(p.freq) }}</span>
+          <span class="review-project-ratio" :class="{ 'is-short': p.actual < p.expected }">
+            实到 {{ p.actual }} / 应到 {{ p.expected }}
+          </span>
+          <span v-if="p.absentDays.length" class="review-absent">
+            缺勤
+            <button v-for="d in p.absentDays" :key="d" class="absent-chip" type="button" @click="jumpToDay(d)">
+              {{ formatAbsentDay(d) }}
+            </button>
+          </span>
+          <span v-else class="review-absent review-absent--none">全勤</span>
+        </div>
+      </div>
+      <div v-else-if="review" class="review-empty">本月无周期项目</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, defineAsyncComponent } from "vue";
+import { ref, computed, defineAsyncComponent, toValue } from "vue";
 import { useRouter } from "vue-router";
 import { NButton, NIcon } from "naive-ui";
 import { ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
+import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { useDataStore } from "@/stores/useDataStore";
@@ -69,8 +97,11 @@ import { useSyncStore } from "@/stores/useSyncStore";
 import { computeReview, type ReviewResult } from "@/services/chart/reviewStatsService";
 import { localIsoToTs, type RepeatFreq } from "@/services/project/repeatRule";
 import { useDevice } from "@/composables/platform/useDevice";
+import { buildMonthLifeChartSeries } from "@/services/chart/monthLifeChartSeries";
+import type { CustomMetricSeries } from "@/components/chart/ChartMetricRow.vue";
 
 const ChartMetricRow = defineAsyncComponent(() => import("@/components/chart/ChartMetricRow.vue"));
+const ChartLedgerBlock = defineAsyncComponent(() => import("@/components/chart/ChartLedgerBlock.vue"));
 const HeatmapChart = defineAsyncComponent(() => import("@/components/chart/HeatmapChart.vue"));
 
 const dataStore = useDataStore();
@@ -79,7 +110,6 @@ const settingStore = useSettingStore();
 const projectStore = useProjectStore();
 const router = useRouter();
 const { isMobile } = useDevice();
-/** 与热力年切换一致：桌面 small，手机 tiny */
 const monthBtnSize = computed(() => (isMobile.value ? "tiny" : "small"));
 
 const isDataReady = computed(() => {
@@ -115,7 +145,67 @@ const heatmapConfig = ref({
   metricName: "pomodoro",
 });
 
-/** 项目回顾：与指标行共用 monthRange */
+const lifeSeries = computed(() => {
+  const activityById = toValue(dataStore.activityById) as Map<number, Activity>;
+  return buildMonthLifeChartSeries({
+    tasks: dataStore.taskList,
+    activityById,
+    range: monthRange.value,
+    drinkCupMl: settingStore.settings.drinkCupMl ?? 200,
+  });
+});
+
+const drinkPrimary = computed(() => `${(lifeSeries.value.totals.drinkMl / 1000).toFixed(1)}L`);
+const eatPrimary = computed(() => String(lifeSeries.value.totals.eatMealDessertCount));
+const sleepPrimary = computed(() => `${lifeSeries.value.totals.sleepHours.toFixed(1)}h`);
+const activityPrimary = computed(() => `${lifeSeries.value.totals.activityMinutes}min`);
+
+const drinkSeries = computed<CustomMetricSeries[]>(() => [
+  { key: "life_drink_count", label: "次数", type: "bar", color: "#2080f0", data: lifeSeries.value.drinkCount },
+  {
+    key: "life_drink_ml",
+    label: "水量",
+    type: "line",
+    color: "#66b1ff",
+    data: lifeSeries.value.drinkMl,
+    yAxisIndex: 1,
+  },
+]);
+
+const eatSeries = computed<CustomMetricSeries[]>(() => [
+  {
+    key: "life_eat_meal_dessert",
+    label: "正餐+甜食",
+    type: "bar",
+    color: "#d07050",
+    data: lifeSeries.value.eatMealDessertCount,
+  },
+]);
+
+const sleepSeries = computed<CustomMetricSeries[]>(() => [
+  { key: "life_sleep_bed", label: "入睡时", type: "line", color: "#8e44ad", data: lifeSeries.value.sleepBedHour },
+  {
+    key: "life_sleep_hours",
+    label: "时长h",
+    type: "bar",
+    color: "#c39bd3",
+    data: lifeSeries.value.sleepHours,
+    yAxisIndex: 1,
+  },
+]);
+
+const activitySeries = computed<CustomMetricSeries[]>(() => [
+  { key: "life_act_count", label: "次数", type: "bar", color: "#8040f0", data: lifeSeries.value.activityCount },
+  {
+    key: "life_act_min",
+    label: "分钟",
+    type: "line",
+    color: "#b388ff",
+    data: lifeSeries.value.activityMinutes,
+    yAxisIndex: 1,
+  },
+]);
+
 const review = computed<ReviewResult | null>(() => {
   if (!isDataReady.value) return null;
   return computeReview({
@@ -139,43 +229,61 @@ function jumpToDay(iso: string) {
 </script>
 
 <style scoped>
+/* 桌面双栏：左指标 | 右热力/月/回顾 */
 .chart-container {
-  display: flex;
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   height: 100%;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   margin: 10px;
-  gap: 16px;
+  gap: 10px 12px;
   min-height: 0;
   box-sizing: border-box;
 }
 
-.chart-pane,
-.review-pane {
-  flex: 1 1 50%;
+.metrics-pane {
+  grid-column: 1;
+  grid-row: 1 / -1;
   min-width: 0;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding-right: 8px;
-}
-
-.chart-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  padding-right: 4px;
 }
 
 .heatmap-block {
-  padding-right: 6px;
+  grid-column: 2;
+  grid-row: 1;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
-/* 对齐 HeatmapChart 横向年切换（.year-selector.is-horizontal / .year-text） */
 .month-nav {
+  grid-column: 2;
+  grid-row: 2;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 4px 0;
+  padding: 2px 0;
+}
+
+.review-section {
+  grid-column: 2;
+  grid-row: 3;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.metric-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .month-nav.is-mobile {
@@ -196,23 +304,10 @@ function jumpToDay(iso: string) {
   font-size: 12px;
 }
 
-.metric-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.review-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .review-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
 }
 
 .review-title {
@@ -286,20 +381,57 @@ function jumpToDay(iso: string) {
 }
 
 @media (max-width: 900px) {
-  /* 手机：整页滚动，避免半屏裁切导致只见番茄 */
   .chart-container {
+    display: flex;
     flex-direction: column;
-    height: auto;
-    max-height: 100%;
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+    margin: 8px;
+    gap: 10px;
+    overflow-x: hidden;
     overflow-y: auto;
   }
 
-  .chart-pane,
-  .review-pane {
-    flex: 0 0 auto;
-    max-height: none;
+  .heatmap-block,
+  .month-nav,
+  .metrics-pane,
+  .review-section {
+    grid-column: auto;
+    grid-row: auto;
+    width: 100%;
+    max-width: 100%;
+    min-height: 0;
     overflow: visible;
+    overflow-x: hidden;
   }
 
+  .heatmap-block {
+    order: 1;
+    flex: 0 0 auto;
+  }
+
+  .month-nav {
+    order: 2;
+    flex: 0 0 auto;
+  }
+
+  .metrics-pane {
+    order: 3;
+    flex: 0 0 auto;
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .review-section {
+    order: 4;
+    flex: 0 0 auto;
+    overflow: visible;
+    padding-bottom: 16px;
+  }
+
+  .metric-rows {
+    gap: 4px;
+  }
 }
 </style>

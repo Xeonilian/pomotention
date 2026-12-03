@@ -21,13 +21,7 @@
         </n-button>
       </div>
       <div class="custom-legend is-horizontal is-mobile-bar">
-        <div
-          v-for="p in HEATMAP_LEGEND"
-          :key="p.title"
-          class="legend-item is-compact"
-          :style="{ background: p.color }"
-          :title="p.title"
-        />
+        <div v-for="p in HEATMAP_LEGEND" :key="p.title" class="legend-item is-compact" :style="{ background: p.color }" :title="p.title" />
       </div>
     </div>
 
@@ -37,13 +31,7 @@
 
     <div v-if="!isMobile" class="custom-legend">
       <span class="legend-label">More</span>
-      <div
-        v-for="p in HEATMAP_LEGEND"
-        :key="p.title"
-        class="legend-item"
-        :style="{ background: p.color }"
-        :title="p.title"
-      />
+      <div v-for="p in HEATMAP_LEGEND" :key="p.title" class="legend-item" :style="{ background: p.color }" :title="p.title" />
       <span class="legend-label">Less</span>
     </div>
   </div>
@@ -87,27 +75,57 @@ const uiScale = ref(1);
 const rootStyle = computed(() => ({ "--hm-scale": String(uiScale.value) }));
 const desktopBtnSize = computed(() => (uiScale.value < 0.75 ? "tiny" : "small"));
 
+/** 上次绘制尺寸；避免 ResizeObserver ↔ canvas 定宽互相触发导致右栏闪动 */
+let lastPaintKey = "";
+
+/** 父级可用宽；为 0 则布局未好 */
+function measureRootWidth(): number {
+  const root = wrapRef.value?.parentElement;
+  return root?.clientWidth || wrapRef.value?.clientWidth || 0;
+}
+
+/** 容器有宽后再 init，并带上显式宽高，避免 ECharts 报 clientWidth=0 */
+function ensureChart(): boolean {
+  if (chart) return true;
+  const el = chartRef.value;
+  if (!el) return false;
+  const rootW = measureRootWidth();
+  if (rootW <= 0) return false;
+  const w = Math.max(200, Math.min(900, rootW));
+  const h = isMobile.value ? 72 : 160;
+  chart = echarts.init(el, undefined, { width: w, height: h });
+  return true;
+}
+
 function paint(overrideCell?: number) {
-  if (!chart || !wrapRef.value) return;
+  if (!wrapRef.value) return;
+  if (!ensureChart() || !chart) return;
   const mobile = isMobile.value;
   const rect = wrapRef.value.getBoundingClientRect();
-  const root = wrapRef.value.parentElement;
-  const rootW = root?.clientWidth ?? rect.width;
-  // 侧栏占用随缩放变小；先用预估 scale 再算格子
-  const sideGuess = mobile ? 0 : Math.round(40 + 40 * uiScale.value);
-  const measureW = mobile ? rect.width : Math.max(200, Math.min(900, rootW - sideGuess));
+  const rootW = measureRootWidth();
+  if (rootW <= 0) return;
+  // 侧栏占位用固定值，禁止依赖 uiScale（否则 measureW↔cs 振荡）
+  const sidePad = mobile ? 0 : 80;
+  const measureW = mobile ? Math.max(rect.width, rootW) : Math.max(200, Math.min(900, rootW - sidePad));
   const measureH = Math.max(rect.height, mobile ? 72 : 160);
   const cs = overrideCell ?? calcCellSize(mobile, currentYear.value, measureW, measureH);
   uiScale.value = mobile ? 1 : Math.max(0.5, Math.min(1, cs / HEATMAP_MAX_CELL));
   const metric = props.config.metricName as MetricName;
   const data = yearHeatmapData(currentYear.value, pomodoroByDayForYear(currentYear.value, metric, dataStore.getAggregatedData));
   const { width, height } = chartCanvasSize(cs, currentYear.value, mobile);
+  if (width <= 0 || height <= 0) return;
+
+  const paintKey = `${currentYear.value}|${cs}|${width}x${height}|${metric}`;
+  if (paintKey === lastPaintKey) {
+    // 仅数据可能变：仍刷新 option，但不再改 style / resize
+    chart.setOption(buildCalendarHeatmapOption(currentYear.value, cs, mobile, data), { notMerge: true });
+    return;
+  }
+  lastPaintKey = paintKey;
 
   chartStyle.value = {
     width: `${width}px`,
     height: `${height}px`,
-    minWidth: `${width}px`,
-    minHeight: `${height}px`,
   };
 
   chart.setOption(buildCalendarHeatmapOption(currentYear.value, cs, mobile, data), { notMerge: true });
@@ -125,16 +143,18 @@ let resizeObs: ResizeObserver | null = null;
 
 onMounted(async () => {
   await nextTick();
-  if (!chartRef.value) return;
-  chart = echarts.init(chartRef.value);
-  paint();
-  // 桌面按根宽量格子，需听 window；手机 wrap 横滑区也听 ResizeObserver
+  // 再等一帧，等 grid/flex 算完宽
+  requestAnimationFrame(() => {
+    paint();
+  });
   window.addEventListener("resize", paintDebounced, { passive: true });
-  if (wrapRef.value && typeof ResizeObserver !== "undefined") {
-    resizeObs = new ResizeObserver(() => paintDebounced());
-    resizeObs.observe(wrapRef.value);
-    const root = wrapRef.value.parentElement;
-    if (root) resizeObs.observe(root);
+  // 只听父级（稳定栏宽），不听 wrap（canvas 改尺寸会回环）
+  if (typeof ResizeObserver !== "undefined") {
+    const root = wrapRef.value?.parentElement;
+    if (root) {
+      resizeObs = new ResizeObserver(() => paintDebounced());
+      resizeObs.observe(root);
+    }
   }
 });
 
@@ -142,10 +162,15 @@ onUnmounted(() => {
   resizeObs?.disconnect();
   window.removeEventListener("resize", paintDebounced);
   chart?.dispose();
+  chart = undefined;
 });
 
 watch(currentYear, () => paint());
-watch(() => dataStore.todoList, () => paint(), { deep: true });
+watch(
+  () => dataStore.todoList,
+  () => paint(),
+  { deep: true },
+);
 watch(isMobile, () => nextTick(() => paint()));
 </script>
 
@@ -250,6 +275,7 @@ watch(isMobile, () => nextTick(() => paint()));
   align-items: center;
   justify-content: flex-end;
   min-height: 22px;
+  margin-right: 8px;
 }
 
 .heatmap-top-bar .year-selector.is-horizontal {

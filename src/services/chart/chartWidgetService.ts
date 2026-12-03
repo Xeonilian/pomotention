@@ -16,6 +16,8 @@ export interface ChartSeries {
   smooth?: boolean;
   stack?: string;
   yAxisIndex?: number;
+  /** 全 0 时仍留一点可见占位（px） */
+  barMinHeight?: number;
 }
 
 /**
@@ -37,15 +39,22 @@ export function convertToChartData(dataByMetric: Map<MetricName, Map<DateString,
   const series: ChartSeries[] = config.metrics.map((metricConfig) => {
     const metricDef = METRIC_DEFINITIONS[metricConfig.name];
     const data = dataByMetric.get(metricConfig.name) || new Map();
+    const seriesType = metricConfig.chartType === "bar" || metricConfig.chartType === "line"
+      ? metricConfig.chartType
+      : config.type === "line"
+        ? "line"
+        : "bar";
 
     return {
-      name: metricDef.label,
-      type: config.type === "line" ? "line" : "bar",
+      name: metricConfig.label || metricDef?.label || String(metricConfig.name),
+      type: seriesType,
       data: xAxis.map((date) => data.get(date) || 0),
-      color: metricConfig.color || metricDef.defaultColor,
-      smooth: config.type === "line",
+      color: metricConfig.color || metricDef?.defaultColor || "#909399",
+      smooth: seriesType === "line",
       stack: config.stacked ? "total" : undefined,
       yAxisIndex: metricConfig.yAxisIndex,
+      // 纯 bar 且全 0 时否则画布空白；给 2px 占位
+      barMinHeight: seriesType === "bar" ? 2 : undefined,
     };
   });
 

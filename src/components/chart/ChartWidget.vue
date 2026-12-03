@@ -31,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useChart } from "@/composables/chart/useChart";
 import type { ChartConfig, DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
@@ -45,7 +45,8 @@ const emit = defineEmits<{
   "update:config": [config: ChartConfig];
 }>();
 
-const { chartRef, isLoading, error } = useChart(() => props.config);
+const chartRef = ref<HTMLElement>();
+const { isLoading, error } = useChart(() => props.config, chartRef);
 
 /**
  * 计算显示的日期范围标签
@@ -107,7 +108,6 @@ function shiftDateRange(range: DateRange, direction: number): DateRange {
     };
   } else {
     // custom 类型：根据时间跨度平移
-    console.log("chartRef.value", chartRef.value); // 为了不报错先打印一下
     const { start, end } = getDateRangeBounds(range);
     const duration = end - start;
 

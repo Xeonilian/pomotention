@@ -1,0 +1,90 @@
+import type { EChartsOption } from "echarts";
+
+const axisHidden = {
+  axisLabel: { show: false },
+  axisTick: { show: false },
+  axisLine: { show: false },
+  splitLine: { show: false },
+};
+
+export type MiniSeries = {
+  name: string;
+  type: "line" | "bar";
+  data: number[];
+  color?: string;
+  yAxisIndex?: number;
+  barMaxWidth?: number;
+};
+
+/** 指标行用的紧凑 ECharts option（无轴刻度；tooltip 挂 body） */
+export function buildMiniChartOption(input: {
+  dates: string[];
+  series: MiniSeries[];
+  dualY?: boolean;
+}): EChartsOption {
+  return {
+    title: { show: false },
+    legend: { show: false },
+    tooltip: {
+      trigger: "axis",
+      appendTo: "body",
+      confine: false,
+    },
+    grid: { left: 8, right: 8, top: 8, bottom: 8, containLabel: false },
+    xAxis: {
+      type: "category",
+      data: input.dates.map((d) => d.slice(5)),
+      ...axisHidden,
+    },
+    yAxis: input.dualY
+      ? [
+          { type: "value", ...axisHidden },
+          { type: "value", show: false, ...axisHidden },
+        ]
+      : { type: "value", ...axisHidden },
+    series: input.series.map((s) => ({
+      name: s.name,
+      type: s.type,
+      data: s.data,
+      yAxisIndex: s.yAxisIndex ?? 0,
+      itemStyle: s.color ? { color: s.color } : undefined,
+      lineStyle: s.type === "line" && s.color ? { color: s.color, width: 1.5 } : undefined,
+      smooth: s.type === "line",
+      symbol: "circle",
+      symbolSize: 3,
+      barMaxWidth: s.barMaxWidth ?? 6,
+    })),
+  };
+}
+
+/** 支出分类横向堆叠条（pie slices 拉成） */
+export function buildCategoryStackBarOption(slices: { name: string; value: number }[]): EChartsOption {
+  const total = slices.reduce((s, x) => s + x.value, 0);
+  const list = slices.length > 0 ? slices : [{ name: "无", value: 1 }];
+  return {
+    title: { show: false },
+    tooltip: {
+      trigger: "item",
+      appendTo: "body",
+      confine: false,
+      formatter: (p: unknown) => {
+        const item = p as { seriesName?: string; value?: number };
+        const v = Number(item.value) || 0;
+        if (total <= 0) return String(item.seriesName ?? "");
+        const pct = ((v / total) * 100).toFixed(0);
+        return `${item.seriesName ?? ""} ${v.toFixed(2)} (${pct}%)`;
+      },
+    },
+    grid: { left: 0, right: 0, top: 4, bottom: 4, containLabel: false },
+    xAxis: { type: "value", max: Math.max(total, 1), show: false },
+    yAxis: { type: "category", data: [" "], show: false },
+    series: list.map((s) => ({
+      name: s.name,
+      type: "bar" as const,
+      stack: "cat",
+      data: [s.value],
+      barWidth: "60%",
+      emphasis: { focus: "series" as const },
+    })),
+  };
+}
