@@ -175,6 +175,10 @@ export default defineConfig(({ mode, command }) => {
       port: 1420,
       strictPort: true,
       host: host || "0.0.0.0", // 默认监听所有网卡，方便手机访问 false就是不准
+      // LAN（192.168）下 ESM 带 Origin；Vite 的 304 常丢 ACAO，手机当 CORS 失败、启动屏卡死
+      headers: {
+        "Cache-Control": "no-store",
+      },
       hmr: host
         ? {
             protocol: "ws",

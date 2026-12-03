@@ -34,7 +34,10 @@
         position: fixed;
         inset: 0;
         z-index: 10000;
-        display: none;
+        display: flex;
+        /* 撤屏用 visibility，避免 display:none 把未下完的 icon-192 打成 NS_BINDING_ABORTED */
+        visibility: hidden;
+        pointer-events: none;
         align-items: center;
         justify-content: center;
         background: #ffffff;
@@ -45,7 +48,8 @@
         -webkit-font-smoothing: antialiased;
       }
       #pwa-boot.is-visible {
-        display: flex;
+        visibility: visible;
+        pointer-events: auto;
       }
       #pwa-boot.is-hiding {
         opacity: 0;
@@ -142,16 +146,70 @@
 
         var shellReady = false;
         var hadControllerOnLoad = "serviceWorker" in navigator && !!navigator.serviceWorker.controller;
+        // 主程序到达前无法细分；收到 pomo-boot-phase 后显示「正在：阶段 · Ns」
+        var phaseId = "";
+        var phaseLabel = "";
+        var phaseStartedAt = 0;
+        var slowHint = "";
+        var phaseTickTimer = null;
+
+        function formatPhaseStatus() {
+          if (!phaseLabel) {
+            return slowHint || (updating ? "Updating…" : "Starting…");
+          }
+          var sec = Math.max(0, Math.floor((Date.now() - phaseStartedAt) / 1000));
+          var base = "正在：" + phaseLabel + " · " + sec + "s";
+          return slowHint ? base + " — " + slowHint : base;
+        }
+
+        function paintStatus() {
+          statusEl.textContent = formatPhaseStatus();
+          if (!boot.classList.contains("is-visible")) {
+            boot.classList.add("is-visible");
+          }
+        }
 
         function setStatus(text) {
+          // 已有阶段时只记慢提示，不盖掉「正在等啥」
+          if (phaseLabel) {
+            slowHint = text;
+            paintStatus();
+            return;
+          }
           statusEl.textContent = text;
           if (!boot.classList.contains("is-visible")) {
             boot.classList.add("is-visible");
           }
         }
 
+        function onBootPhase(ev) {
+          var detail = (ev && ev.detail) || {};
+          if (!detail.label) return;
+          var nextId = detail.id != null ? String(detail.id) : "";
+          phaseLabel = String(detail.label);
+          // 同阶段只改文案（预热剩余项）不重置秒数
+          if (nextId !== phaseId) {
+            phaseId = nextId;
+            phaseStartedAt = Date.now();
+            slowHint = "";
+          }
+          paintStatus();
+          if (phaseTickTimer == null) {
+            phaseTickTimer = window.setInterval(function () {
+              if (shellReady) return;
+              paintStatus();
+            }, 1000);
+          }
+        }
+
+        window.addEventListener("pomo-boot-phase", onBootPhase);
+
         function hideBoot() {
           shellReady = true;
+          if (phaseTickTimer != null) {
+            window.clearInterval(phaseTickTimer);
+            phaseTickTimer = null;
+          }
           if (retryBtn) retryBtn.classList.remove("is-visible");
           if (!boot.classList.contains("is-visible")) return;
           boot.classList.add("is-hiding");
