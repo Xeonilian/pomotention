@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 
 import App from "./App.vue";
-import { bootMark } from "./bootTiming";
+import { bootMark, bootPhase } from "./bootTiming";
 import { createApp, h, reactive } from "vue";
 import { createPinia } from "pinia";
 import piniaPluginPersistedstate from "pinia-plugin-persistedstate"; // 持久化插件
@@ -11,6 +11,7 @@ import { NConfigProvider } from "naive-ui";
 import { zhCN, dateZhCN } from "naive-ui";
 import { dispatchAppNavError } from "@/composables/platform/chunkReloadGuard";
 
+bootPhase("main", "加载主程序");
 bootMark("main-entry");
 
 // 预加载 chunk 失败：只提示，不自动 refresh（与 router.onError 一致）
@@ -50,6 +51,7 @@ import "./styles/markdown-reader-themes.css";
 
 app.use(pinia);
 app.use(router);
+bootPhase("mount", "挂载界面");
 bootMark("before-mount");
 app.mount("#app");
 bootMark("after-mount");
