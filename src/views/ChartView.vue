@@ -1,104 +1,76 @@
 <template>
   <div class="chart-container">
-    <div class="heatmap-section">
-      <HeatmapChart :config="heatmapConfig" />
-    </div>
-    <div class="scroll-content">
-      <!-- 统计卡片 -->
-      <div class="stats-cards">
-        <div class="stat-card">
-          <div class="stat-icon">🍅</div>
-          <div class="stat-content">
-            <div class="stat-value">{{ stats.totalPomodoros }}</div>
-            <div class="stat-label">总番茄数</div>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon">⚡</div>
-          <div class="stat-content">
-            <div class="stat-value">{{ stats.avgEnergy }}</div>
-            <div class="stat-label">平均精力值</div>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon">😀</div>
-          <div class="stat-content">
-            <div class="stat-value">{{ stats.avgReward }}</div>
-            <div class="stat-label">平均奖赏值</div>
-          </div>
-        </div>
+    <!-- 左半：热力 + 月指标 -->
+    <div class="chart-pane">
+      <div class="heatmap-block">
+        <HeatmapChart :config="heatmapConfig" />
       </div>
 
-      <!-- 时段回顾 -->
+      <div class="month-nav" :class="{ 'is-mobile': isMobile }">
+        <n-button class="nav-button" text :size="monthBtnSize" @click="shiftMonth(-1)">
+          <template #icon>
+            <n-icon><ArrowLeft24Filled /></n-icon>
+          </template>
+        </n-button>
+        <span class="month-label">{{ monthLabel }}</span>
+        <n-button class="nav-button" text :size="monthBtnSize" :disabled="monthOffset >= 0" @click="shiftMonth(1)">
+          <template #icon>
+            <n-icon><ArrowRight24Filled /></n-icon>
+          </template>
+        </n-button>
+      </div>
+
+      <div class="metric-rows">
+        <ChartMetricRow metric="pomodoro" kind="pomo" icon="🍅" :date-range="monthRange" />
+        <ChartMetricRow metric="energy" kind="avg-month" icon="⚡" :date-range="monthRange" />
+        <ChartMetricRow metric="reward" kind="avg-month" icon="😀" :date-range="monthRange" />
+      </div>
+    </div>
+
+    <!-- 右半：项目回顾（与左侧共用月） -->
+    <div class="review-pane">
       <div class="review-section">
         <div class="review-header">
-          <span class="review-title">时段回顾</span>
-          <n-date-picker
-            v-model:value="reviewDates"
-            type="daterange"
-            size="small"
-            clearable
-            :is-date-disabled="isFutureDate"
-            class="review-picker"
-          />
+          <span class="review-title">项目回顾</span>
         </div>
-        <template v-if="review">
-          <div class="review-overview">
-            <span>完成 {{ review.overview.doneCount }}/{{ review.overview.totalCount }}</span>
-            <span>步数 {{ review.overview.doneLeafSteps }}/{{ review.overview.totalLeafSteps }}</span>
-            <span>投入 {{ review.overview.pomoCount }}🍅</span>
-            <span>打扰 {{ review.overview.interruptionCount }}</span>
+        <div v-if="review?.projects.length" class="review-projects">
+          <div v-for="p in review.projects" :key="p.projectId" class="review-project">
+            <span class="review-project-name">{{ p.title }}</span>
+            <span class="review-project-freq">{{ freqLabel(p.freq) }}</span>
+            <span class="review-project-ratio" :class="{ 'is-short': p.actual < p.expected }">
+              实到 {{ p.actual }} / 应到 {{ p.expected }}
+            </span>
+            <span v-if="p.absentDays.length" class="review-absent">
+              缺勤
+              <button v-for="d in p.absentDays" :key="d" class="absent-chip" type="button" @click="jumpToDay(d)">
+                {{ formatAbsentDay(d) }}
+              </button>
+            </span>
+            <span v-else class="review-absent review-absent--none">全勤</span>
           </div>
-          <div v-if="review.projects.length" class="review-projects">
-            <div v-for="p in review.projects" :key="p.projectId" class="review-project">
-              <span class="review-project-name">{{ p.title }}</span>
-              <span class="review-project-freq">{{ freqLabel(p.freq) }}</span>
-              <span class="review-project-ratio" :class="{ 'is-short': p.actual < p.expected }">
-                实到 {{ p.actual }} / 应到 {{ p.expected }}
-              </span>
-              <span v-if="p.absentDays.length" class="review-absent">
-                缺勤
-                <button v-for="d in p.absentDays" :key="d" class="absent-chip" type="button" @click="jumpToDay(d)">
-                  {{ formatAbsentDay(d) }}
-                </button>
-              </span>
-              <span v-else class="review-absent review-absent--none">全勤</span>
-            </div>
-          </div>
-        </template>
-      </div>
-
-      <!-- 图表区域 -->
-      <div class="charts-container">
-        <ChartWidget
-          v-for="(config, index) in chartConfigs"
-          :key="index"
-          :config="config"
-          @update:config="handleConfigUpdate(index, $event)"
-        />
+        </div>
+        <div v-else-if="review" class="review-empty">本月无周期项目</div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watchEffect, defineAsyncComponent } from "vue";
+import { ref, computed, defineAsyncComponent } from "vue";
 import { useRouter } from "vue-router";
-import { NDatePicker } from "naive-ui";
-import { useChartStats } from "@/composables/chart/useChartStats";
-import { getPresetConfig } from "@/services/chart/chartConfigService";
-import type { ChartConfig, DateRange } from "@/core/types/ChartConfig";
+import { NButton, NIcon } from "naive-ui";
+import { ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
+import type { DateRange } from "@/core/types/ChartConfig";
+import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { useDataStore } from "@/stores/useDataStore";
-import { useSyncStore } from "@/stores/useSyncStore";
-import { useSettingStore } from "@/stores/useSettingStore";
 import { useProjectStore } from "@/stores/useProjectStore";
+import { useSettingStore } from "@/stores/useSettingStore";
+import { useSyncStore } from "@/stores/useSyncStore";
 import { computeReview, type ReviewResult } from "@/services/chart/reviewStatsService";
 import { localIsoToTs, type RepeatFreq } from "@/services/project/repeatRule";
-import { getDateKey } from "@/core/utils";
+import { useDevice } from "@/composables/platform/useDevice";
 
-const ChartWidget = defineAsyncComponent(() => import("@/components/chart/ChartWidget.vue"));
+const ChartMetricRow = defineAsyncComponent(() => import("@/components/chart/ChartMetricRow.vue"));
 const HeatmapChart = defineAsyncComponent(() => import("@/components/chart/HeatmapChart.vue"));
 
 const dataStore = useDataStore();
@@ -106,170 +78,134 @@ const syncStore = useSyncStore();
 const settingStore = useSettingStore();
 const projectStore = useProjectStore();
 const router = useRouter();
+const { isMobile } = useDevice();
+/** 与热力年切换一致：桌面 small，手机 tiny */
+const monthBtnSize = computed(() => (isMobile.value ? "tiny" : "small"));
 
-/**
- * 统计数据
- */
-const stats = useChartStats();
-
-/**
- * 判断数据是否就绪
- * 本地模式：数据已加载即可
- * 在线模式：数据已加载且同步已完成（或无错误）
- */
 const isDataReady = computed(() => {
-  // 本地模式：检查数据是否已加载
   if (settingStore.settings.localOnlyMode) {
     return dataStore.isDataLoaded;
   }
-  // 在线模式：数据已加载且（同步完成或未启用同步）
   return dataStore.isDataLoaded && !syncStore.isSyncing && !syncStore.syncError;
 });
 
-/**
- * 数据就绪时自动触发计算
- * 通过访问 stats 属性来确保 computed 被计算
- */
-watchEffect(() => {
-  if (isDataReady.value) {
-    // 数据已就绪，访问 stats 属性触发 computed 计算
-    // 这确保了统计数据在数据加载/同步完成后立即计算
-    void stats.totalPomodoros;
-    void stats.avgEnergy;
-    void stats.avgReward;
-  }
+/** 0 = 本月；负数为历史月 */
+const monthOffset = ref(0);
+
+const monthRange = computed<DateRange>(() =>
+  monthOffset.value === 0
+    ? { type: "current", unit: "month" }
+    : { type: "offset", unit: "month", value: monthOffset.value },
+);
+
+const monthLabel = computed(() => {
+  const { start } = getDateRangeBounds(monthRange.value);
+  const d = new Date(start);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 });
 
-/**
- * 时段回顾：默认最近 7 天；清空 = 不回顾（绝不无窗扫全库）
- */
-const DAY_MS = 86400000;
-const todayStart = localIsoToTs(getDateKey(Date.now()));
-const reviewDates = ref<[number, number] | null>([todayStart - 6 * DAY_MS, todayStart]);
-
-const reviewRange = computed<DateRange | null>(() => {
-  if (!reviewDates.value) return null;
-  const [s, e] = reviewDates.value;
-  // custom 边界是裸时间戳，尾日补到 23:59:59.999 含全天
-  return { type: "custom", startDate: s, endDate: e + DAY_MS - 1 };
-});
-
-const review = computed<ReviewResult | null>(() => {
-  if (!reviewRange.value || !isDataReady.value) return null;
-  return computeReview({
-    activities: dataStore.activityList,
-    todos: dataStore.todoList,
-    tasks: dataStore.taskList,
-    projects: projectStore.allProjects,
-    range: reviewRange.value,
-  });
-});
-
-const FREQ_LABEL: Record<RepeatFreq, string> = { daily: "每天", weekly: "每周", monthly: "每月", yearly: "每年" };
-const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
-const freqLabel = (f: RepeatFreq) => FREQ_LABEL[f];
-const isFutureDate = (ts: number) => ts > Date.now();
-const formatAbsentDay = (iso: string) => `${iso.slice(5)} 周${WEEKDAYS[new Date(localIsoToTs(iso)).getDay()]}`;
-
-/** 缺勤日跳回首页当天 */
-function jumpToDay(iso: string) {
-  dataStore.dateService.navigateTo(localIsoToTs(iso));
-  router.push({ name: "Home" });
+function shiftMonth(delta: number) {
+  const next = monthOffset.value + delta;
+  if (next > 0) return;
+  monthOffset.value = next;
 }
-
-/**
- * 图表配置列表
- * 使用预设配置简化代码
- */
-const chartConfigs = ref([
-  getPresetConfig("pomodoro_trend"),
-  getPresetConfig("energy_reward_compare"),
-  getPresetConfig("interruption_stats"),
-]);
 
 const heatmapConfig = ref({
   title: "",
   metricName: "pomodoro",
 });
 
-function handleConfigUpdate(index: number, newConfig: ChartConfig) {
-  chartConfigs.value[index] = newConfig;
+/** 项目回顾：与指标行共用 monthRange */
+const review = computed<ReviewResult | null>(() => {
+  if (!isDataReady.value) return null;
+  return computeReview({
+    activities: dataStore.activityList,
+    todos: dataStore.todoList,
+    tasks: dataStore.taskList,
+    projects: projectStore.allProjects,
+    range: monthRange.value,
+  });
+});
+
+const FREQ_LABEL: Record<RepeatFreq, string> = { daily: "每天", weekly: "每周", monthly: "每月", yearly: "每年" };
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+const freqLabel = (f: RepeatFreq) => FREQ_LABEL[f];
+const formatAbsentDay = (iso: string) => `${iso.slice(5)} 周${WEEKDAYS[new Date(localIsoToTs(iso)).getDay()]}`;
+
+function jumpToDay(iso: string) {
+  dataStore.dateService.navigateTo(localIsoToTs(iso));
+  router.push({ name: "Home" });
 }
 </script>
 
 <style scoped>
 .chart-container {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   height: 100%;
   width: 100%;
   margin: 10px;
+  gap: 16px;
+  min-height: 0;
+  box-sizing: border-box;
 }
-.heatmap-section {
-  padding-right: 24px;
-  z-index: 2;
-}
-/* 滚动区域 */
-.scroll-content {
-  flex: 1;
+
+.chart-pane,
+.review-pane {
+  flex: 1 1 50%;
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
-  padding-right: 18px;
+  padding-right: 8px;
+}
+
+.chart-pane {
   display: flex;
   flex-direction: column;
+  gap: 12px;
 }
 
-/* 统计卡片 */
-.stats-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 24px;
-  margin-bottom: 10px;
+.heatmap-block {
+  padding-right: 6px;
 }
 
-.stat-card {
-  border-radius: 12px;
-  padding: 20px;
+/* 对齐 HeatmapChart 横向年切换（.year-selector.is-horizontal / .year-text） */
+.month-nav {
   display: flex;
   align-items: center;
-  gap: 16px;
-  color: var(--color-red);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  transition: transform 0.2s;
-  margin-top: 10px;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 0;
 }
 
-.stat-card:nth-child(2) {
-  color: var(--color-blue);
+.month-nav.is-mobile {
+  gap: 2px;
 }
 
-.stat-card:nth-child(3) {
-  color: var(--color-text-primary);
+.month-label {
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  min-width: 5.5em;
+  text-align: center;
+  color: #24292f;
 }
 
-.stat-icon {
-  font-size: 40px;
-  line-height: 1;
+.month-nav.is-mobile .month-label {
+  font-size: 12px;
 }
 
-.stat-content {
-  flex: 1;
+.metric-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.stat-value {
-  font-size: 32px;
-  font-weight: bold;
-  line-height: 1;
-  margin-bottom: 4px;
-}
-
-.stat-label {
-  font-size: 13px;
-  opacity: 0.9;
-}
-
-/* 时段回顾 */
 .review-section {
-  margin-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .review-header {
@@ -285,17 +221,9 @@ function handleConfigUpdate(index: number, newConfig: ChartConfig) {
   color: var(--color-text-primary);
 }
 
-.review-picker {
-  max-width: 250px;
-}
-
-.review-overview {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  font-size: 14px;
-  color: var(--color-text-primary);
-  margin-bottom: 8px;
+.review-empty {
+  font-size: 13px;
+  color: var(--color-text-secondary);
 }
 
 .review-projects {
@@ -357,30 +285,21 @@ function handleConfigUpdate(index: number, newConfig: ChartConfig) {
   color: var(--color-text-secondary);
 }
 
-/* 图表容器 */
-.charts-container {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
-  gap: 24px;
-}
-
-/* 响应式 */
-@media (max-width: 768px) {
-  .chart-view {
-    padding: 16px;
+@media (max-width: 900px) {
+  /* 手机：整页滚动，避免半屏裁切导致只见番茄 */
+  .chart-container {
+    flex-direction: column;
+    height: auto;
+    max-height: 100%;
+    overflow-y: auto;
   }
 
-  .charts-container {
-    grid-template-columns: 1fr;
+  .chart-pane,
+  .review-pane {
+    flex: 0 0 auto;
+    max-height: none;
+    overflow: visible;
   }
 
-  .review-picker {
-    max-width: none;
-    flex: 1;
-  }
-
-  .stat-value {
-    font-size: 24px;
-  }
 }
 </style>
