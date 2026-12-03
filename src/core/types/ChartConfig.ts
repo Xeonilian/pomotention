@@ -18,6 +18,12 @@ export interface MetricConfig {
   /** 自定义颜色（覆盖默认颜色） */
   color?: string;
 
+  /** 展示名（覆盖 MetricDefinition.label；自定义序列用） */
+  label?: string;
+
+  /** 单系列图类型（覆盖整图 type；可混 line/bar） */
+  chartType?: ChartType;
+
   /** Y轴索引（用于多Y轴场景） */
   yAxisIndex?: number;
 }

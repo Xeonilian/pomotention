@@ -17,37 +17,55 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useChart } from "@/composables/chart/useChart";
 import { useDataStore } from "@/stores/useDataStore";
 import { METRICS, METRIC_DEFINITIONS } from "@/core/types/Metrics";
-import { createChartConfig, type DateRange } from "@/core/types/ChartConfig";
-import type { MetricName } from "@/core/types/Chart";
+import { createChartConfig, getDateRangeBounds, type DateRange, type MetricConfig } from "@/core/types/ChartConfig";
+import type { DateString, MetricName } from "@/core/types/Chart";
+import { getDateKey } from "@/core/utils";
 import { lifetimeSum, monthAvgOfDays, monthSum } from "@/services/chart/monthMetricStats";
 
 export type MetricRowKind = "pomo" | "avg-month";
 
+export type CustomMetricSeries = {
+  key: string;
+  label: string;
+  type: "line" | "bar";
+  color: string;
+  /** 与 dateRange 内连续日对齐 */
+  data: number[];
+  yAxisIndex?: number;
+};
+
 const props = defineProps<{
-  metric: MetricName;
-  kind: MetricRowKind;
   dateRange: DateRange;
   icon?: string;
+  /** store 指标行 */
+  metric?: MetricName;
+  kind?: MetricRowKind;
+  /** 生活/账本：自备左数字 + 日序列（与 metric 二选一） */
+  customPrimary?: string;
+  customSeries?: CustomMetricSeries[];
+  dualY?: boolean;
 }>();
 
 const dataStore = useDataStore();
-const metricDef = computed(() => METRIC_DEFINITIONS[props.metric]);
+const isCustom = computed(() => (props.customSeries?.length ?? 0) > 0);
+
+const metricDef = computed(() => (props.metric ? METRIC_DEFINITIONS[props.metric] : undefined));
 
 const dayMap = computed(() => {
-  const agg = metricDef.value.aggregationType;
-  return dataStore.getAggregatedData(props.metric, "day", agg);
+  if (!props.metric || !metricDef.value) return new Map<string, number>();
+  return dataStore.getAggregatedData(props.metric, "day", metricDef.value.aggregationType);
 });
 
 const lifetimeTotal = computed(() => lifetimeSum(dayMap.value));
 const monthTotal = computed(() => monthSum(dayMap.value, props.dateRange));
 const monthAvg = computed(() => monthAvgOfDays(dayMap.value, props.dateRange));
 
-/** 番茄：月总/生涯总；均值类：月均 */
 const primaryDisplay = computed(() => {
+  if (isCustom.value) return props.customPrimary ?? "0";
   if (props.kind === "pomo") return `${monthTotal.value}/${lifetimeTotal.value}`;
   return monthAvg.value.toFixed(1);
 });
@@ -59,16 +77,67 @@ const axisHidden = {
   splitLine: { show: false },
 };
 
+function listDates(range: DateRange): string[] {
+  const { start, end } = getDateRangeBounds(range);
+  const dates: string[] = [];
+  const cur = new Date(start);
+  cur.setHours(0, 0, 0, 0);
+  const endDay = new Date(end);
+  endDay.setHours(0, 0, 0, 0);
+  while (cur.getTime() <= endDay.getTime()) {
+    dates.push(getDateKey(cur.getTime()));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
+function zipSeriesToMaps(series: CustomMetricSeries[], dates: string[]): Map<MetricName, Map<DateString, number>> {
+  const out = new Map<MetricName, Map<DateString, number>>();
+  for (const s of series) {
+    const m = new Map<DateString, number>();
+    dates.forEach((d, i) => m.set(d, s.data[i] ?? 0));
+    out.set(s.key, m);
+  }
+  return out;
+}
+
+const customData = computed(() => {
+  if (!isCustom.value || !props.customSeries) return null;
+  return zipSeriesToMaps(props.customSeries, listDates(props.dateRange));
+});
+
 const chartConfig = computed(() => {
-  // 番茄行叠内/外打扰；打扰走右轴，避免被番茄量级压平
-  const metrics =
-    props.kind === "pomo"
-      ? [
-          { name: props.metric },
-          { name: METRICS.INTERRUPTION_INTERNAL, yAxisIndex: 1 },
-          { name: METRICS.INTERRUPTION_EXTERNAL, yAxisIndex: 1 },
-        ]
-      : [props.metric];
+  const dual =
+    props.dualY ||
+    props.kind === "pomo" ||
+    (props.customSeries?.some((s) => (s.yAxisIndex ?? 0) > 0) ?? false);
+
+  let metrics: (MetricName | MetricConfig)[];
+  if (isCustom.value && props.customSeries) {
+    metrics = props.customSeries.map((s) => ({
+      name: s.key,
+      label: s.label,
+      color: s.color,
+      chartType: s.type,
+      yAxisIndex: s.yAxisIndex,
+    }));
+  } else if (props.kind === "pomo" && props.metric) {
+    metrics = [
+      { name: props.metric },
+      { name: METRICS.INTERRUPTION_INTERNAL, yAxisIndex: 1 },
+      { name: METRICS.INTERRUPTION_EXTERNAL, yAxisIndex: 1 },
+    ];
+  } else {
+    metrics = [props.metric!];
+  }
+
+  // 全 0 时 bar 会缩成看不见：轴至少撑到 1，与有折线占位的行一致
+  const yAxisBase = {
+    type: "value" as const,
+    min: 0,
+    max: (extent: { max: number }) => Math.max(extent.max, 1),
+    ...axisHidden,
+  };
 
   return createChartConfig(metrics, {
     type: "line",
@@ -78,23 +147,21 @@ const chartConfig = computed(() => {
     showLegend: false,
     echartsOptions: {
       title: { show: false },
-      // 挂到 body，避免被行容器 overflow:hidden 裁切
       tooltip: { appendTo: "body", confine: false },
       grid: { left: 10, right: 10, top: 10, bottom: 10, containLabel: false },
       legend: { show: false },
       xAxis: { ...axisHidden },
-      yAxis:
-        props.kind === "pomo"
-          ? [
-              { type: "value", ...axisHidden },
-              { type: "value", show: false, ...axisHidden },
-            ]
-          : { type: "value", ...axisHidden },
+      yAxis: dual ? [yAxisBase, { ...yAxisBase, show: false }] : yAxisBase,
     },
   });
 });
 
-const { chartRef, isLoading, error } = useChart(() => chartConfig.value);
+const chartRef = ref<HTMLElement>();
+const { isLoading, error } = useChart(
+  () => chartConfig.value,
+  chartRef,
+  () => customData.value,
+);
 </script>
 
 <style scoped>
@@ -135,7 +202,9 @@ const { chartRef, isLoading, error } = useChart(() => chartConfig.value);
 
 .metric-chart {
   min-width: 0;
+  width: 100%;
   height: 88px;
+  min-height: 88px;
   position: relative;
   overflow: hidden;
 }
@@ -143,6 +212,8 @@ const { chartRef, isLoading, error } = useChart(() => chartConfig.value);
 .chart-el {
   width: 100%;
   height: 100%;
+  min-width: 1px;
+  min-height: 88px;
 }
 
 .chart-state {
