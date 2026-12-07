@@ -32,6 +32,7 @@ import { bootMark, bootPhase, finishBootTimeline } from "@/bootTiming";
 import { clearBootRecoveryFlags } from "@/composables/platform/chunkReloadGuard";
 import { beginBootNonAudioPhase } from "@/core/platform/bootFetchQueue";
 import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
+import { syncPwaActiveAssetFingerprintFromDocument } from "@/composables/platform/requestPwaAppRefresh";
 
 const shouldLogAppDebug = ["1", "true"].includes(
   String(import.meta.env.VITE_APP_DEBUG_LOG ?? "")
@@ -117,6 +118,9 @@ onMounted(async () => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
     bootMark("app-after-paint");
+
+    // PWA：小本本对齐当前文档指纹（仅本机；供设置「更新」判断是否真有新包）
+    syncPwaActiveAssetFingerprintFromDocument();
 
     // 音频不在启动预取：先非音频壳 → shell-ready 后 SW；音效/白噪音用到再拉
     // 1. 初始化本地数据

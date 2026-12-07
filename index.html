@@ -298,6 +298,8 @@
           navigator.serviceWorker.addEventListener("controllerchange", function () {
             if (!hadControllerOnLoad) return;
             if (refreshing) return;
+            // 启动屏未撤：勿中途再开一整页，否则易掉进浏览器「无法联网」
+            if (!shellReady) return;
             refreshing = true;
             reloadOnceForSw();
           });

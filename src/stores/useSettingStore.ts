@@ -102,6 +102,11 @@ export interface GlobalSettings {
   drinkDailyGoalMl: number;
   /** iOS「添加到主屏幕」横幅已关闭 */
   pwaIosInstallDismissed: boolean;
+  /**
+   * 本机当前正在使用的网页包指纹（index 内 /assets/ 路径拼接）。
+   * 仅本地；不同步云。打开页面时按当前文档刷新；手动更新成功后写成新包。
+   */
+  pwaActiveAssetFingerprint: string;
   /** 支持提示的首次使用日（ISO）；空串表示还没记过 */
   supportFirstUseDate: string;
   /** 支持提示的下次弹出日（ISO）；空串表示还没排期 */
@@ -178,6 +183,7 @@ const defaultSettings: GlobalSettings = {
   drinkCupMl: 250,
   drinkDailyGoalMl: 2000,
   pwaIosInstallDismissed: false,
+  pwaActiveAssetFingerprint: "",
   supportFirstUseDate: "",
   supportNextPromptDate: "",
   markdownReaderTheme: DEFAULT_MARKDOWN_READER_THEME,
@@ -388,11 +394,13 @@ export const useSettingStore = defineStore("setting", () => {
 
   function resetSettings(keys?: SettingsKey | SettingsKey[]) {
     if (!keys) {
-      // 重置全部。横幅关闭和支持提示日期不是界面设置，留在原值
-      const { pwaIosInstallDismissed, supportFirstUseDate, supportNextPromptDate } = settings.value;
+      // 重置全部。横幅关闭、PWA 包指纹和支持提示日期不是界面设置，留在原值
+      const { pwaIosInstallDismissed, pwaActiveAssetFingerprint, supportFirstUseDate, supportNextPromptDate } =
+        settings.value;
       settings.value = {
         ...JSON.parse(JSON.stringify(defaultSettings)),
         pwaIosInstallDismissed,
+        pwaActiveAssetFingerprint,
         supportFirstUseDate,
         supportNextPromptDate,
       };
