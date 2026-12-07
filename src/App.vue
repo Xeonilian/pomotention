@@ -28,9 +28,10 @@ import PwaInstallBanner from "./components/platform/PwaInstallBanner.vue";
 import PwaUpdateNotifier from "./components/platform/PwaUpdateNotifier.vue";
 import { useTimerStore } from "@/stores/useTimerStore";
 import { resumeSharedAudioAfterForegroundAsync } from "@/core/sounds";
-import { bootMark } from "@/bootTiming";
+import { bootMark, bootPhase, finishBootTimeline } from "@/bootTiming";
 import { clearBootRecoveryFlags } from "@/composables/platform/chunkReloadGuard";
 import { beginBootNonAudioPhase } from "@/core/platform/bootFetchQueue";
+import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
 
 const shouldLogAppDebug = ["1", "true"].includes(
   String(import.meta.env.VITE_APP_DEBUG_LOG ?? "")
@@ -51,6 +52,8 @@ const timerStore = useTimerStore();
 
 /** 首页实际渲染后再撤启动屏，并清更新/chunk 恢复标记 */
 function signalShellReady() {
+  bootPhase("shell-ready", "启动完成");
+  finishBootTimeline();
   clearBootRecoveryFlags();
   beginBootNonAudioPhase();
   // 供晚挂载的 SW 注册逻辑得知首屏已完成（避免错过事件）
@@ -62,14 +65,38 @@ function signalShellReady() {
 
 /** 首页日视图 + 任务区就绪后再撤启动屏，避免「正在启动」后长时间纯白 */
 async function warmHomeCoreBeforeSplashHide(): Promise<void> {
+  const pending = new Set(["日视图", "任务区", "Markdown/高亮"]);
+  const paintWarm = () => {
+    const left = [...pending];
+    if (!left.length) return;
+    bootPhase("warm-home", `预热首页：${left.join("、")}`);
+  };
+  paintWarm();
   await Promise.all([
-    import("@/components/DayPlanner/DayPlanner.vue"),
-    import("@/components/TaskTracker/TaskTracker.vue"),
-    import("@/composables/task/useTaskRecordMarkdown").then((m) => m.prefetchTaskMarkdownEngine()),
+    import("@/components/DayPlanner/DayPlanner.vue")
+      .catch(() => undefined)
+      .finally(() => {
+        pending.delete("日视图");
+        paintWarm();
+      }),
+    import("@/components/TaskTracker/TaskTracker.vue")
+      .catch(() => undefined)
+      .finally(() => {
+        pending.delete("任务区");
+        paintWarm();
+      }),
+    import("@/composables/task/useTaskRecordMarkdown")
+      .then((m) => m.prefetchTaskMarkdownEngine())
+      .catch(() => undefined)
+      .finally(() => {
+        pending.delete("Markdown/高亮");
+        paintWarm();
+      }),
   ]);
 }
 
 async function goHomeAndSignalReady() {
+  bootPhase("nav-home", "进入首页");
   await router.push({ name: "Home" });
   try {
     await warmHomeCoreBeforeSplashHide();
@@ -93,28 +120,33 @@ onMounted(async () => {
 
     // 音频不在启动预取：先非音频壳 → shell-ready 后 SW；音效/白噪音用到再拉
     // 1. 初始化本地数据
+    bootPhase("local-data", "加载本地数据");
     await dataStore.loadAllData();
     bootMark("app-data-loaded");
 
-    // 3. 本地模式：进 Home 前先挂 Auth（Login 成功后可补挂）；勿等预热后再订，避免首页弹窗误成「未登录」
+    // 3. 本地模式：进 Home 前先挂 Auth；补条只走本地
     if (settingStore.settings.localOnlyMode) {
       appDebugLog("✅ 本地模式，跳过登录检查，直接进入Home");
+      ensureRepeatActivities();
       subscribeAuthStateChanges();
       await goHomeAndSignalReady();
       return;
     }
 
-    // 4. Supabase：先恢复会话并订阅，再进 Home / 预热（预热很慢，订晚了会误弹「去登录」）
+    // 4. Supabase：先恢复会话并等首轮 sync（含下载）完成，再本地补条
     if (isSupabaseEnabled() && supabase) {
       settingStore.settings.autoSupabaseSync = true;
 
       try {
+        bootPhase("auth-session", "恢复登录");
         const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
 
         const session = data?.session ?? null;
         if (session) {
-          await applySignedInSession(session, { backgroundSync: true });
+          // 不用 backgroundSync：必须下完再生成，避免他端已有实例时本地空表误补
+          bootPhase("sync", "同步云端数据");
+          await applySignedInSession(session);
         } else {
           appDebugLog("ℹ️ 用户未登录，继续使用本地功能");
           syncStore.isLoggedIn = false;
@@ -125,6 +157,9 @@ onMounted(async () => {
     } else {
       appDebugLog("ℹ️ Supabase未启用，使用本地模式");
     }
+
+    // 周期补条：纯本地幂等（云数据已在上一轮 sync 并入）
+    ensureRepeatActivities();
 
     subscribeAuthStateChanges();
 

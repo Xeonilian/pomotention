@@ -48,7 +48,8 @@ export const taskService = {
     interruptionType: "E" | "I",
     description: string,
     activityType?: "T" | "S" | null,
-    recordedAt?: number
+    recordedAt?: number,
+    durationMinutes?: number,
   ): InterruptionRecord | undefined {
     const task = this.getTask(taskId);
     if (!task) return;
@@ -60,6 +61,10 @@ export const taskService = {
       activityType: activityType ?? null,
       recordedAt: coalesceRecordTime(id, recordedAt),
     };
+    // 有填才写入；旧条/空填不补 durationMinutes
+    if (typeof durationMinutes === "number" && durationMinutes > 0) {
+      record.durationMinutes = Math.round(durationMinutes);
+    }
     const newInterruptionRecords = [...(task.interruptionRecords || []), record];
     this.updateTask(taskId, { interruptionRecords: newInterruptionRecords, synced: false, lastModified: Date.now() });
     return record;

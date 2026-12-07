@@ -121,20 +121,34 @@
         <template #suffix>
           <n-icon
             text
-            :color="tagSuffixIconHighlight ? 'var(--color-blue)' : 'var(--color-text-secondary)'"
-            class="icon-tag"
-            title="显示/隐藏本行标签"
-            @click.stop="handleTagIconClick"
+            :color="attachIconColor"
+            class="icon-tag project-attach-trigger"
+            :class="{ 'icon-attach--faded': attachIconFaded }"
+            title="归属项目 / 周期规则"
+            @click.stop="handleAttachIconClick"
             @pointerdown.stop
             @mousedown.prevent.stop
             @touchstart.stop.passive
             @touchend.stop.passive
             @touchcancel.stop.passive
           >
-            <Tag16Regular />
+            <Attach20Regular />
           </n-icon>
         </template>
       </n-input>
+      <!-- 桌面 teleport→body，避免右栏 overflow 裁切后被 middle 挡住；手机仍关 teleport 防滚动区偏移 -->
+      <ProjectAttachPopover
+        v-model:show="attachPopoverOpen"
+        :activity-id="item.id"
+        :tag-strip-visible="showTagStrip"
+        placement="bottom-end"
+        :teleport-disabled="isMobile"
+        @toggle-tag-strip="handleToggleTagStrip"
+      >
+        <template #trigger>
+          <span style="position: absolute; pointer-events: none"></span>
+        </template>
+      </ProjectAttachPopover>
       <TagPickerPopover
         ref="tagPickerRef"
         :show="tagPopoverOpen"
@@ -146,7 +160,8 @@
         v-model:search-term="tagSearchTermWritable"
         input-mode="external"
         placement="bottom-end"
-        :teleport-disabled="true"
+        :teleport-disabled="isMobile"
+        :z-index="10001"
         :popover-style="{ '--n-space': '0px' }"
         :panel-pointer-guard="onTagPanelPointerGuard"
         @select-tag="handleTagSelected"
@@ -299,6 +314,8 @@ export type ActivitySectionRowInject = {
   isMobile: Ref<boolean>;
   isTouchSupported: boolean;
   onSectionFieldBlur: () => void;
+  /** Attach 弹层互斥：同 Section 同时只开一行 */
+  attachActivityId: Ref<number | null>;
 };
 
 export const activitySectionRowInjectKey: InjectionKey<ActivitySectionRowInject> = Symbol("activitySectionRowInject");
@@ -313,15 +330,18 @@ import {
   CalendarCheckmark20Regular,
   Cloud24Regular,
   Chat24Regular,
-  Tag16Regular,
+  Attach20Regular,
 } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useDataStore } from "@/stores/useDataStore";
+import { useProjectStore } from "@/stores/useProjectStore";
 import { storeToRefs } from "pinia";
 import { togglePomoType } from "@/services/activity/activityService";
+import { parseRepeatRule } from "@/services/project/repeatRule";
 import TagRenderer from "../TagSystem/TagRenderer.vue";
 import TagPickerPopover from "../TagSystem/TagPickerPopover.vue";
+import ProjectAttachPopover from "@/components/Project/ProjectAttachPopover.vue";
 import type { InputInst } from "naive-ui";
 import { TAG_IDS_HIDDEN_IN_TAG_RENDERER } from "@/core/constants";
 import { activityNavigatorInjectKey } from "@/components/ActivitySheet/activityNavigatorInject";
@@ -388,6 +408,42 @@ const tagSuffixIconHighlight = computed(() => {
   const hidden = new Set(TAG_IDS_HIDDEN_IN_TAG_RENDERER);
   return ids.some((id) => !hidden.has(id));
 });
+
+// --- Attach（归属项目 / 周期规则） ---
+const projectStore = useProjectStore();
+/** 与 SearchProjectRows 同款：Section 级 id，保证同行互斥 */
+const attachPopoverOpen = computed({
+  get: () => ctx.attachActivityId.value === props.item.id,
+  set: (open: boolean) => {
+    ctx.attachActivityId.value = open ? props.item.id : null;
+  },
+});
+
+/** 归属的 P；指向已删 P 时按未归属处理（选择器模态） */
+const attachedProject = computed(() => {
+  const pid = props.item.projectId;
+  return pid != null ? projectStore.projectById.get(pid) ?? null : null;
+});
+const attachedRule = computed(() => parseRepeatRule(attachedProject.value?.description));
+
+/** 三态：未归属灰；归属有规则实色蓝；归属无规则淡蓝（opacity 见样式） */
+const attachIconColor = computed(() =>
+  attachedProject.value ? "var(--color-blue)" : "var(--color-text-secondary)",
+);
+const attachIconFaded = computed(() => attachedProject.value != null && attachedRule.value == null);
+
+/** 再按关闭；点别行则切过去（Section 只留一个 id） */
+function handleAttachIconClick() {
+  attachPopoverOpen.value = !attachPopoverOpen.value;
+}
+
+/** tag 显隐：原后缀钮功能搬进 Attach；有 activity 即可切换（不因暂无可见 tag 早退） */
+function handleToggleTagStrip() {
+  const map = settingStore.settings.activityRowTagStripVisible;
+  const cur = map[props.item.id] !== false;
+  if (cur) map[props.item.id] = false;
+  else delete map[props.item.id];
+}
 
 const pomoInputTitleText = "单击修改数量 | 双击切换类型";
 
@@ -596,14 +652,6 @@ function handleInputKeydown(event: KeyboardEvent) {
   if ((event.key === "#" || event.key === "@") && !tagEditor.popoverTargetId.value) {
     tagEditor.popoverTargetId.value = props.item.id;
   }
-}
-
-function handleTagIconClick() {
-  if (!tagSuffixIconHighlight.value) return;
-  const map = settingStore.settings.activityRowTagStripVisible;
-  const cur = map[props.item.id] !== false;
-  if (cur) map[props.item.id] = false;
-  else delete map[props.item.id];
 }
 
 function handleTagSelected(tagId: number) {
@@ -899,6 +947,11 @@ function handlePomoInputTouchCancel() {
 .icon-tag:hover {
   cursor: pointer;
   background-color: var(--color-background-light);
+}
+
+/* Attach 三态之「归属但无规则」：淡蓝 */
+.icon-attach--faded {
+  opacity: 0.35;
 }
 
 .input-min :deep(.n-input-wrapper) {

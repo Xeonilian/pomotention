@@ -104,6 +104,31 @@
             </n-button>
           </template>
         </TagPickerPopover>
+        <!-- 周期规则：与 ActivityRow 后缀同一 Attach 弹层；手机走居中 Modal -->
+        <span class="attach-anchor">
+          <n-button
+            text
+            size="tiny"
+            title="周期规则"
+            class="project-attach-trigger"
+            @click="onAttachToggle(item.project.id)"
+          >
+            <template #icon>
+              <n-icon size="16"><Attach20Regular /></n-icon>
+            </template>
+          </n-button>
+          <ProjectAttachPopover
+            :show="attachProjectId === item.project.id"
+            @update:show="onAttachShow(item.project.id, $event)"
+            :project-id="item.project.id"
+            placement="bottom-start"
+            :z-index="1100"
+          >
+            <template #trigger>
+              <span class="attach-anchor__trigger"></span>
+            </template>
+          </ProjectAttachPopover>
+        </span>
         <!-- 桌面锚按钮；手机/窄屏走下方居中 Modal（centeredPanel） -->
         <n-popconfirm
           v-if="!centeredPanel"
@@ -188,8 +213,10 @@ import {
   TagSearch20Regular,
   TagReset20Regular,
   CalendarLtr20Regular,
+  Attach20Regular,
 } from "@vicons/fluent";
 import TagPickerPopover from "@/components/TagSystem/TagPickerPopover.vue";
+import ProjectAttachPopover from "@/components/Project/ProjectAttachPopover.vue";
 import SearchActivityRow from "@/components/search/SearchActivityRow.vue";
 import { createTouchScheduledSingleAndDouble } from "@/composables/platform/useTouchScheduledSingleAndDouble";
 import { useCenteredPanel } from "@/composables/ui/useCenteredPanel";
@@ -292,6 +319,18 @@ function confirmRemove() {
 function onTagPickerShow(projectId: number, open: boolean) {
   if (open) emit("bind-tag", projectId);
   else emit("update:tagPickerShow", false);
+}
+
+/** Attach 弹层：本地按行记打开态，不抬给父级 */
+const attachProjectId = ref<number | null>(null);
+
+function onAttachShow(projectId: number, open: boolean) {
+  attachProjectId.value = open ? projectId : null;
+}
+
+/** 再按同一行 = 关闭 */
+function onAttachToggle(projectId: number) {
+  attachProjectId.value = attachProjectId.value === projectId ? null : projectId;
 }
 
 /** 标题：轻点选中/双触改名；横滑拖；竖滑交给列表；手机仅整理态长按进拖 */
@@ -645,6 +684,18 @@ onBeforeUnmount(detachOutsideRename);
 
 .row-actions :deep(.is-on) {
   color: var(--color-blue, #5b8def);
+}
+
+/* Attach 弹层锚点：贴住按钮区域，不占布局 */
+.attach-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.attach-anchor__trigger {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .hit-count {

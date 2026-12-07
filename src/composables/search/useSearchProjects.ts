@@ -317,6 +317,8 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
     projectStore.updateProjectById(id, { title });
     editingProjectId.value = null;
     editingTitle.value = "";
+    // 确认改名后取消选中，工具条 Folder 回到「建根」
+    selectedProjectId.value = null;
   }
 
   function cancelRename() {

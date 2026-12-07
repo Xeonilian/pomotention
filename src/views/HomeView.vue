@@ -821,13 +821,34 @@ function onDeleteActivity(id: number | null | undefined) {
   }
 }
 
-/** 选中活动，将其转为 todo 并作为 picked */
+/** Convert：T → Todo；S → Schedule（类型守恒，避免 S 缺 Schedule 时误建无 pomoType 的 Todo） */
 function onPickActivity(activity: Activity) {
   activity.status = "ongoing";
+  activity.synced = false;
+  activity.lastModified = Date.now();
+
+  if (activity.class === "S") {
+    let sch = scheduleByActivityId.value.get(activity.id);
+    if (!sch || sch.deleted) {
+      const created = handleAddActivity(scheduleList.value, activity, { activityById: activityById.value });
+      if (created) {
+        if (activity.taskId != null) created.taskId = activity.taskId;
+        sch = created;
+      }
+    }
+    selectedActivityId.value = activity.id;
+    selectedRowId.value = sch?.id ?? null;
+    selectedTaskId.value = activity.taskId ?? sch?.taskId ?? null;
+    saveAllDebounced();
+    return;
+  }
+
   const { newTodo } = passPickedActivity(activity, appDateTimestamp.value, isViewDateToday.value);
+  if (activity.taskId != null) newTodo.taskId = activity.taskId;
   todoList.value = [...todoList.value, newTodo];
   selectedActivityId.value = activity.id;
   selectedRowId.value = newTodo.id;
+  selectedTaskId.value = newTodo.taskId ?? activity.taskId ?? null;
   saveAllDebounced();
 }
 

@@ -3,7 +3,7 @@
 > **搞不清要干嘛、干到哪了 → 只看这个文件。**  
 > 开新功能：填下面各节；收工：更新「停在哪」；做完：打勾后清空或归档到 [`history/archive/`](./history/archive/README.md)。
 
-上一关已归档：[`history/archive/2026-11-data-page-polish.md`](./history/archive/2026-11-data-page-polish.md)（Project 操作钮常显 · 手机上色压复制）。更早：[`2026-11-task-annotation.md`](./history/archive/2026-11-task-annotation.md)（`v0.7.1`）、[`2026-11-project-folder.md`](./history/archive/2026-11-project-folder.md)（`v0.7.0`）。
+上一关：Project `status=done`（已实现，Search Attach 勾 done 实测可另验）。提案母本：[`.cursor/plans/周期回顾母本_435557de.plan.md`](../../.cursor/plans/周期回顾母本_435557de.plan.md)（打扰时长第二刀）。
 
 ---
 
@@ -11,33 +11,49 @@
 
 | 项         | 内容 |
 | ---------- | ---- |
-| **主题**   | PWA：先做好「完全首次进入」（旧换新后做） |
+| **主题**   | 打扰录入：可选 `durationMinutes`（开始同行填时长） |
 | **分支**   | `dev` |
-| **更新**   | 2026-11-27 |
-| **停在哪** | `v0.7.3` 发版 PR 待合 `main`（启动屏英文化 20s/30s 已收；手动刷新未升 CACHE_VERSION）。合完再归档/打 tag。 |
+| **更新**   | 2026-12-02 |
+| **停在哪** | 已实现类型/写入/对话框联动，待手测录入 |
 
 ---
 
 ## 这一关要干嘛（一句话）
 
-首次进入快进首页 + SW 安静装上；二级页一波热身；更新下载同关收干净（分轮推 dev 验收）。
+`InterruptionRecord` 增可选 `durationMinutes`；对话框开始时间旁直接填时长；旧数据不补写。
 
 ---
 
-## 候补（不进本关）
+## 验收标准（3 条）
 
-- 爱发电通知 URL 恢复后填 webhook；`/v1/redeem`
-- 2026-11 年付回馈档到期：方案改回 99 + SupportDialog 文案
-- 可选：`www` / `VITE_HELP_DOCS_URL`
-- todo / schedule 类型筛、时间窗筛（有需要再开票）
-- life record / ledger 提取与导出（生活底色；更贴近仪表盘线，另开票）
-- **卡片跳转 / 显式引用**（Obsidian 式）：跨 Project 指向具体 Activity/Task；Tag 管主题，Link 管「这篇说的是哪篇」
-- **筛选后分析写作面**：检索结果上的成文/归纳舞台
-- **Project 内加 todo**（素材复盘书写入口）；「移入选中 P」类按钮（v1 用拖拽代替）
-- 首页后批划选模式；后批任意色 / 颜色选择器
-- 数据页小修发版说明（并入下一票 CHANGELOG 或单独补丁）
+1. **写入**：有填时长才写 `durationMinutes`；不改 `id` / `recordedAt` 语义；旧条无该字段。
+2. **布局**：开始时间与时长同一行，合宽与下方描述输入一致。
+3. **可选**：时长可空，确认后行为与原先一致（只记次数侧不变）。
 
 ---
+
+## 分步（分块验收，过一块进下一块）
+
+| 步 | 内容 | 验收 |
+|---|---|---|
+| **1** | 类型 + `addInterruptionRecord` / store | 验收 1 |
+| **2** | 对话框：开始+时长同行 | 验收 2–3 |
+
+---
+
+## 进度
+
+- [x] **1.** 类型 + 写入链路
+- [x] **2.** InterruptionInputDialog 开始+时长同行
+
+## 挂起（不在本刀）
+
+- 回顾/图表按时长汇总
+- 缺 `durationMinutes` 时默认 5 min（触发场景未定，类型注释已备注）
+- Project done Search Attach 手测（上一关尾）
+- A 行面板「归属 vs 改规则」语义对齐 SearchView
+- tag 显隐偶发（待现象）
+- `ongoing` / `cancelled` 其它状态 UI
 
 ## 归档
 

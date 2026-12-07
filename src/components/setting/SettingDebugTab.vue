@@ -117,6 +117,58 @@
           />
         </n-collapse-item>
 
+        <n-collapse-item title="启动过程" name="boot">
+          <p class="audio-dbg-hint">
+            最近一次启动的关键阶段耗时（sessionStorage）。启动屏「正在：…」与这里同源；用于对照手机
+            <code>192.168</code>
+            进不了主页时卡在哪一段。
+          </p>
+          <n-space style="margin-bottom: 8px">
+            <n-button size="small" @click="refreshBootTimeline">刷新</n-button>
+            <n-button size="small" :loading="bootCopyLoading" @click="copyBootTimeline">复制启动报告</n-button>
+          </n-space>
+          <n-descriptions
+            v-if="bootTimeline"
+            label-placement="left"
+            :column="1"
+            bordered
+            size="small"
+            style="margin-bottom: 12px"
+          >
+            <n-descriptions-item label="host">{{ bootTimeline.hostname }}</n-descriptions-item>
+            <n-descriptions-item label="total">{{ bootTimeline.totalMs }} ms</n-descriptions-item>
+            <n-descriptions-item label="longest">
+              <template v-if="bootTimeline.longestLabel != null">
+                {{ bootTimeline.longestLabel }} · {{ bootTimeline.longestMs }} ms
+                <span class="detection-hint">{{ bootTimeline.longestId }}</span>
+              </template>
+              <template v-else>—</template>
+            </n-descriptions-item>
+          </n-descriptions>
+          <n-descriptions
+            v-if="bootTimeline"
+            label-placement="left"
+            :column="1"
+            bordered
+            size="small"
+            style="margin-bottom: 12px"
+          >
+            <n-descriptions-item v-for="p in bootTimeline.phases" :key="`${p.id}-${p.atMs}`" :label="p.label">
+              @{{ p.atMs }} ms
+              <template v-if="p.durationMs != null"> · +{{ p.durationMs }} ms</template>
+              <span class="detection-hint">{{ p.id }}</span>
+            </n-descriptions-item>
+          </n-descriptions>
+          <n-input
+            type="textarea"
+            readonly
+            :value="bootTimelineText"
+            :autosize="{ minRows: 8, maxRows: 22 }"
+            class="audio-dbg-textarea"
+            placeholder="暂无启动记录（本次会话尚未完成一次启动）"
+          />
+        </n-collapse-item>
+
         <n-collapse-item title="环境诊断" name="env">
           <p class="audio-dbg-hint">
             查看运行环境、
@@ -377,12 +429,41 @@ import { getSession } from "@/core/services/authService";
 import { applySignedInSession, subscribeAuthStateChanges } from "@/core/auth/signedInSessionLifecycle";
 import { formatAuthLifecycleEventLines, formatLocalDataSnapshotLines } from "@/core/auth/authLifecycleDiag";
 import { STORAGE_KEYS } from "@/core/constants";
+import {
+  formatBootTimelineReport,
+  readLastBootTimeline,
+  type BootTimelineReport,
+} from "@/bootTiming";
 
 const settingStore = useSettingStore();
 const timerStore = useTimerStore();
 const dataStore = useDataStore();
 const syncStore = useSyncStore();
 const notification = useNotification();
+
+const bootTimeline = ref<BootTimelineReport | null>(null);
+const bootCopyLoading = ref(false);
+const bootTimelineText = computed(() => formatBootTimelineReport(bootTimeline.value));
+
+function refreshBootTimeline() {
+  bootTimeline.value = readLastBootTimeline();
+}
+refreshBootTimeline();
+
+async function copyBootTimeline() {
+  bootCopyLoading.value = true;
+  try {
+    refreshBootTimeline();
+    const ok = await copyTextToClipboard(bootTimelineText.value);
+    if (ok) {
+      notification.success({ title: "已复制", content: "启动报告已复制，可发给开发者。", duration: 2800 });
+    } else {
+      notification.error({ title: "复制失败", content: "请长按下方文本框手动复制。", duration: 3200 });
+    }
+  } finally {
+    bootCopyLoading.value = false;
+  }
+}
 
 const device = useDevice();
 const { isIOS: pwaIsIOS, isStandalone, showIosInstallBanner } = usePwaInstall();

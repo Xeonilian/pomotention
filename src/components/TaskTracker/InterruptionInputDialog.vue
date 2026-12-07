@@ -12,7 +12,17 @@
         <n-radio value="I">内部打扰</n-radio>
         <n-radio value="E">外部打扰</n-radio>
       </n-radio-group>
-      <n-date-picker v-model:value="recordedAt" type="datetime" />
+      <div class="interrupt-time-row">
+        <n-date-picker v-model:value="recordedAt" type="datetime" class="interrupt-time-row__start" />
+        <n-input-number
+          v-model:value="durationMinutes"
+          :min="1"
+          :precision="0"
+          clearable
+          placeholder="min"
+          class="interrupt-time-row__duration"
+        />
+      </div>
       <n-input v-model:value="description" placeholder="请输入打扰内容" maxlength="40" show-count />
       <n-space vertical>
         <n-text>转换为活动：</n-text>
@@ -38,7 +48,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { flushPickerValueToVue, pickRecordedAtMs, isEventFromDateTimePickerDeep } from "@/utils/recordedAtPick";
-import { NModal, NSpace, NRadioGroup, NRadio, NInput, NButton, NText, NDatePicker } from "naive-ui";
+import { NModal, NSpace, NRadioGroup, NRadio, NInput, NInputNumber, NButton, NText, NDatePicker } from "naive-ui";
 
 const props = defineProps<{
   show: boolean;
@@ -55,6 +65,7 @@ const emit = defineEmits<{
       activityType?: "T" | "S";
       dueDate?: number | null;
       recordedAt: number;
+      durationMinutes?: number;
     },
   ): void;
 }>();
@@ -64,19 +75,18 @@ const description = ref("");
 const activityType = ref<"T" | "S" | null>(null); // 默认不选中
 const todoDueDate = ref<number | null>(null); // 待办截止日期
 const recordedAt = ref<number | null>(Date.now());
+/** 持续分钟；可选，确认时有值才写入 */
+const durationMinutes = ref<number | null>(null);
 
 watch(
   () => props.show,
   (open) => {
-    if (open) recordedAt.value = Date.now();
+    if (open) {
+      recordedAt.value = Date.now();
+      durationMinutes.value = null;
+    }
   },
 );
-
-// // 验证表单是否有效 允许插入没有内容的
-// const isValid = computed(() => {
-//   if (!description.value.trim()) return false;
-//   return true;
-// });
 
 const showModal = computed({
   get: () => props.show,
@@ -88,8 +98,17 @@ function handleModalEnterKeyup(e: KeyboardEvent) {
   void handleConfirm();
 }
 
+function resetForm() {
+  interruptionType.value = "I";
+  description.value = "";
+  activityType.value = null;
+  todoDueDate.value = null;
+  durationMinutes.value = null;
+}
+
 async function handleConfirm() {
   await flushPickerValueToVue();
+  const mins = durationMinutes.value;
   emit("confirm", {
     interruptionType: interruptionType.value,
     description: description.value.trim(),
@@ -97,17 +116,36 @@ async function handleConfirm() {
     activityType: activityType.value || undefined,
     dueDate: todoDueDate.value || undefined,
     recordedAt: pickRecordedAtMs(recordedAt.value),
+    ...(typeof mins === "number" && mins > 0 ? { durationMinutes: Math.round(mins) } : {}),
   });
   emit("update:show", false);
-  // 重置
-  interruptionType.value = "I";
-  description.value = "";
-  activityType.value = null;
-  todoDueDate.value = null;
+  resetForm();
 }
 
 function handleCancel() {
   emit("update:show", false);
   description.value = "";
+  durationMinutes.value = null;
 }
 </script>
+
+<style scoped>
+.interrupt-time-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.interrupt-time-row__start {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.interrupt-time-row__start :deep(.n-input) {
+  width: 100%;
+}
+.interrupt-time-row__duration {
+  flex: 0 0 120px;
+  width: 120px;
+}
+</style>

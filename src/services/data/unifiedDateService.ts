@@ -10,6 +10,7 @@ import type { Todo } from "@/core/types/Todo";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useDataStore } from "@/stores/useDataStore";
 import { useDevice } from "@/composables/platform/useDevice";
+import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
 
 const { isMobile } = useDevice();
 
@@ -302,6 +303,8 @@ export function unifiedDateService({ activityList, scheduleList, todoList }: Uni
     dateState.system = newSystemTimestamp;
     processTodoForNewDay();
     processActivityForNewDay();
+    // 周期补条纯本地；跨天落盘+防抖同步照旧
+    ensureRepeatActivities();
     persistAndSyncAfterCrossDay();
     return true;
   };
