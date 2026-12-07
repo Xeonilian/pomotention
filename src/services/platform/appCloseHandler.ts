@@ -89,6 +89,7 @@ function checkSyncPreconditions(): boolean {
  */
 function initDebouncedSyncFunctions() {
   // 焦点获取时的同步（拉取/全量同步）
+  // 300ms：合并 focus + visibility 连发即可；过长会让回前台图标迟迟不进 sync
   globalState.debouncedFocusSync = debounce(async (source: string) => {
     if (!checkSyncPreconditions()) return;
 
@@ -105,7 +106,7 @@ function initDebouncedSyncFunctions() {
       console.error(`❌ [${source}] 同步失败`, error);
       useSyncStore().isSyncing = false;
     }
-  }, 2000);
+  }, 300);
 
   // 焦点丢失时的同步（仅上传）
   globalState.debouncedBlurSync = debounce(async (source: string) => {
@@ -198,24 +199,38 @@ async function setupTauriHandlers() {
 
 /**
  * 设置浏览器环境下的焦点监听
+ * 切标签：visibility 足够；切到别的应用但页仍可见：靠 window focus/blur。
+ * 两者常连发 → visibility 先处理并短抑制 window，避免同一次动作排两次同步。
  */
 function setupBrowserHandlers() {
-  const handleBlur = () => globalState.debouncedBlurSync("Window Blur");
-  const handleFocus = () => globalState.debouncedFocusSync("Window Focus");
+  let suppressFocusUntil = 0;
+  let suppressBlurUntil = 0;
+
   const handleVisibility = () => {
     if (document.hidden) {
+      suppressBlurUntil = Date.now() + 150;
       globalState.debouncedBlurSync("Visibility Hidden");
     } else {
+      suppressFocusUntil = Date.now() + 150;
       globalState.debouncedFocusSync("Visibility Visible");
     }
   };
 
-  // 添加监听
+  const handleBlur = () => {
+    if (Date.now() < suppressBlurUntil) return;
+    globalState.debouncedBlurSync("Window Blur");
+  };
+
+  const handleFocus = () => {
+    if (Date.now() < suppressFocusUntil) return;
+    if (document.visibilityState !== "visible") return;
+    globalState.debouncedFocusSync("Window Focus");
+  };
+
   window.addEventListener("blur", handleBlur);
   window.addEventListener("focus", handleFocus);
   document.addEventListener("visibilitychange", handleVisibility);
 
-  // 保存取消函数
   globalState.unlistenHandlers.push(() => {
     window.removeEventListener("blur", handleBlur);
     window.removeEventListener("focus", handleFocus);
