@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch, ref, computed } from "vue";
+import { onMounted, onUnmounted, watch, ref, computed, nextTick } from "vue";
 import PomodoroTimer from "@/components/PomotentionTimer/PomodoroTimer.vue";
 import PomodoroSequence from "@/components/PomotentionTimer/PomodoroSequence.vue";
 import { useTimerStore } from "@/stores/useTimerStore";
@@ -70,13 +70,20 @@ import { useSettingStore } from "@/stores/useSettingStore";
 import { NButton, NIcon } from "naive-ui";
 import { ArrowExpand24Regular } from "@vicons/fluent";
 import { isTauri } from "@tauri-apps/api/core";
+import { useDevice } from "@/composables/platform/useDevice";
+import {
+  ensureLandscapeFullscreen,
+  isForceLandscapeUi,
+  isLandscapeViewportNow,
+} from "@/composables/platform/forceLandscapeFullscreen";
 
 const timerStore = useTimerStore();
 const settingStore = useSettingStore();
+const { isMobile: isMobileDevice } = useDevice();
 let isPomoSeqRunning = ref(false); // 基于运行状态，返回不同的高度
 
 // 手机模式：置顶(mini) + 移动端时，timer 全屏宽、布局放大、上下居中
-const isPhoneMode = computed(() => props.isMiniMode && props.isMobile);
+const isPhoneMode = computed(() => props.isMiniMode && (props.isMobile || isMobileDevice.value));
 
 // Tauri 下不展示紧凑，仅 ontop 进入迷你；toggle 只在迷你窗内显示且只负责退出
 const showCompactCycleButton = computed(() => !isTauri() || props.isMiniMode);
@@ -123,11 +130,14 @@ const pomodoroTimerRef = ref<{
 // Android 上 calc(100vw/…) 放进 scale() 常不生效，用 visualViewport 写 --phone-scale 更稳；横屏需同时约束高度
 function readPhoneViewportWidthPx(): number {
   if (typeof window === "undefined") return 0;
+  // 强制横屏全屏：用 inner*，避免 visualViewport 偏小把居中/缩放算歪
+  if (isForceLandscapeUi()) return window.innerWidth;
   return window.visualViewport?.width ?? window.innerWidth;
 }
 
 function readPhoneViewportHeightPx(): number {
   if (typeof window === "undefined") return 0;
+  if (isForceLandscapeUi()) return window.innerHeight;
   return window.visualViewport?.height ?? window.innerHeight;
 }
 
@@ -136,6 +146,7 @@ const phoneViewportHeightPx = ref(0);
 
 function syncPhoneVisualViewport() {
   if (!isPhoneMode.value) return;
+  // 始终按视口算 scale（高/宽取 min 保比例）；容器 clientHeight 在 height:100% 塌缩时会小到离谱
   phoneViewportWidthPx.value = readPhoneViewportWidthPx();
   phoneViewportHeightPx.value = readPhoneViewportHeightPx();
 }
@@ -165,7 +176,7 @@ const phoneModeWrapperStyle = computed(() => {
 
 watch(
   isPhoneMode,
-  (phone) => {
+  async (phone) => {
     if (typeof window !== "undefined") {
       window.removeEventListener("resize", syncPhoneVisualViewport);
       window.visualViewport?.removeEventListener("resize", syncPhoneVisualViewport);
@@ -175,8 +186,11 @@ watch(
       phoneViewportHeightPx.value = 0;
       return;
     }
+    await nextTick();
     syncPhoneVisualViewport();
-    if (typeof window === "undefined") return;
+    // 横屏全屏后容器尺寸可能晚一拍，再同步缩放避免左右裁切
+    requestAnimationFrame(() => syncPhoneVisualViewport());
+    window.setTimeout(() => syncPhoneVisualViewport(), 120);
     window.addEventListener("resize", syncPhoneVisualViewport);
     window.visualViewport?.addEventListener("resize", syncPhoneVisualViewport);
   },
@@ -233,7 +247,7 @@ function exitMiniMode() {
   }
 }
 
-function handleToggleCompactMode() {
+async function handleToggleCompactMode() {
   // 迷你/全屏：点击仅退出（Tauri 仅 header ontop 进入迷你，此处不触发进入）
   if (props.isMiniMode) {
     exitMiniMode();
@@ -242,6 +256,10 @@ function handleToggleCompactMode() {
   if (isTauri()) return; // Tauri 下无紧凑，进入迷你仅靠 header ontop，此处不处理
   // Web：紧凑 → 全屏；展开 → 紧凑
   if (settingStore.settings.isCompactMode) {
+    // 已在横屏：在用户手势内显式锁横屏 + 全屏，再进 mini，避免 PWA 丢全屏掉回竖屏时钟
+    if ((props.isMobile || isMobileDevice.value) && isLandscapeViewportNow()) {
+      await ensureLandscapeFullscreen();
+    }
     emit("enter-mini");
     return;
   }
@@ -452,7 +470,6 @@ defineExpose({
 }
 .pomodoro-view-wrapper.is-phone-mode .pomodoro-content-area {
   width: var(--phone-design-width);
-  /* --phone-scale 由脚本按 visualViewport 宽高双轴写入 */
   transform: scale(var(--phone-scale, 1));
   transform-origin: center center;
   padding-bottom: env(safe-area-inset-bottom);

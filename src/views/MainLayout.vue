@@ -135,6 +135,7 @@
               ref="pomotentionTimerRef"
               :showPomoSeq="showPomoSeq"
               :isMiniMode="isMiniMode"
+              :isMobile="isMobile"
               @toggle-pomo-seq="showPomoSeq = !showPomoSeq"
               @report-size="handlePomotentionTimerSizeReport"
               @enter-mini="() => handleToggleOntopMode(reportedPomodoroWidth, reportedPomodoroHeight)"
@@ -300,7 +301,14 @@ const dataStore = useDataStore();
 
 // === 1. 初始化 Composables ===
 const { buttonStyle, viewControls, toggleSettingPanel } = useButtonStyle();
-const { draggableContainer, handleDragStart, ensureWithinBounds, updateDraggableContainerVisibility, onExitMiniMode } = useDraggable(5);
+const {
+  draggableContainer,
+  handleDragStart,
+  ensureWithinBounds,
+  repositionToCenter,
+  updateDraggableContainerVisibility,
+  onExitMiniMode,
+} = useDraggable(5);
 
 const {
   isMiniMode,
@@ -320,7 +328,7 @@ void draggableContainer;
 const syncStore = useSyncStore();
 const { syncIcon, handleUpload, handleDownload } = useSyncWidget(); //relativeTime,
 const { isLoggedIn } = storeToRefs(syncStore);
-const { isMobile } = useDevice();
+const { isMobile, isLandscape } = useDevice();
 const pomotentionTimerRef = ref<{
   canStartWorkShortcut: () => boolean;
   triggerWorkStartShortcut: () => boolean;
@@ -411,6 +419,7 @@ onUnmounted(() => {
     window.removeEventListener("resize", onAppVisualViewportChange);
     window.visualViewport?.removeEventListener("resize", onAppVisualViewportChange);
     window.visualViewport?.removeEventListener("scroll", onAppVisualViewportChange);
+    window.removeEventListener("pomotention:force-landscape", onForceLandscapeEvent);
   }
   resetArrowPrefixes();
   clearAppVisualViewportHeight();
@@ -530,6 +539,30 @@ watch([() => reportedPomodoroWidth.value, () => reportedPomodoroHeight.value], a
   }
 });
 
+function centerOpenFloatingTimer() {
+  if (!settingStore.settings.showPomodoro) return;
+  if (isMiniMode.value) return;
+  repositionToCenter();
+}
+
+// 进入横屏：若悬浮时钟已打开，摆到中间；未打开不主动打开
+watch(isLandscape, async (land) => {
+  if (!land) return;
+  await nextTick();
+  // 等旋转/全屏后父容器尺寸稳定再摆，多拍一次避免无效
+  requestAnimationFrame(() => centerOpenFloatingTimer());
+  window.setTimeout(() => centerOpenFloatingTimer(), 120);
+  window.setTimeout(() => centerOpenFloatingTimer(), 320);
+});
+
+function onForceLandscapeEvent() {
+  void nextTick(() => {
+    requestAnimationFrame(() => centerOpenFloatingTimer());
+    window.setTimeout(() => centerOpenFloatingTimer(), 120);
+    window.setTimeout(() => centerOpenFloatingTimer(), 320);
+  });
+}
+
 // 只对 ontop 做隐藏：非 Tauri 不显示；Tauri 下始终显示。其余按钮始终显示，由 buttonStyle(control.show) 控制灰显
 // 移动端不显示 planner/task
 const filteredViewControls = computed(() => {
@@ -574,6 +607,7 @@ onMounted(async () => {
     window.addEventListener("resize", onAppVisualViewportChange);
     window.visualViewport?.addEventListener("resize", onAppVisualViewportChange);
     window.visualViewport?.addEventListener("scroll", onAppVisualViewportChange);
+    window.addEventListener("pomotention:force-landscape", onForceLandscapeEvent);
     syncAppVisualViewportHeight();
   }
   // 如果初始设置是开启的，需要手动触发一次显示逻辑，把 visibility 改为 visible
@@ -633,6 +667,7 @@ async function handleManualDownload() {
   z-index: 150;
 }
 .app-layout__header--hidden {
+  display: none !important;
   height: 0px !important;
   min-height: 0px !important;
   padding: 0 !important;
@@ -680,8 +715,11 @@ async function handleManualDownload() {
   justify-content: center;
   align-items: center;
   user-select: none;
-  height: 100%;
+  /* 盖过默认 calc(100% - 30px)，全屏番茄钟不留顶栏空位 */
+  height: 100% !important;
   width: 100%;
+  position: absolute;
+  inset: 0;
 }
 .pomodoro-mini-view-wrapper:deep(.n-layout .n-layout-scroll-container) {
   overflow: hidden !important;

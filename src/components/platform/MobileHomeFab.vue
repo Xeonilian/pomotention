@@ -36,6 +36,19 @@
         </template>
         <div class="mobile-home-fab__left">
           <n-button
+            v-if="!showActivityPanel && !isAppleMobile"
+            size="large"
+            secondary
+            circle
+            :title="isLandscapeNow ? '切回竖屏' : '锁定横屏'"
+            @click.stop="toggleOrientationByDirection"
+          >
+            <template #icon>
+              <n-icon :component="ArrowRotateCounterclockwise20Regular" />
+            </template>
+          </n-button>
+          <n-button
+            v-if="showActivityPanel"
             size="large"
             secondary
             circle
@@ -48,6 +61,7 @@
             </template>
           </n-button>
           <n-button
+            v-if="showActivityPanel"
             size="large"
             secondary
             circle
@@ -240,6 +254,7 @@ import {
   DismissCircle20Regular,
   ArrowUp20Regular,
   ArrowDown20Regular,
+  ArrowRotateCounterclockwise20Regular,
 } from "@vicons/fluent";
 import { hasActivityVisibleRows, moveActivityVisibleSelection } from "@/composables/keyboard/useActivityKeyboardNavigator";
 import { hasPlannerNavigatorRows, movePlannerNavigator } from "@/composables/keyboard/usePlannerKeyboardNavigator";
@@ -248,6 +263,11 @@ import { timestampToDatetime } from "@/core/utils";
 import { hasAnyProgress } from "@/services/timer/realPomoState";
 import { useDataStore } from "@/stores/useDataStore";
 import { useSettingStore } from "@/stores/useSettingStore";
+import { useDevice } from "@/composables/platform/useDevice";
+import {
+  ensureLandscapeFullscreen,
+  setForceLandscapeUi,
+} from "@/composables/platform/forceLandscapeFullscreen";
 
 const emit = defineEmits<{
   (e: "notify", message: string): void;
@@ -273,6 +293,11 @@ const props = defineProps<{
 }>();
 const { taskRecordEditing, suppressFinishEditFab } = toRefs(props);
 const settingStore = useSettingStore();
+const { isLandscape, isIOS, isIOSDevice } = useDevice();
+/** iPhone/iPad 无 orientation.lock，隐藏强制横屏钮 */
+const isAppleMobile = computed(
+  () => isIOS || isIOSDevice.value || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+);
 
 const dataStore = useDataStore();
 const {
@@ -447,6 +472,89 @@ function handleOpenStateLog() {
   emit("open-state-log");
 }
 
+/** 以实际方向为准（不靠会话 flag；unlock alone 在安卓常停在横屏） */
+const isLandscapeNow = computed(() => {
+  const type = getScreenOrientation()?.type;
+  if (type?.startsWith("landscape")) return true;
+  if (type?.startsWith("portrait")) return false;
+  return isLandscape.value;
+});
+
+function getScreenOrientation(): ScreenOrientation | null {
+  if (typeof screen === "undefined") return null;
+  return screen.orientation ?? null;
+}
+
+/** 回竖屏时退出全屏，让系统栏直接出来 */
+async function exitFullscreenAlways() {
+  if (typeof document === "undefined") return;
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitExitFullscreen?: () => void;
+  };
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+  } catch {
+    // ignore
+  }
+  try {
+    if (doc.webkitFullscreenElement) doc.webkitExitFullscreen?.();
+  } catch {
+    // ignore
+  }
+}
+
+async function lockPortraitWithFallback(o: ScreenOrientation) {
+  try {
+    await o.lock("portrait");
+  } catch (firstErr) {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen?.();
+      }
+      await o.lock("portrait");
+    } catch {
+      throw firstErr;
+    }
+  }
+}
+
+/** 竖→横：锁横并保持全屏；横→竖：锁竖并退出全屏 */
+async function toggleOrientationByDirection() {
+  const o = getScreenOrientation();
+  if (!o || typeof o.lock !== "function") {
+    panelShow.value = false;
+    return;
+  }
+  const toPortrait = isLandscapeNow.value;
+  try {
+    if (toPortrait) {
+      await lockPortraitWithFallback(o);
+      setForceLandscapeUi(false);
+      await exitFullscreenAlways();
+    } else {
+      await ensureLandscapeFullscreen();
+    }
+  } catch {
+    if (toPortrait) {
+      setForceLandscapeUi(false);
+      await exitFullscreenAlways();
+    }
+  }
+  panelShow.value = false;
+}
+
+async function releaseOrientationLock() {
+  const o = getScreenOrientation();
+  try {
+    o?.unlock?.();
+  } catch {
+    // ignore
+  }
+  setForceLandscapeUi(false);
+  await exitFullscreenAlways();
+}
+
 watch(taskRecordEditing, (editing) => {
   if (editing) {
     panelShow.value = false;
@@ -462,8 +570,17 @@ watch(panelShow, (show) => {
   }
 });
 
+// Activity 打开时解开方向锁，避免 sticky
+watch(showActivityPanel, (show) => {
+  if (show) {
+    void releaseOrientationLock();
+  }
+});
+
 onUnmounted(() => {
   clearDismissTimer();
+  // 不在卸载时 unlock/退全屏：进 mini 番茄钟会卸掉 Home/FAB，
+  // 若此处释放，PWA 上点 expand 会退出全屏并丢掉横屏锁
 });
 </script>
 

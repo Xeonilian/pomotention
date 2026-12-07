@@ -67,6 +67,28 @@ body {
     padding-left: var(--sa-lr);
   }
 }
+
+/* FAB 强制横屏全屏：去掉 safe-area 留白（尤其顶边一条空），保持全屏不退 */
+html.fab-force-landscape #app {
+  padding: 0 !important;
+}
+html.fab-force-landscape .app-layout {
+  height: 100% !important;
+  height: 100dvh !important;
+}
+/* 手机全屏番茄钟：fixed 铺满可视区，避开顶栏占位留下的白边；scale 仍按 inner* */
+html.fab-force-landscape .pomodoro-view-wrapper.is-phone-mode {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  z-index: 200;
+}
+html.fab-force-landscape .pomodoro-view-wrapper.is-phone-mode .pomodoro-content-area {
+  padding-bottom: 0;
+}
+
 /* 主内容滚动由各视图内层（如 Home 的 task/planner 容器）承担，避免与悬浮层冲突 */
 #app > * {
   height: 100%;
