@@ -263,7 +263,7 @@ describe("collectDueRepeatInstances", () => {
     expect(collectDueRepeatInstances(projects, acts, TODAY)).toEqual([]);
   });
 
-  it("子级 / 错 class / 已删实例都不算，仍收集", () => {
+  it("子级 / 错 class 不算；已删当日根仍占位，勿再补", () => {
     const projects = [mkProject(1, dailyJson)];
     const child = mkActivity({ id: 100, projectId: 1, dueDate: todayTs, parentId: 999 });
     expect(collectDueRepeatInstances(projects, [child], TODAY)).toHaveLength(1);
@@ -272,8 +272,9 @@ describe("collectDueRepeatInstances", () => {
     const sClass = mkActivity({ id: 101, projectId: 1, class: "S", dueRange: [todayTs, "30"] });
     expect(collectDueRepeatInstances(projects, [sClass], TODAY)).toHaveLength(1);
 
+    // 用户删掉今天那条 = 今天不做；已删仍算当日已有
     const deleted = mkActivity({ id: 102, projectId: 1, dueDate: todayTs, deleted: true });
-    expect(collectDueRepeatInstances(projects, [deleted], TODAY)).toHaveLength(1);
+    expect(collectDueRepeatInstances(projects, [deleted], TODAY)).toEqual([]);
   });
 
   it("kind S：已有当日根 S 则跳过；仅有 T 仍收集", () => {

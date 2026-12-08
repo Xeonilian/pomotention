@@ -283,7 +283,8 @@ export function nextRepeatDueOn(rule: RepeatRule, fromIso: string): string | nul
 
 /**
  * 命中 todayIso 且当日还没有实例的 P。
- * 幂等键 = projectId + 主到期日：未删根 + class 匹配 kind + 主到期日=当日。
+ * 幂等键 = projectId + 主到期日：根 + class 匹配 kind + 主到期日=当日。
+ * 含已删：用户当天删掉 = 今天不做，勿再补；以后命中日仍可建。
  * T 看 dueDate；S 看 dueRange[0]；子项不算；不补历史漏日。
  */
 export function collectDueRepeatInstances(projects: Project[], activities: Activity[], todayIso: string): DueRepeatInstance[] {
@@ -295,7 +296,7 @@ export function collectDueRepeatInstances(projects: Project[], activities: Activ
     if (!rule || rule.auto === false || !isRepeatDueOn(rule, todayIso)) continue;
     const kind = repeatKindOf(rule);
     const exists = activities.some((a) => {
-      if (a.deleted || a.projectId !== p.id || a.parentId != null || a.class !== kind) return false;
+      if (a.projectId !== p.id || a.parentId != null || a.class !== kind) return false;
       if (kind === "T") return a.dueDate != null && getDateKey(a.dueDate) === todayIso;
       const start = a.dueRange?.[0];
       return start != null && start !== 0 && getDateKey(start) === todayIso;
