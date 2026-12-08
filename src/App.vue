@@ -149,7 +149,7 @@ onMounted(async () => {
         const session = data?.session ?? null;
         if (session) {
           // 不用 backgroundSync：必须下完再生成，避免他端已有实例时本地空表误补
-          bootPhase("sync", "同步云端数据");
+          // 同步子阶段由 initSyncLifecycle / syncAll 内 bootPhase 拆开计时
           await applySignedInSession(session);
         } else {
           appDebugLog("ℹ️ 用户未登录，继续使用本地功能");
