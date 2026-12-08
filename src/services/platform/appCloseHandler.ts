@@ -85,11 +85,11 @@ function checkSyncPreconditions(): boolean {
 }
 
 /**
- * 初始化防抖同步函数（抽离冗余逻辑）
+ * 获焦/失焦短防抖；连续编辑合并上传走 autoSync.uploadAllDebounced（5s）。
+ * focus + visibility 连发另靠 setupBrowserHandlers 的 suppress 去重。
  */
 function initDebouncedSyncFunctions() {
-  // 焦点获取时的同步（拉取/全量同步）
-  // 300ms：合并 focus + visibility 连发即可；过长会让回前台图标迟迟不进 sync
+  // 300ms：合并 focus + visibility 连发；相对 2s 回前台更快进 sync
   globalState.debouncedFocusSync = debounce(async (source: string) => {
     if (!checkSyncPreconditions()) return;
 
@@ -108,10 +108,8 @@ function initDebouncedSyncFunctions() {
     }
   }, 300);
 
-  // 焦点丢失时的同步（仅上传）
   globalState.debouncedBlurSync = debounce(async (source: string) => {
     const syncStore = useSyncStore();
-    // 抽离通用检查，但模糊同步不需要登录检查
     if (!syncStore.syncInitialized || !useSettingStore().settings.autoSupabaseSync || syncStore.isSyncing) {
       console.log(`🚫 [${source}] 同步前置条件不满足，跳过上`);
       return;
