@@ -55,6 +55,26 @@
       </div>
     </SettingSectionCard>
 
+    <SettingSectionCard title="仪表盘显示">
+      <div class="setting-field-list">
+        <div class="setting-field-item">
+          <n-checkbox v-model:checked="settingStore.settings.chartShowYearHeatmap">全年番茄热图</n-checkbox>
+        </div>
+        <div class="setting-field-item">
+          <n-checkbox v-model:checked="settingStore.settings.chartShowFocus">专注（番茄 / 打扰 / 精力 / 奖赏）</n-checkbox>
+        </div>
+        <div class="setting-field-item">
+          <n-checkbox v-model:checked="settingStore.settings.chartShowLife">生活记录</n-checkbox>
+        </div>
+        <div class="setting-field-item">
+          <n-checkbox v-model:checked="settingStore.settings.chartShowLedger">收支</n-checkbox>
+        </div>
+        <div class="setting-field-item">
+          <n-checkbox v-model:checked="settingStore.settings.chartShowProjects">项目打卡</n-checkbox>
+        </div>
+      </div>
+    </SettingSectionCard>
+
     <SettingSectionCard title="Markdown 阅读" @reset="resetReading">
       <div class="setting-field-list">
         <div class="setting-field-item">

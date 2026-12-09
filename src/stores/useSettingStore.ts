@@ -119,6 +119,16 @@ export interface GlobalSettings {
   markdownReaderLineHeight: number;
   /** 阅读区最大宽度 rem；0 = 不限制 */
   markdownReaderMaxWidthRem: number;
+  /** Chart：显示全年番茄热图 */
+  chartShowYearHeatmap: boolean;
+  /** Chart：显示专注块（番茄/打扰/精力/奖赏） */
+  chartShowFocus: boolean;
+  /** Chart：显示生活记录块 */
+  chartShowLife: boolean;
+  /** Chart：显示收支块 */
+  chartShowLedger: boolean;
+  /** Chart：显示项目打卡（约 1/3 宽；关则月切换仍保留） */
+  chartShowProjects: boolean;
   // 以后新增全局设置项就在这里补充
 }
 
@@ -190,6 +200,11 @@ const defaultSettings: GlobalSettings = {
   markdownReaderFontSize: 14,
   markdownReaderLineHeight: 1.6,
   markdownReaderMaxWidthRem: 0,
+  chartShowYearHeatmap: true,
+  chartShowFocus: true,
+  chartShowLife: true,
+  chartShowLedger: true,
+  chartShowProjects: true,
   ai: {
     activeId: 1,
     systemPrompt:

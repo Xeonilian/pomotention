@@ -1,7 +1,14 @@
 <template>
-  <!-- 桌面：左指标 | 右热力+月+回顾；手机竖排：热力→月→指标→回顾 -->
-  <div class="chart-container">
-    <div class="heatmap-block">
+  <!-- 年热图 → 月切换（常驻）→ 左：专注/生活/收支 | 项目约1/3 | 右展开；各块可设置开关 -->
+  <div
+    class="chart-container"
+    :class="{
+      'is-mobile': isMobile,
+      'has-projects': showProjects,
+      'trends-off': showProjects && !showTrendsCol,
+    }"
+  >
+    <div v-if="showYear" class="heatmap-block">
       <HeatmapChart :config="heatmapConfig" />
     </div>
 
@@ -19,72 +26,78 @@
       </n-button>
     </div>
 
-    <div class="metrics-pane">
-      <div class="metric-rows">
-        <ChartMetricRow metric="pomodoro" kind="pomo" icon="🍅" :date-range="monthRange" />
-        <ChartMetricRow metric="energy" kind="avg-month" icon="⚡" :date-range="monthRange" />
-        <ChartMetricRow metric="reward" kind="avg-month" icon="😀" :date-range="monthRange" />
+    <div class="month-board">
+      <!-- 三分：左趋势 | 中项目(约1/3、高度不拉满) | 右展开 -->
+      <div v-if="showTrendsCol" class="col col-trends">
+        <section v-if="showFocus" class="chart-section">
+          <header class="chart-section-title">专注</header>
+          <ChartMetricRow metric="pomodoro" kind="pomo" icon="🍅" :date-range="monthRange" />
+          <ChartMetricRow metric="energy" kind="avg-month" icon="⚡" :date-range="monthRange" />
+          <ChartMetricRow metric="reward" kind="avg-month" icon="😀" :date-range="monthRange" />
+        </section>
 
-        <ChartMetricRow
-          icon="💧"
-          :date-range="monthRange"
-          :custom-primary="drinkPrimary"
-          :custom-series="drinkSeries"
-          dual-y
-        />
-        <ChartMetricRow
-          icon="🍚"
-          :date-range="monthRange"
-          :custom-primary="eatPrimary"
-          :custom-series="eatSeries"
-        />
-        <ChartMetricRow
-          icon="😴"
-          :date-range="monthRange"
-          :custom-primary="sleepPrimary"
-          :custom-series="sleepSeries"
-          dual-y
-        />
-        <ChartMetricRow
-          icon="🚪"
-          :date-range="monthRange"
-          :custom-primary="activityPrimary"
-          :custom-series="activitySeries"
-          dual-y
-        />
+        <section v-if="showLife" class="chart-section">
+          <header class="chart-section-title">生活</header>
+          <ChartMetricRow
+            icon="💧"
+            :date-range="monthRange"
+            :custom-primary="drinkPrimary"
+            :custom-series="drinkSeries"
+            dual-y
+          />
+          <ChartMetricRow
+            icon="🍚"
+            :date-range="monthRange"
+            :custom-primary="eatPrimary"
+            :custom-series="eatSeries"
+          />
+          <ChartMetricRow
+            icon="😴"
+            :date-range="monthRange"
+            :custom-primary="sleepPrimary"
+            :custom-series="sleepSeries"
+            dual-y
+          />
+          <ChartMetricRow
+            icon="🚪"
+            :date-range="monthRange"
+            :custom-primary="activityPrimary"
+            :custom-series="activitySeries"
+            dual-y
+          />
+        </section>
 
-        <ChartLedgerBlock :date-range="monthRange" />
+        <section v-if="showLedger" class="chart-section">
+          <header class="chart-section-title">收支</header>
+          <ChartLedgerBlock :date-range="monthRange" />
+        </section>
       </div>
-    </div>
 
-    <div class="review-section">
-      <div class="review-header">
-        <span class="review-title">项目回顾</span>
+      <div v-if="showProjects" class="col col-projects">
+        <ProjectMonthCheckinGrid
+          :day-isos="checkin?.dayIsos ?? []"
+          :rows="checkin?.rows ?? []"
+          :selected-id="selectedProjectId"
+          @select="onSelectProject"
+        />
       </div>
-      <div v-if="review?.projects.length" class="review-projects">
-        <div v-for="p in review.projects" :key="p.projectId" class="review-project">
-          <span class="review-project-name">{{ p.title }}</span>
-          <span class="review-project-freq">{{ freqLabel(p.freq) }}</span>
-          <span class="review-project-ratio" :class="{ 'is-short': p.actual < p.expected }">
-            实到 {{ p.actual }} / 应到 {{ p.expected }}
-          </span>
-          <span v-if="p.absentDays.length" class="review-absent">
-            缺勤
-            <button v-for="d in p.absentDays" :key="d" class="absent-chip" type="button" @click="jumpToDay(d)">
-              {{ formatAbsentDay(d) }}
-            </button>
-          </span>
-          <span v-else class="review-absent review-absent--none">全勤</span>
-        </div>
+
+      <div v-if="showProjects" class="col col-detail">
+        <ProjectLongView
+          v-if="selectedProjectId != null && selectedLong"
+          :title="selectedLong.title"
+          :color="selectedLong.color"
+          :dots="selectedLong.dots"
+          @close="selectedProjectId = null"
+        />
+        <div v-else class="detail-placeholder">点项目看长线</div>
       </div>
-      <div v-else-if="review" class="review-empty">本月无周期项目</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, defineAsyncComponent, toValue } from "vue";
-import { useRouter } from "vue-router";
+import { ref, computed, defineAsyncComponent, toValue, watch } from "vue";
 import { NButton, NIcon } from "naive-ui";
 import { ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
@@ -94,23 +107,36 @@ import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useSyncStore } from "@/stores/useSyncStore";
-import { computeReview, type ReviewResult } from "@/services/chart/reviewStatsService";
-import { localIsoToTs, type RepeatFreq } from "@/services/project/repeatRule";
+import { useTagStore } from "@/stores/useTagStore";
+import {
+  computeMonthCheckin,
+  computeProjectYearDots,
+  type MonthCheckinResult,
+} from "@/services/chart/reviewStatsService";
 import { useDevice } from "@/composables/platform/useDevice";
 import { buildMonthLifeChartSeries } from "@/services/chart/monthLifeChartSeries";
+import ChartMetricRow from "@/components/chart/ChartMetricRow.vue";
 import type { CustomMetricSeries } from "@/components/chart/ChartMetricRow.vue";
+import ChartLedgerBlock from "@/components/chart/ChartLedgerBlock.vue";
+import ProjectMonthCheckinGrid from "@/components/chart/ProjectMonthCheckinGrid.vue";
+import ProjectLongView from "@/components/chart/ProjectLongView.vue";
 
-const ChartMetricRow = defineAsyncComponent(() => import("@/components/chart/ChartMetricRow.vue"));
-const ChartLedgerBlock = defineAsyncComponent(() => import("@/components/chart/ChartLedgerBlock.vue"));
 const HeatmapChart = defineAsyncComponent(() => import("@/components/chart/HeatmapChart.vue"));
 
 const dataStore = useDataStore();
 const syncStore = useSyncStore();
 const settingStore = useSettingStore();
 const projectStore = useProjectStore();
-const router = useRouter();
+const tagStore = useTagStore();
 const { isMobile } = useDevice();
 const monthBtnSize = computed(() => (isMobile.value ? "tiny" : "small"));
+
+const showYear = computed(() => settingStore.settings.chartShowYearHeatmap !== false);
+const showFocus = computed(() => settingStore.settings.chartShowFocus !== false);
+const showLife = computed(() => settingStore.settings.chartShowLife !== false);
+const showLedger = computed(() => settingStore.settings.chartShowLedger !== false);
+const showProjects = computed(() => settingStore.settings.chartShowProjects !== false);
+const showTrendsCol = computed(() => showFocus.value || showLife.value || showLedger.value);
 
 const isDataReady = computed(() => {
   if (settingStore.settings.localOnlyMode) {
@@ -121,6 +147,7 @@ const isDataReady = computed(() => {
 
 /** 0 = 本月；负数为历史月 */
 const monthOffset = ref(0);
+const selectedProjectId = ref<number | null>(null);
 
 const monthRange = computed<DateRange>(() =>
   monthOffset.value === 0
@@ -139,6 +166,14 @@ function shiftMonth(delta: number) {
   if (next > 0) return;
   monthOffset.value = next;
 }
+
+watch(monthOffset, () => {
+  selectedProjectId.value = null;
+});
+
+watch(showProjects, (on) => {
+  if (!on) selectedProjectId.value = null;
+});
 
 const heatmapConfig = ref({
   title: "",
@@ -206,84 +241,67 @@ const activitySeries = computed<CustomMetricSeries[]>(() => [
   },
 ]);
 
-const review = computed<ReviewResult | null>(() => {
-  if (!isDataReady.value) return null;
-  return computeReview({
+const checkin = computed<MonthCheckinResult | null>(() => {
+  if (!isDataReady.value || !showProjects.value) return null;
+  return computeMonthCheckin({
     activities: dataStore.activityList,
     todos: dataStore.todoList,
-    tasks: dataStore.taskList,
     projects: projectStore.allProjects,
     range: monthRange.value,
   });
 });
 
-const FREQ_LABEL: Record<RepeatFreq, string> = { daily: "每天", weekly: "每周", monthly: "每月", yearly: "每年" };
-const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
-const freqLabel = (f: RepeatFreq) => FREQ_LABEL[f];
-const formatAbsentDay = (iso: string) => `${iso.slice(5)} 周${WEEKDAYS[new Date(localIsoToTs(iso)).getDay()]}`;
-
-function jumpToDay(iso: string) {
-  dataStore.dateService.navigateTo(localIsoToTs(iso));
-  router.push({ name: "Home" });
+function onSelectProject(projectId: number) {
+  selectedProjectId.value = selectedProjectId.value === projectId ? null : projectId;
 }
+
+const selectedLong = computed(() => {
+  const id = selectedProjectId.value;
+  if (id == null || !showProjects.value) return null;
+  const project = projectStore.allProjects.find((p) => p.id === id);
+  if (!project) return null;
+  const row = checkin.value?.rows.find((r) => r.projectId === id);
+  const tag = project.tagId != null ? tagStore.getTag(project.tagId) : undefined;
+  const color = tag?.backgroundColor || tag?.color || "rgba(100, 140, 200, 0.85)";
+  return {
+    title: row?.title ?? project.title,
+    color,
+    dots: computeProjectYearDots({
+      activities: dataStore.activityList,
+      todos: dataStore.todoList,
+      project,
+    }),
+  };
+});
 </script>
 
 <style scoped>
-/* 桌面双栏：左指标 | 右热力/月/回顾 */
 .chart-container {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
-  grid-template-rows: auto auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   height: 100%;
   width: auto;
   max-width: 100%;
   margin: 10px;
-  gap: 10px 12px;
+  gap: 10px;
   min-height: 0;
   box-sizing: border-box;
-}
-
-.metrics-pane {
-  grid-column: 1;
-  grid-row: 1 / -1;
-  min-width: 0;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding-right: 4px;
+  overflow: hidden;
 }
 
 .heatmap-block {
-  grid-column: 2;
-  grid-row: 1;
+  flex: 0 0 auto;
   max-width: 100%;
   overflow-x: auto;
 }
 
 .month-nav {
-  grid-column: 2;
-  grid-row: 2;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   padding: 2px 0;
-}
-
-.review-section {
-  grid-column: 2;
-  grid-row: 3;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.metric-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .month-nav.is-mobile {
@@ -304,134 +322,127 @@ function jumpToDay(iso: string) {
   font-size: 12px;
 }
 
-.review-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.month-board {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 10px 12px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.review-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--color-text-primary);
+/* 三分：左 | 中≈1/3 | 右；align-items:start → 项目列不拉满高度 */
+.chart-container.has-projects:not(.trends-off) .month-board {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 33.333%) minmax(0, 1fr);
 }
 
-.review-empty {
-  font-size: 13px;
-  color: var(--color-text-secondary);
+.chart-container.has-projects.trends-off .month-board {
+  grid-template-columns: minmax(0, 33.333%) minmax(0, 1fr);
 }
 
-.review-projects {
+.col {
+  min-width: 0;
+  min-height: 0;
+}
+
+.col-trends {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 4px;
+  /* 趋势列仍可滚满可用高度 */
+  max-height: 100%;
+  align-self: stretch;
 }
 
-.review-project {
+.chart-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--color-background-light-light, #f6f8fa);
+  box-sizing: border-box;
+}
+
+.chart-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-bottom: 2px;
+}
+
+.col-projects {
+  display: flex;
+  flex-direction: column;
+  /* 跟内容高度，不单独撑满竖条 */
+  align-self: start;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.col-detail {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.detail-placeholder {
+  flex: 1;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 13px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--color-background-light-light);
-  color: var(--color-text-primary);
-}
-
-.review-project-name {
-  font-weight: 600;
-}
-
-.review-project-freq {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-}
-
-.review-project-ratio.is-short {
-  color: var(--color-red);
-  font-weight: 600;
-}
-
-.review-absent {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  color: var(--color-text-secondary);
-}
-
-.absent-chip {
-  border: 1px solid var(--color-background-dark);
+  justify-content: center;
+  padding: 16px;
   border-radius: 10px;
-  padding: 0 8px;
-  font-size: 12px;
-  line-height: 18px;
-  background: transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
-}
-
-.absent-chip:hover {
-  background: var(--color-background-dark);
-}
-
-.review-absent--none {
+  background: var(--color-background-light-light, #f6f8fa);
   color: var(--color-text-secondary);
+  font-size: 13px;
+  text-align: center;
 }
 
 @media (max-width: 900px) {
   .chart-container {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    width: auto;
-    max-width: 100%;
     margin: 8px;
-    gap: 10px;
     overflow-x: hidden;
     overflow-y: auto;
   }
 
-  .heatmap-block,
-  .month-nav,
-  .metrics-pane,
-  .review-section {
-    grid-column: auto;
-    grid-row: auto;
-    width: 100%;
-    max-width: 100%;
-    min-height: 0;
+  .chart-container.has-projects:not(.trends-off) .month-board,
+  .chart-container.has-projects.trends-off .month-board,
+  .month-board {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
     overflow: visible;
-    overflow-x: hidden;
+    gap: 10px;
+    align-items: stretch;
   }
 
-  .heatmap-block {
+  .col {
+    overflow: visible;
+    width: 100%;
+    max-height: none;
+    align-self: auto;
+  }
+
+  .col-projects {
     order: 1;
-    flex: 0 0 auto;
   }
 
-  .month-nav {
+  .col-detail {
     order: 2;
-    flex: 0 0 auto;
   }
 
-  .metrics-pane {
+  .col-trends {
     order: 3;
-    flex: 0 0 auto;
     overflow: visible;
     padding-right: 0;
-  }
-
-  .review-section {
-    order: 4;
-    flex: 0 0 auto;
-    overflow: visible;
     padding-bottom: 16px;
-  }
-
-  .metric-rows {
-    gap: 4px;
   }
 }
 </style>
