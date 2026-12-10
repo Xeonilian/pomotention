@@ -231,6 +231,8 @@ export function generateEChartsOption(config: ChartConfig, dataByMetric: Map<Met
     },
     series: chartData.series.map((s) => ({
       ...s,
+      // 横线图一律不画点圈，与宽度无关
+      ...(s.type === "line" ? { showSymbol: false } : {}),
       emphasis: {
         focus: "series",
       },

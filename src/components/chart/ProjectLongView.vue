@@ -2,7 +2,9 @@
   <div class="long-view">
     <div class="long-header">
       <span class="long-title">{{ title }}</span>
-      <button type="button" class="long-close" @click="emit('close')">关闭</button>
+      <button type="button" class="long-close" aria-label="关闭" @click="emit('close')">
+        <n-icon :size="16"><Dismiss20Regular /></n-icon>
+      </button>
     </div>
     <p class="long-hint">本年分布（有点 = 当天有完成/推进）</p>
     <div class="long-dots">
@@ -21,6 +23,8 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { NIcon } from "naive-ui";
+import { Dismiss20Regular } from "@vicons/fluent";
 import type { ProjectYearDot } from "@/services/chart/reviewStatsService";
 
 const props = defineProps<{
@@ -42,11 +46,10 @@ const doneDays = computed(() => props.dots.filter((d) => d.done).length);
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  min-height: 0;
-  height: 100%;
-  padding: 10px 12px;
+  flex: 0 0 auto;
+  padding: 10px 8px;
   border-radius: 10px;
-  background: var(--color-background-light-light, #f6f8fa);
+  background: transparent;
   box-sizing: border-box;
 }
 
@@ -66,16 +69,21 @@ const doneDays = computed(() => props.dots.filter((d) => d.done).length);
 }
 
 .long-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
   background: transparent;
-  font-size: 12px;
+  padding: 2px;
   color: var(--color-text-secondary);
   cursor: pointer;
   flex-shrink: 0;
+  border-radius: 4px;
 }
 
 .long-close:hover {
   color: var(--color-text-primary);
+  background: rgba(0, 0, 0, 0.04);
 }
 
 .long-hint {
@@ -88,9 +96,6 @@ const doneDays = computed(() => props.dots.filter((d) => d.done).length);
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  overflow: auto;
-  min-height: 0;
-  flex: 1;
   align-content: flex-start;
 }
 

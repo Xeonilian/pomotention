@@ -1,28 +1,29 @@
 <template>
   <div class="heatmap-chart" :class="{ 'is-mobile': isMobile }" :style="rootStyle">
-    <div v-if="!isMobile" class="year-selector">
-      <n-button text :size="desktopBtnSize" @click="changeYear(-1)">
-        <template #icon><n-icon :component="ArrowUp24Filled" /></template>
-      </n-button>
-      <span class="year-text">{{ currentYear }}</span>
-      <n-button text :size="desktopBtnSize" @click="changeYear(1)">
-        <template #icon><n-icon :component="ArrowDown24Filled" /></template>
-      </n-button>
-    </div>
-
     <div v-if="isMobile" class="heatmap-top-bar">
-      <div class="year-selector is-horizontal is-mobile-bar">
-        <n-button text size="tiny" @click="changeYear(-1)">
-          <template #icon><n-icon :component="ArrowLeft24Filled" /></template>
+      <div class="month-nav is-mobile-bar">
+        <n-button text size="tiny" @click="shiftMonth(-1)">
+          <template #icon><n-icon :component="CaretLeft16Filled" /></template>
         </n-button>
-        <span class="year-text is-horizontal is-mobile-bar">{{ currentYear }}</span>
-        <n-button text size="tiny" @click="changeYear(1)">
-          <template #icon><n-icon :component="ArrowRight24Filled" /></template>
+        <span class="month-label is-mobile-bar">{{ monthLabel }}</span>
+        <n-button text size="tiny" :disabled="atCurrentMonth" @click="shiftMonth(1)">
+          <template #icon><n-icon :component="CaretRight16Filled" /></template>
         </n-button>
       </div>
       <div class="custom-legend is-horizontal is-mobile-bar">
         <div v-for="p in HEATMAP_LEGEND" :key="p.title" class="legend-item is-compact" :style="{ background: p.color }" :title="p.title" />
       </div>
+    </div>
+
+    <!-- 桌面：数字旁上下 caret 切月；字母点选与热力保留 -->
+    <div v-if="!isMobile" class="month-selector">
+      <n-button text :size="desktopBtnSize" @click="shiftMonth(-1)">
+        <template #icon><n-icon :component="CaretUp20Filled" /></template>
+      </n-button>
+      <span class="month-label is-vertical">{{ monthLabel }}</span>
+      <n-button text :size="desktopBtnSize" :disabled="atCurrentMonth" @click="shiftMonth(1)">
+        <template #icon><n-icon :component="CaretDown20Filled" /></template>
+      </n-button>
     </div>
 
     <div ref="wrapRef" class="chart-wrapper">
@@ -40,10 +41,21 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { NButton, NIcon } from "naive-ui";
-import { ArrowUp24Filled, ArrowDown24Filled, ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
+import {
+  CaretLeft16Filled,
+  CaretRight16Filled,
+  CaretUp20Filled,
+  CaretDown20Filled,
+} from "@vicons/fluent";
 import * as echarts from "echarts/core";
 import { HeatmapChart as EHeatmap } from "echarts/charts";
-import { TooltipComponent, VisualMapComponent, CalendarComponent } from "echarts/components";
+import {
+  TooltipComponent,
+  VisualMapComponent,
+  CalendarComponent,
+  GridComponent,
+  GraphicComponent,
+} from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import { debounce } from "@/core/utils";
 import { useDataStore } from "@/stores/useDataStore";
@@ -53,102 +65,217 @@ import {
   HEATMAP_LEGEND,
   HEATMAP_MAX_CELL,
   buildCalendarHeatmapOption,
+  buildFortnightYearHeatmapOption,
   calcCellSize,
+  calcFortnightCellSize,
   chartCanvasSize,
+  chartCanvasSizeFortnight,
+  FORTNIGHT_DAYS,
+  fortnightColToMonth,
   pomodoroByDayForYear,
+  useNarrowHeatmap,
+  yearGridStart,
   yearHeatmapData,
 } from "@/services/chart/heatmapCalendarChart";
 
-echarts.use([EHeatmap, TooltipComponent, VisualMapComponent, CalendarComponent, CanvasRenderer]);
+echarts.use([
+  EHeatmap,
+  TooltipComponent,
+  VisualMapComponent,
+  CalendarComponent,
+  GridComponent,
+  GraphicComponent,
+  CanvasRenderer,
+]);
 
-const props = defineProps<{ config: { title: string; metricName: string } }>();
+const props = defineProps<{
+  config: { title: string; metricName: string };
+  /** 当前选中月 0–11 */
+  selectedMonth: number;
+  /** 当前选中年（与月一起由 Chart 驱动） */
+  selectedYear: number;
+}>();
+
+const emit = defineEmits<{
+  selectMonth: [payload: { year: number; month: number }];
+}>();
+
 const dataStore = useDataStore();
 const { isMobile } = useDevice();
 
 const chartRef = ref<HTMLElement>();
 const wrapRef = ref<HTMLElement>();
 let chart: echarts.ECharts | undefined;
-const currentYear = ref(new Date().getFullYear());
+const currentYear = ref(props.selectedYear);
 const chartStyle = ref<Record<string, string>>({});
-/** 桌面侧栏（年/图例）随格子缩放，1 = 满格 16px */
 const uiScale = ref(1);
 const rootStyle = computed(() => ({ "--hm-scale": String(uiScale.value) }));
 const desktopBtnSize = computed(() => (uiScale.value < 0.75 ? "tiny" : "small"));
 
-/** 上次绘制尺寸；避免 ResizeObserver ↔ canvas 定宽互相触发导致右栏闪动 */
-let lastPaintKey = "";
+const monthLabel = computed(() => {
+  const y = props.selectedYear;
+  const m = String(props.selectedMonth + 1).padStart(2, "0");
+  return `${y}-${m}`;
+});
 
-/** 父级可用宽；为 0 则布局未好 */
+const atCurrentMonth = computed(() => {
+  const now = new Date();
+  return props.selectedYear === now.getFullYear() && props.selectedMonth === now.getMonth();
+});
+
+let lastPaintKey = "";
+let paintRaf = 0;
+let clickBound = false;
+
 function measureRootWidth(): number {
   const root = wrapRef.value?.parentElement;
   return root?.clientWidth || wrapRef.value?.clientWidth || 0;
 }
 
-/** 容器有宽后再 init，并带上显式宽高，避免 ECharts 报 clientWidth=0 */
-function ensureChart(): boolean {
+function ensureChart(width: number, height: number): boolean {
   if (chart) return true;
   const el = chartRef.value;
-  if (!el) return false;
-  const rootW = measureRootWidth();
-  if (rootW <= 0) return false;
-  const w = Math.max(200, Math.min(900, rootW));
-  const h = isMobile.value ? 72 : 160;
-  chart = echarts.init(el, undefined, { width: w, height: h });
+  if (!el || width <= 0 || height <= 0) return false;
+  chart = echarts.init(el, undefined, { width, height });
+  bindChartClicks();
   return true;
 }
 
-function paint(overrideCell?: number) {
+function emitMonth(year: number, month: number) {
+  const now = new Date();
+  if (year > now.getFullYear() || (year === now.getFullYear() && month > now.getMonth())) return;
+  emit("selectMonth", { year, month });
+}
+
+function bindChartClicks() {
+  if (!chart || clickBound) return;
+  clickBound = true;
+  chart.on("click", (params: {
+    componentType?: string;
+    componentSubType?: string;
+    targetType?: string;
+    dataIndex?: number;
+    data?: [string, number] | [number, number, number];
+    info?: number;
+  }) => {
+    const year = currentYear.value;
+    // 周历：点月份 graphic
+    if (params.componentType === "graphic" && typeof params.info === "number") {
+      emitMonth(year, params.info);
+      return;
+    }
+    // 14 天列：点顶栏月份字母
+    if (params.componentType === "xAxis" && params.targetType === "axisLabel" && params.dataIndex != null) {
+      const m = fortnightColToMonth(year, params.dataIndex);
+      if (m != null) emitMonth(year, m);
+      return;
+    }
+    // 点格子：按日期进月
+    if (params.componentType === "series" && params.data) {
+      const d = params.data;
+      if (typeof d[0] === "string") {
+        const iso = d[0] as string;
+        const month = Number(iso.slice(5, 7)) - 1;
+        if (month >= 0 && month <= 11) emitMonth(year, month);
+      } else if (typeof d[0] === "number" && typeof d[1] === "number") {
+        const start = yearGridStart(year);
+        const day = new Date(
+          start.getFullYear(),
+          start.getMonth(),
+          start.getDate() + (d[0] as number) * FORTNIGHT_DAYS + (d[1] as number),
+        );
+        if (day.getFullYear() === year) emitMonth(year, day.getMonth());
+      }
+    }
+  });
+}
+
+function paint() {
   if (!wrapRef.value) return;
-  if (!ensureChart() || !chart) return;
   const mobile = isMobile.value;
   const rect = wrapRef.value.getBoundingClientRect();
   const rootW = measureRootWidth();
   if (rootW <= 0) return;
-  // 侧栏占位用固定值，禁止依赖 uiScale（否则 measureW↔cs 振荡）
+
   const sidePad = mobile ? 0 : 80;
   const measureW = mobile ? Math.max(rect.width, rootW) : Math.max(200, Math.min(900, rootW - sidePad));
-  const measureH = Math.max(rect.height, mobile ? 72 : 160);
-  const cs = overrideCell ?? calcCellSize(mobile, currentYear.value, measureW, measureH);
-  uiScale.value = mobile ? 1 : Math.max(0.5, Math.min(1, cs / HEATMAP_MAX_CELL));
-  const metric = props.config.metricName as MetricName;
-  const data = yearHeatmapData(currentYear.value, pomodoroByDayForYear(currentYear.value, metric, dataStore.getAggregatedData));
-  const { width, height } = chartCanvasSize(cs, currentYear.value, mobile);
-  if (width <= 0 || height <= 0) return;
+  const narrow = useNarrowHeatmap(measureW);
 
-  const paintKey = `${currentYear.value}|${cs}|${width}x${height}|${metric}`;
+  const metric = props.config.metricName as MetricName;
+  const byDay = pomodoroByDayForYear(currentYear.value, metric, dataStore.getAggregatedData);
+  const selMonth = props.selectedMonth;
+
+  let width: number;
+  let height: number;
+  let cs: number;
+  let option: Record<string, unknown>;
+
+  if (narrow) {
+    cs = calcFortnightCellSize(currentYear.value, measureW);
+    const size = chartCanvasSizeFortnight(cs, currentYear.value);
+    width = size.width;
+    height = size.height;
+    uiScale.value = 1;
+    option = buildFortnightYearHeatmapOption(currentYear.value, cs, byDay, selMonth) as Record<string, unknown>;
+  } else {
+    const measureH = Math.max(rect.height, mobile ? 72 : 160);
+    cs = calcCellSize(mobile, currentYear.value, measureW, measureH);
+    uiScale.value = mobile ? 1 : Math.max(0.5, Math.min(1, cs / HEATMAP_MAX_CELL));
+    const data = yearHeatmapData(currentYear.value, byDay);
+    const size = chartCanvasSize(cs, currentYear.value, mobile);
+    width = size.width;
+    height = size.height;
+    option = buildCalendarHeatmapOption(currentYear.value, cs, mobile, data, selMonth) as Record<string, unknown>;
+  }
+
+  if (width <= 0 || height <= 0) return;
+  if (!ensureChart(width, height) || !chart) return;
+
+  const paintKey = `${currentYear.value}|${narrow ? "f14" : "w7"}|${cs}|${width}x${height}|${metric}|m${selMonth}`;
   if (paintKey === lastPaintKey) {
-    // 仅数据可能变：仍刷新 option，但不再改 style / resize
-    chart.setOption(buildCalendarHeatmapOption(currentYear.value, cs, mobile, data), { notMerge: true });
+    chart.setOption(option, { notMerge: true, lazyUpdate: true });
     return;
   }
   lastPaintKey = paintKey;
 
-  chartStyle.value = {
-    width: `${width}px`,
-    height: `${height}px`,
-  };
-
-  chart.setOption(buildCalendarHeatmapOption(currentYear.value, cs, mobile, data), { notMerge: true });
+  chartStyle.value = { width: `${width}px`, height: `${height}px` };
+  chart.setOption(option, { notMerge: true, lazyUpdate: true });
   chart.resize({ width, height });
   if (mobile) wrapRef.value.scrollLeft = 0;
 }
 
-const paintDebounced = debounce(() => paint(), 150);
+function schedulePaint() {
+  if (paintRaf) return;
+  paintRaf = requestAnimationFrame(() => {
+    paintRaf = 0;
+    setTimeout(() => paint(), 0);
+  });
+}
 
-function changeYear(d: number) {
-  currentYear.value += d;
+const paintDebounced = debounce(() => schedulePaint(), 200);
+
+/** 左右 caret：按月步进（跨年自动换年） */
+function shiftMonth(delta: number) {
+  let y = props.selectedYear;
+  let m = props.selectedMonth + delta;
+  while (m < 0) {
+    m += 12;
+    y -= 1;
+  }
+  while (m > 11) {
+    m -= 12;
+    y += 1;
+  }
+  emitMonth(y, m);
 }
 
 let resizeObs: ResizeObserver | null = null;
 
 onMounted(async () => {
   await nextTick();
-  // 再等一帧，等 grid/flex 算完宽
-  requestAnimationFrame(() => {
-    paint();
-  });
+  currentYear.value = props.selectedYear;
+  schedulePaint();
   window.addEventListener("resize", paintDebounced, { passive: true });
-  // 只听父级（稳定栏宽），不听 wrap（canvas 改尺寸会回环）
   if (typeof ResizeObserver !== "undefined") {
     const root = wrapRef.value?.parentElement;
     if (root) {
@@ -159,19 +286,29 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  if (paintRaf) cancelAnimationFrame(paintRaf);
+  paintRaf = 0;
   resizeObs?.disconnect();
   window.removeEventListener("resize", paintDebounced);
+  chart?.off("click");
+  clickBound = false;
   chart?.dispose();
   chart = undefined;
 });
 
-watch(currentYear, () => paint());
+watch(currentYear, () => schedulePaint());
 watch(
-  () => dataStore.todoList,
-  () => paint(),
-  { deep: true },
+  () => [props.selectedMonth, props.selectedYear] as const,
+  ([, y]) => {
+    if (y !== currentYear.value) currentYear.value = y;
+    schedulePaint();
+  },
 );
-watch(isMobile, () => nextTick(() => paint()));
+watch(
+  () => dataStore.todoList.length,
+  () => paintDebounced(),
+);
+watch(isMobile, () => nextTick(() => schedulePaint()));
 </script>
 
 <style scoped>
@@ -183,35 +320,37 @@ watch(isMobile, () => nextTick(() => paint()));
   gap: calc(10px * var(--hm-scale, 1));
 }
 
-.year-selector {
+.month-selector {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(16px * var(--hm-scale, 1));
-  padding-top: calc(30px * var(--hm-scale, 1));
+  gap: calc(12px * var(--hm-scale, 1));
+  padding-top: calc(24px * var(--hm-scale, 1));
   flex-shrink: 0;
-  font-size: calc(16px * var(--hm-scale, 1));
 }
 
-.year-selector.is-horizontal {
+.month-nav {
+  display: flex;
   flex-direction: row;
-  padding-top: 0;
+  align-items: center;
   gap: 4px;
 }
 
-.year-text {
+.month-label {
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 1em;
+  font-size: 14px;
   font-weight: 600;
+  letter-spacing: 0.5px;
   color: #24292f;
-  writing-mode: vertical-rl;
-  letter-spacing: 0.12em;
+  min-width: 5.5em;
+  text-align: center;
 }
 
-.year-text.is-horizontal {
-  writing-mode: horizontal-tb;
-  font-size: 14px;
-  letter-spacing: 0.5px;
+.month-label.is-vertical {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.12em;
+  min-width: 0;
+  font-size: calc(14px * var(--hm-scale, 1));
 }
 
 .chart-wrapper {
@@ -278,16 +417,15 @@ watch(isMobile, () => nextTick(() => paint()));
   margin-right: 8px;
 }
 
-.heatmap-top-bar .year-selector.is-horizontal {
+.heatmap-top-bar .month-nav {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   gap: 2px;
 }
 
-.year-text.is-mobile-bar {
+.month-label.is-mobile-bar {
   font-size: 12px;
-  font-weight: 600;
 }
 
 .custom-legend.is-mobile-bar {

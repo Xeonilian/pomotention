@@ -148,7 +148,7 @@ const chartConfig = computed(() => {
     echartsOptions: {
       title: { show: false },
       tooltip: { appendTo: "body", confine: false },
-      grid: { left: 10, right: 10, top: 10, bottom: 10, containLabel: false },
+      grid: { left: 4, right: 4, top: 4, bottom: 4, containLabel: false },
       legend: { show: false },
       xAxis: { ...axisHidden },
       yAxis: dual ? [yAxisBase, { ...yAxisBase, show: false }] : yAxisBase,
@@ -167,44 +167,53 @@ const { isLoading, error } = useChart(
 <style scoped>
 .metric-row {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 6px;
+  /* 左侧 icon+数字固定宽，各行对齐 */
+  grid-template-columns: var(--metric-left-w, 4rem) minmax(0, 1fr);
+  gap: 4px;
   align-items: center;
-  padding: 2px 0;
+  padding: 0;
   background: transparent;
   overflow: hidden;
 }
 
 .metric-left {
+  width: var(--metric-left-w, 4rem);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 1px;
   min-width: 0;
 }
 
 .metric-icon {
-  font-size: 22px;
+  font-size: 15px;
   line-height: 1;
   flex-shrink: 0;
 }
 
 .metric-primary {
+  width: 100%;
   min-width: 0;
+  text-align: center;
 }
 
 .metric-value {
-  font-size: 18px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.15;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .metric-chart {
   min-width: 0;
   width: 100%;
-  height: 88px;
-  min-height: 88px;
+  height: 48px;
+  min-height: 48px;
   position: relative;
   overflow: hidden;
 }
@@ -213,7 +222,7 @@ const { isLoading, error } = useChart(
   width: 100%;
   height: 100%;
   min-width: 1px;
-  min-height: 88px;
+  min-height: 48px;
 }
 
 .chart-state {
@@ -222,7 +231,7 @@ const { isLoading, error } = useChart(
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--color-text-secondary);
   background: rgba(255, 255, 255, 0.55);
   pointer-events: none;
@@ -233,12 +242,17 @@ const { isLoading, error } = useChart(
 }
 
 @media (max-width: 768px) {
-  .metric-chart {
-    height: 72px;
+  .metric-row {
+    padding-right: 12px;
   }
 
-  .metric-value {
-    font-size: 15px;
+  .metric-chart {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .chart-el {
+    min-height: 44px;
   }
 }
 </style>

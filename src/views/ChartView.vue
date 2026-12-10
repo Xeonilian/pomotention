@@ -1,18 +1,25 @@
 <template>
-  <!-- 年热图 → 月切换（常驻）→ 左：专注/生活/收支 | 项目约1/3 | 右展开；各块可设置开关 -->
+  <!-- 年热图 → 项目 | 收支在上、其它图在下 -->
   <div
     class="chart-container"
     :class="{
       'is-mobile': isMobile,
       'has-projects': showProjects,
       'trends-off': showProjects && !showTrendsCol,
+      'charts-only': !showProjects && showTrendsCol,
     }"
   >
+    <!-- 有热图：用热图月份点选；无热图：月导航。二者互斥 -->
     <div v-if="showYear" class="heatmap-block">
-      <HeatmapChart :config="heatmapConfig" />
+      <HeatmapChart
+        :config="heatmapConfig"
+        :selected-year="heatmapYear"
+        :selected-month="heatmapMonth"
+        @select-month="onHeatmapSelectMonth"
+      />
     </div>
 
-    <div class="month-nav" :class="{ 'is-mobile': isMobile }">
+    <div v-else class="month-nav" :class="{ 'is-mobile': isMobile }">
       <n-button class="nav-button" text :size="monthBtnSize" @click="shiftMonth(-1)">
         <template #icon>
           <n-icon><ArrowLeft24Filled /></n-icon>
@@ -27,52 +34,6 @@
     </div>
 
     <div class="month-board">
-      <!-- 三分：左趋势 | 中项目(约1/3、高度不拉满) | 右展开 -->
-      <div v-if="showTrendsCol" class="col col-trends">
-        <section v-if="showFocus" class="chart-section">
-          <header class="chart-section-title">专注</header>
-          <ChartMetricRow metric="pomodoro" kind="pomo" icon="🍅" :date-range="monthRange" />
-          <ChartMetricRow metric="energy" kind="avg-month" icon="⚡" :date-range="monthRange" />
-          <ChartMetricRow metric="reward" kind="avg-month" icon="😀" :date-range="monthRange" />
-        </section>
-
-        <section v-if="showLife" class="chart-section">
-          <header class="chart-section-title">生活</header>
-          <ChartMetricRow
-            icon="💧"
-            :date-range="monthRange"
-            :custom-primary="drinkPrimary"
-            :custom-series="drinkSeries"
-            dual-y
-          />
-          <ChartMetricRow
-            icon="🍚"
-            :date-range="monthRange"
-            :custom-primary="eatPrimary"
-            :custom-series="eatSeries"
-          />
-          <ChartMetricRow
-            icon="😴"
-            :date-range="monthRange"
-            :custom-primary="sleepPrimary"
-            :custom-series="sleepSeries"
-            dual-y
-          />
-          <ChartMetricRow
-            icon="🚪"
-            :date-range="monthRange"
-            :custom-primary="activityPrimary"
-            :custom-series="activitySeries"
-            dual-y
-          />
-        </section>
-
-        <section v-if="showLedger" class="chart-section">
-          <header class="chart-section-title">收支</header>
-          <ChartLedgerBlock :date-range="monthRange" />
-        </section>
-      </div>
-
       <div v-if="showProjects" class="col col-projects">
         <ProjectMonthCheckinGrid
           :day-isos="checkin?.dayIsos ?? []"
@@ -80,9 +41,6 @@
           :selected-id="selectedProjectId"
           @select="onSelectProject"
         />
-      </div>
-
-      <div v-if="showProjects" class="col col-detail">
         <ProjectLongView
           v-if="selectedProjectId != null && selectedLong"
           :title="selectedLong.title"
@@ -90,7 +48,26 @@
           :dots="selectedLong.dots"
           @close="selectedProjectId = null"
         />
-        <div v-else class="detail-placeholder">点项目看长线</div>
+      </div>
+
+      <!-- 右列：收支在上，专注+生活图在下 -->
+      <div v-if="showTrendsCol" class="col col-charts">
+        <section v-if="showLedger" class="chart-section">
+          <ChartLedgerBlock :date-range="monthRange" />
+        </section>
+        <section v-if="showFocus || showLife" class="chart-section chart-section--dense">
+          <template v-if="showFocus">
+            <ChartMetricRow metric="pomodoro" kind="pomo" icon="🍅" :date-range="monthRange" />
+            <ChartMetricRow metric="energy" kind="avg-month" icon="⚡" :date-range="monthRange" />
+            <ChartMetricRow metric="reward" kind="avg-month" icon="😀" :date-range="monthRange" />
+          </template>
+          <template v-if="showLife">
+            <ChartMetricRow icon="💧" :date-range="monthRange" :custom-primary="drinkPrimary" :custom-series="drinkSeries" dual-y />
+            <ChartMetricRow icon="🍚" :date-range="monthRange" :custom-primary="eatPrimary" :custom-series="eatSeries" />
+            <ChartMetricRow icon="😴" :date-range="monthRange" :custom-primary="sleepPrimary" :custom-series="sleepSeries" dual-y />
+            <ChartMetricRow icon="🚪" :date-range="monthRange" :custom-primary="activityPrimary" :custom-series="activitySeries" dual-y />
+          </template>
+        </section>
       </div>
     </div>
   </div>
@@ -108,11 +85,7 @@ import { useProjectStore } from "@/stores/useProjectStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useSyncStore } from "@/stores/useSyncStore";
 import { useTagStore } from "@/stores/useTagStore";
-import {
-  computeMonthCheckin,
-  computeProjectYearDots,
-  type MonthCheckinResult,
-} from "@/services/chart/reviewStatsService";
+import { computeMonthCheckin, computeProjectYearDots, type MonthCheckinResult } from "@/services/chart/reviewStatsService";
 import { useDevice } from "@/composables/platform/useDevice";
 import { buildMonthLifeChartSeries } from "@/services/chart/monthLifeChartSeries";
 import ChartMetricRow from "@/components/chart/ChartMetricRow.vue";
@@ -150,9 +123,7 @@ const monthOffset = ref(0);
 const selectedProjectId = ref<number | null>(null);
 
 const monthRange = computed<DateRange>(() =>
-  monthOffset.value === 0
-    ? { type: "current", unit: "month" }
-    : { type: "offset", unit: "month", value: monthOffset.value },
+  monthOffset.value === 0 ? { type: "current", unit: "month" } : { type: "offset", unit: "month", value: monthOffset.value },
 );
 
 const monthLabel = computed(() => {
@@ -161,10 +132,27 @@ const monthLabel = computed(() => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 });
 
+const heatmapYear = computed(() => {
+  const { start } = getDateRangeBounds(monthRange.value);
+  return new Date(start).getFullYear();
+});
+
+const heatmapMonth = computed(() => {
+  const { start } = getDateRangeBounds(monthRange.value);
+  return new Date(start).getMonth();
+});
+
 function shiftMonth(delta: number) {
   const next = monthOffset.value + delta;
   if (next > 0) return;
   monthOffset.value = next;
+}
+
+function onHeatmapSelectMonth(payload: { year: number; month: number }) {
+  const now = new Date();
+  const offset = (payload.year - now.getFullYear()) * 12 + (payload.month - now.getMonth());
+  if (offset > 0) return;
+  monthOffset.value = offset;
 }
 
 watch(monthOffset, () => {
@@ -326,18 +314,26 @@ const selectedLong = computed(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  gap: 10px 12px;
+  gap: 10px 8px;
   align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  /* 宽屏不再拉满，超出后居中 */
+  max-width: 1100px;
+  margin-inline: auto;
+}
+
+/* 两列：项目 | 收支+其它图 */
+.chart-container.has-projects:not(.trends-off) .month-board {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.5fr);
+}
+
+.chart-container.charts-only .month-board {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* 三分：左 | 中≈1/3 | 右；align-items:start → 项目列不拉满高度 */
-.chart-container.has-projects:not(.trends-off) .month-board {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 33.333%) minmax(0, 1fr);
-}
-
 .chart-container.has-projects.trends-off .month-board {
-  grid-template-columns: minmax(0, 33.333%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .col {
@@ -345,14 +341,12 @@ const selectedLong = computed(() => {
   min-height: 0;
 }
 
-.col-trends {
+.col-charts {
   display: flex;
   flex-direction: column;
   gap: 10px;
   overflow-x: hidden;
   overflow-y: auto;
-  padding-right: 4px;
-  /* 趋势列仍可滚满可用高度 */
   max-height: 100%;
   align-self: stretch;
 }
@@ -362,58 +356,35 @@ const selectedLong = computed(() => {
   flex-direction: column;
   gap: 4px;
   flex-shrink: 0;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--color-background-light-light, #f6f8fa);
+  padding: 0;
+  background: transparent;
   box-sizing: border-box;
 }
 
-.chart-section-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-primary);
-  margin-bottom: 2px;
+/* 7 行挤进一列：更紧 */
+.chart-section--dense {
+  gap: 2px;
 }
 
 .col-projects {
   display: flex;
   flex-direction: column;
-  /* 跟内容高度，不单独撑满竖条 */
+  gap: 8px;
   align-self: start;
   max-height: 100%;
   overflow: auto;
 }
 
-.col-detail {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.detail-placeholder {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  border-radius: 10px;
-  background: var(--color-background-light-light, #f6f8fa);
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  text-align: center;
-}
-
 @media (max-width: 900px) {
   .chart-container {
-    margin: 8px;
+    margin: 6px 2px 0px 4px;
     overflow-x: hidden;
     overflow-y: auto;
   }
 
   .chart-container.has-projects:not(.trends-off) .month-board,
   .chart-container.has-projects.trends-off .month-board,
+  .chart-container.charts-only .month-board,
   .month-board {
     display: flex;
     flex-direction: column;
@@ -434,15 +405,10 @@ const selectedLong = computed(() => {
     order: 1;
   }
 
-  .col-detail {
+  .col-charts {
     order: 2;
-  }
-
-  .col-trends {
-    order: 3;
     overflow: visible;
-    padding-right: 0;
-    padding-bottom: 16px;
+    padding-bottom: 8px;
   }
 }
 </style>

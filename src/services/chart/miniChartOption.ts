@@ -50,8 +50,7 @@ export function buildMiniChartOption(input: {
       itemStyle: s.color ? { color: s.color } : undefined,
       lineStyle: s.type === "line" && s.color ? { color: s.color, width: 1.5 } : undefined,
       smooth: s.type === "line",
-      symbol: "circle",
-      symbolSize: 3,
+      showSymbol: false,
       barMaxWidth: s.barMaxWidth ?? 6,
     })),
   };
@@ -86,5 +85,50 @@ export function buildCategoryStackBarOption(slices: { name: string; value: numbe
       barWidth: "60%",
       emphasis: { focus: "series" as const },
     })),
+  };
+}
+
+/** 紧凑分类圈图（支出/收入各一张） */
+export function buildCategoryDonutOption(
+  slices: { name: string; value: number }[],
+  emptyColor = "#e4e7ec",
+): EChartsOption {
+  const total = slices.reduce((s, x) => s + x.value, 0);
+  if (total <= 0) {
+    return {
+      title: { show: false },
+      tooltip: { show: false },
+      series: [
+        {
+          type: "pie",
+          radius: ["48%", "72%"],
+          silent: true,
+          label: { show: false },
+          labelLine: { show: false },
+          data: [{ value: 1, name: " ", itemStyle: { color: emptyColor } }],
+        },
+      ],
+    };
+  }
+  return {
+    title: { show: false },
+    tooltip: {
+      trigger: "item",
+      appendTo: "body",
+      confine: false,
+      formatter: (p: unknown) => {
+        const item = p as { name?: string; value?: number; percent?: number };
+        return `${item.name ?? ""} ${Number(item.value ?? 0).toFixed(1)} (${Number(item.percent ?? 0).toFixed(0)}%)`;
+      },
+    },
+    series: [
+      {
+        type: "pie",
+        radius: ["48%", "72%"],
+        label: { show: false },
+        labelLine: { show: false },
+        data: slices.map((s) => ({ name: s.name, value: s.value })),
+      },
+    ],
   };
 }

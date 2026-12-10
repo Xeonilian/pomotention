@@ -1,38 +1,37 @@
 <template>
   <div class="checkin-grid">
-    <div class="checkin-header">
-      <span class="checkin-title">项目打卡</span>
-    </div>
-
     <div v-if="!rows.length" class="checkin-empty">本月暂无项目进度</div>
 
     <div v-else class="checkin-scroll">
       <button
-        v-for="row in rows"
+        v-for="row in visibleRows"
         :key="row.projectId"
         type="button"
         class="checkin-row"
         :class="{ 'is-selected': row.projectId === selectedId }"
-        :style="dayRowStyle"
         @click="emit('select', row.projectId)"
       >
-        <span class="checkin-name" :title="row.title">{{ row.title }}</span>
-        <span
-          v-for="(cell, i) in row.cells"
-          :key="dayIsos[i]"
-          class="checkin-dot"
-          :class="`is-${cell}`"
-          :style="dotStyle(row, cell)"
-          :title="`${dayIsos[i]} · ${cellLabel(cell)}`"
-        />
-        <span class="checkin-stats">
-          <template v-if="row.kind === 'cyclic'">
-            {{ row.doneCount }}次
-            <template v-if="row.completionRate != null">
-              · {{ Math.round(row.completionRate * 100) }}%
-            </template>
-          </template>
-          <template v-else>{{ row.doneCount }} 天</template>
+        <span class="checkin-name-cell">
+          <span class="checkin-name" :title="row.title">{{ row.title }}</span>
+          <n-tag v-if="freqLabel(row)" size="tiny" :bordered="false" class="checkin-freq">
+            {{ freqLabel(row) }}
+          </n-tag>
+        </span>
+        <div class="checkin-dots">
+          <div v-for="(line, li) in dotLines" :key="li" class="checkin-dot-line">
+            <span
+              v-for="idx in line"
+              :key="dayIsos[idx]"
+              class="checkin-dot"
+              :class="`is-${row.cells[idx]}`"
+              :style="dotStyle(row, row.cells[idx]!)"
+              :title="`${dayIsos[idx]} · ${cellLabel(row.cells[idx]!)}`"
+            />
+          </div>
+        </div>
+        <span class="checkin-stats" :title="statsTitle(row)">
+          <span class="stat-count">{{ row.doneCount }}</span>
+          <span class="stat-pct">{{ pctText(row) }}</span>
         </span>
       </button>
     </div>
@@ -41,8 +40,21 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { NTag } from "naive-ui";
 import type { CheckinCell, MonthCheckinRow } from "@/services/chart/reviewStatsService";
+import type { RepeatFreq } from "@/services/project/repeatRule";
 import { useTagStore } from "@/stores/useTagStore";
+import { useDevice } from "@/composables/platform/useDevice";
+
+/** 点阵折行：首行最多 15，余下第二行（31 日 → 16） */
+const DOTS_ROW1 = 15;
+
+const FREQ_SHORT: Record<RepeatFreq, string> = {
+  daily: "D",
+  weekly: "W",
+  monthly: "M",
+  yearly: "Y",
+};
 
 const props = defineProps<{
   dayIsos: string[];
@@ -55,10 +67,37 @@ const emit = defineEmits<{
 }>();
 
 const tagStore = useTagStore();
+const { isMobile } = useDevice();
 
-const dayRowStyle = computed(() => ({
-  gridTemplateColumns: `minmax(72px, 0.9fr) repeat(${props.dayIsos.length}, 14px) minmax(64px, 0.7fr)`,
-}));
+/** 选中时只留当前行，其余隐藏 */
+const visibleRows = computed(() => {
+  if (props.selectedId == null) return props.rows;
+  return props.rows.filter((r) => r.projectId === props.selectedId);
+});
+
+function freqLabel(row: MonthCheckinRow): string {
+  if (row.kind !== "cyclic" || !row.freq) return "";
+  return isMobile.value ? FREQ_SHORT[row.freq] : row.freq;
+}
+
+const dotLines = computed(() => {
+  const n = props.dayIsos.length;
+  const all = Array.from({ length: n }, (_, i) => i);
+  // 电脑一排；手机才 15 + 余下
+  if (!isMobile.value || n <= DOTS_ROW1) return [all];
+  return [all.slice(0, DOTS_ROW1), all.slice(DOTS_ROW1)];
+});
+
+/** 仅有周期才显示百分比；无周期留空占位以对齐 */
+function pctText(row: MonthCheckinRow): string {
+  if (row.kind !== "cyclic" || row.completionRate == null) return "";
+  return `${Math.round(row.completionRate * 100)}%`;
+}
+
+function statsTitle(row: MonthCheckinRow): string {
+  const pct = pctText(row);
+  return pct ? `${row.doneCount} ${pct}` : String(row.doneCount);
+}
 
 function colorFor(row: MonthCheckinRow): string {
   if (row.tagId == null) return "rgba(100, 140, 200, 0.85)";
@@ -81,38 +120,41 @@ function cellLabel(cell: CheckinCell): string {
 
 <style scoped>
 .checkin-grid {
+  /* 点阵略收，给名称留宽；统计固定 */
+  --checkin-dot: 10px;
+  --checkin-dot-gap: 2px;
+  --checkin-dots-w: calc(31 * var(--checkin-dot) + 30 * var(--checkin-dot-gap));
+  --checkin-stats-w: 6.5ch;
+  --checkin-name-min: 5.5em;
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
   min-height: 0;
-  padding: 8px 10px;
+  /* 左右 padding 放到行上，选中底色才能与下方展开同宽 */
+  padding: 8px 0;
   border-radius: 10px;
-  background: var(--color-background-light-light, #f6f8fa);
+  background: transparent;
   box-sizing: border-box;
 }
 
-.checkin-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.checkin-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-primary);
+@media (max-width: 900px) {
+  .checkin-grid {
+    --checkin-dot: 12px;
+    --checkin-dots-w: calc(15 * var(--checkin-dot) + 14 * var(--checkin-dot-gap));
+    padding: 6px 0;
+  }
 }
 
 .checkin-empty {
   font-size: 13px;
   color: var(--color-text-secondary);
-  padding: 12px 0;
+  padding: 12px;
 }
 
 .checkin-scroll {
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   min-height: 0;
   flex: 1;
   display: flex;
@@ -122,20 +164,19 @@ function cellLabel(cell: CheckinCell): string {
 
 .checkin-row {
   display: grid;
+  grid-template-columns: minmax(var(--checkin-name-min), 1fr) var(--checkin-dots-w) var(--checkin-stats-w);
   align-items: center;
-  column-gap: 2px;
-  min-width: max-content;
+  column-gap: 6px;
   width: 100%;
-}
-
-.checkin-row {
+  min-width: 0;
   border: none;
   background: transparent;
-  padding: 4px 0;
+  padding: 4px 8px;
   border-radius: 6px;
   cursor: pointer;
   text-align: left;
   color: inherit;
+  box-sizing: border-box;
 }
 
 .checkin-row:hover {
@@ -146,21 +187,57 @@ function cellLabel(cell: CheckinCell): string {
   background: rgba(32, 128, 240, 0.08);
 }
 
+.checkin-name-cell {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .checkin-name {
+  min-width: 0;
+  flex: 1 1 auto;
   font-size: 12px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding-right: 4px;
+}
+
+.checkin-freq {
+  flex-shrink: 0;
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 10px;
+  line-height: 1.2;
+  height: auto;
+  padding: 0 5px;
+  background: transparent !important;
+  color: var(--color-text-secondary);
+}
+
+.checkin-dots {
+  width: var(--checkin-dots-w);
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.checkin-dot-line {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--checkin-dot-gap);
+  width: var(--checkin-dots-w);
 }
 
 .checkin-dot {
-  width: 10px;
-  height: 10px;
+  width: var(--checkin-dot);
+  height: var(--checkin-dot);
+  flex: 0 0 var(--checkin-dot);
   border-radius: 50%;
   box-sizing: border-box;
-  margin: 0 auto;
   border: 1.5px solid transparent;
   background: transparent;
 }
@@ -185,10 +262,22 @@ function cellLabel(cell: CheckinCell): string {
 }
 
 .checkin-stats {
-  font-size: 11px;
-  color: var(--color-text-secondary);
+  width: var(--checkin-stats-w);
+  display: grid;
+  grid-template-columns: 2.5ch 3.5ch;
+  column-gap: 2px;
+  align-items: baseline;
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 13px;
+  color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
-  padding-left: 4px;
+}
+
+.stat-count,
+.stat-pct {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: right;
 }
 </style>
