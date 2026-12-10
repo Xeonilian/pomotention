@@ -60,13 +60,18 @@ describe("LedgerSyncService", () => {
       expect(deletedStub["isUploadable"](createMockLedgerEntry({ deleted: true }))).toBe(true);
     });
 
-    it("删除态且 activity 本机不存在则不进批次（FK 必拒，不再反复撞墙）", () => {
+    it("删除态且 activity 本机不存在：不上传、标 synced、不 warn", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       const missingActivity = new LedgerSyncService(
         () => ledgerListRef.value,
         () => indexMap,
         () => new Map(),
       );
-      expect(missingActivity["isUploadable"](createMockLedgerEntry({ deleted: true }))).toBe(false);
+      const entry = createMockLedgerEntry({ deleted: true, synced: false });
+      expect(missingActivity["isUploadable"](entry)).toBe(false);
+      expect(entry.synced).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
     });
 
     it("未删账本挂在已删 activity 上仍跳过", () => {
