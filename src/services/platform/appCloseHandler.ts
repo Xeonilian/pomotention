@@ -122,6 +122,9 @@ function initDebouncedSyncFunctions() {
         console.error(`❌ [${source}] 上传失败`, error);
         syncStore.isSyncing = false;
       }
+    } else {
+      // 与获焦不同：失焦仅上传；干净则静默跳过，打一句便于本机对照
+      console.log(`💤 [${source}] 无未同步数据，跳过上传`);
     }
   }, 500);
 }
