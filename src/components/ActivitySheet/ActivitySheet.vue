@@ -181,14 +181,12 @@ import { isDayEnergyActivityTitle } from "@/core/dayEnergy";
 import {
   ACTIVITY_QUADRANT_DRAG_END_KEY,
   ACTIVITY_QUADRANT_SOLO_KEY,
-  ACTIVITY_QUADRANT_SORT_KEY,
   applyQuadrantToActivity,
   findQuadrantKeyFromPoint,
   filterActivitiesForQuadrantKey,
   isActivityQuadrantKey,
   syncQuadrantTagsFromPrimaryDue,
   type ActivityQuadrantKey,
-  type ActivitySectionSortKey,
   type QuadrantDragEndPayload,
 } from "@/core/activityQuadrant";
 import { NPopover } from "naive-ui";
@@ -380,10 +378,6 @@ const filterOptions = [
   { label: "预约活动", key: "schedule" },
   { label: "已删活动", key: "deleted" },
 ];
-
-/** 象限模式下列头 + 四列表格共用排序 */
-const quadrantSharedSortKey = ref<ActivitySectionSortKey>("rank");
-provide(ACTIVITY_QUADRANT_SORT_KEY, quadrantSharedSortKey);
 
 function handleQuadrantDragEnd(payload: QuadrantDragEndPayload) {
   if (!settingStore.settings.kanbanQuadrantMode) return;

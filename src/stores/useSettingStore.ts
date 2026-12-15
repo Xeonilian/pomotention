@@ -6,7 +6,7 @@ import { PomodoroDurations, TimerStyleDefaults, ViewType } from "../core/constan
 import { getDefaultPriorityCategoryShowInRank } from "@/core/priorityCategories";
 import { ActivitySectionConfig } from "@/core/types/Activity";
 import { ACTIVITY_QUADRANT_PANEL_WIDTH_PX } from "@/core/constants";
-import type { KanbanQuadrantUiLabels } from "@/core/activityQuadrant";
+import type { ActivitySectionSortKey, KanbanQuadrantUiLabels } from "@/core/activityQuadrant";
 import { DEFAULT_KANBAN_QUADRANT_UI_LABELS } from "@/core/activityQuadrant";
 import { SoundType } from "@/core/sounds";
 import { AiProfile } from "@/core/types/AiProfile";
@@ -27,6 +27,8 @@ export interface GlobalSettings {
   style: typeof TimerStyleDefaults;
   miniModeRefactor: number;
   activityRank: Record<number, number>; // 活动排序：{activityId: rank}
+  /** 活动列表排序：手动 / 到期 / 类型 / 首标签 / 所属项目 */
+  activityListSort: ActivitySectionSortKey;
   collapsedActivityIds: Record<number, boolean>; // 收起的活动父项 ID：{activityId: true}
   /** 看板等活动行标签条：缺省显示，仅在为 false 时隐藏（按 activityId） */
   activityRowTagStripVisible: Record<number, boolean>;
@@ -139,6 +141,7 @@ const defaultSettings: GlobalSettings = {
   style: TimerStyleDefaults,
   miniModeRefactor: 1,
   activityRank: {}, // 默认空对象
+  activityListSort: "rank",
   collapsedActivityIds: {}, // 默认全部展开
   activityRowTagStripVisible: {}, // 默认每行标签条展开显示
   kanbanSetting: [

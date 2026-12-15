@@ -123,8 +123,7 @@
             text
             :color="attachIconColor"
             class="icon-tag project-attach-trigger"
-            :class="{ 'icon-attach--faded': attachIconFaded }"
-            title="归属项目 / 周期规则"
+            :title="attachTitle"
             @click.stop="handleAttachIconClick"
             @pointerdown.stop
             @mousedown.prevent.stop
@@ -336,9 +335,10 @@ import type { Activity } from "@/core/types/Activity";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
+import { useTagStore } from "@/stores/useTagStore";
 import { storeToRefs } from "pinia";
 import { togglePomoType } from "@/services/activity/activityService";
-import { parseRepeatRule } from "@/services/project/repeatRule";
+import { attachHoverTitle, attachRuleIconColor } from "@/services/project/repeatRule";
 import TagRenderer from "../TagSystem/TagRenderer.vue";
 import TagPickerPopover from "../TagSystem/TagPickerPopover.vue";
 import ProjectAttachPopover from "@/components/Project/ProjectAttachPopover.vue";
@@ -411,6 +411,7 @@ const tagSuffixIconHighlight = computed(() => {
 
 // --- Attach（归属项目 / 周期规则） ---
 const projectStore = useProjectStore();
+const tagStore = useTagStore();
 /** 与 SearchProjectRows 同款：Section 级 id，保证同行互斥 */
 const attachPopoverOpen = computed({
   get: () => ctx.attachActivityId.value === props.item.id,
@@ -424,13 +425,23 @@ const attachedProject = computed(() => {
   const pid = props.item.projectId;
   return pid != null ? projectStore.projectById.get(pid) ?? null : null;
 });
-const attachedRule = computed(() => parseRepeatRule(attachedProject.value?.description));
+/** 四态：未归属浅灰；归属无规则黑；有规则但自动关闭橙；有规则且开着蓝 */
+const attachIconColor = computed(() => {
+  if (!attachedProject.value) return "var(--color-text-secondary)";
+  return attachRuleIconColor(attachedProject.value.description);
+});
 
-/** 三态：未归属灰；归属有规则实色蓝；归属无规则淡蓝（opacity 见样式） */
-const attachIconColor = computed(() =>
-  attachedProject.value ? "var(--color-blue)" : "var(--color-text-secondary)",
-);
-const attachIconFaded = computed(() => attachedProject.value != null && attachedRule.value == null);
+/** 有项目名 / 智能标签 / 频次才写具体内容，否则通用提示 */
+const attachTitle = computed(() => {
+  const p = attachedProject.value;
+  const tagName = p?.tagId != null ? tagStore.tagById.get(p.tagId)?.name : null;
+  return attachHoverTitle({
+    projectTitle: p?.title,
+    tagName,
+    description: p?.description,
+    fallback: "归属项目 / 周期规则",
+  });
+});
 
 /** 再按关闭；点别行则切过去（Section 只留一个 id） */
 function handleAttachIconClick() {
@@ -947,11 +958,6 @@ function handlePomoInputTouchCancel() {
 .icon-tag:hover {
   cursor: pointer;
   background-color: var(--color-background-light);
-}
-
-/* Attach 三态之「归属但无规则」：淡蓝 */
-.icon-attach--faded {
-  opacity: 0.35;
 }
 
 .input-min :deep(.n-input-wrapper) {

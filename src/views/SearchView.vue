@@ -119,9 +119,6 @@
           :active-tab-key="activeTabKey ?? null"
           :editing-id="editingProjectId"
           :editing-title="editingTitle"
-          :bind-tag-project-id="bindTagProjectId"
-          :tag-picker-show="tagPickerShow"
-          :tag-search-term="tagSearchTerm"
           :search-query="searchQuery"
           :is-mobile="isMobile"
           :is-dragging="isDragging"
@@ -140,11 +137,7 @@
           @collapse-tree="collapseSubtree"
           @remove="removeProjectById"
           @toggle-month="toggleMonthGroup"
-          @bind-tag="openBindTag"
-          @clear-tag="clearProjectTag"
-          @tag-selected="onBindTagSelected"
-          @update:tag-picker-show="setTagPickerShow"
-          @update:tag-search-term="setTagSearchTerm"
+          @bind-smart-tag="onBindTagSelected"
           @open-activity="onOpenNestedActivity"
           @tag-click="handleTagClick"
           @filter-class="toggleFilterActivityClass"
@@ -254,9 +247,6 @@ const {
   exportableActivities,
   editingProjectId,
   editingTitle,
-  bindTagProjectId,
-  tagPickerShow,
-  tagSearchTerm,
   selectProject,
   toggleExpand,
   createRootProject,
@@ -267,9 +257,7 @@ const {
   commitRename,
   cancelRename,
   toggleMonthGroup,
-  openBindTag,
   onBindTagSelected,
-  clearProjectTag,
   isDragging,
   dragSource,
   hoverTarget,
@@ -348,12 +336,6 @@ function onOpenNestedActivity(row: ActivityRow) {
 
 function setEditingTitle(v: string) {
   editingTitle.value = v;
-}
-function setTagPickerShow(v: boolean) {
-  tagPickerShow.value = v;
-}
-function setTagSearchTerm(v: string) {
-  tagSearchTerm.value = v;
 }
 
 // 标签筛选浮层（#/@）

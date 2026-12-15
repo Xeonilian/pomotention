@@ -23,6 +23,7 @@
       :tag-strip-visible="tagStripVisible"
       @close="show = false"
       @toggle-tag-strip="$emit('toggle-tag-strip')"
+      @bind-smart-tag="$emit('bind-smart-tag', $event)"
     />
   </n-modal>
 
@@ -51,6 +52,7 @@
         :tag-strip-visible="tagStripVisible"
         @close="show = false"
         @toggle-tag-strip="$emit('toggle-tag-strip')"
+        @bind-smart-tag="$emit('bind-smart-tag', $event)"
       />
     </div>
   </n-popover>
@@ -86,6 +88,7 @@ const props = withDefaults(
 
 defineEmits<{
   "toggle-tag-strip": [];
+  "bind-smart-tag": [tagId: number];
 }>();
 
 const centeredPanel = useCenteredPanel();

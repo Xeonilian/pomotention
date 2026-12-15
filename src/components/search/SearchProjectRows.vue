@@ -45,72 +45,17 @@
         @dblclick.stop="onProjectTitleDblClick(item.project.id)"
       >{{ item.project.title }}</span>
 
-      <!-- 手机改名不藏 fn；桌面改名仍藏以免挤输入框 -->
+      <span class="hit-count" :title="'当前筛选命中 ' + item.hitCount">{{ item.hitCount }}</span>
+
+      <!-- 手机改名不藏 fn；桌面改名仍藏以免挤输入框。顺序：attach、按月、升层/收起、删除 -->
       <span v-if="isMobile || editingId !== item.project.id" class="row-actions" @click.stop>
-        <!-- 选中时在按钮群前显示绑定 tag（自绘芯片，避免 n-tag 撑高行） -->
-        <button
-          v-if="selectedId === item.project.id && item.project.tagId != null"
-          type="button"
-          class="project-bound-tag"
-          :style="boundTagChipStyle(item.project.tagId)"
-          :title="boundTagFullName(item.project.tagId)"
-          @click="emit('tag-click', item.project.tagId!)"
-        >
-          {{ boundTagLabel(item.project.tagId) }}
-        </button>
-        <n-button v-if="item.project.parentId != null" text size="tiny" title="升一层" @click="emit('promote', item.project.id)">
-          <template #icon>
-            <n-icon size="16"><FolderArrowUp20Regular /></n-icon>
-          </template>
-        </n-button>
-        <n-button v-if="item.hasChildProjects" text size="tiny" title="收起子树" @click="emit('collapse-tree', item.project.id)">
-          <template #icon>
-            <n-icon size="16"><ArrowCollapseAll20Regular /></n-icon>
-          </template>
-        </n-button>
-        <n-button
-          v-if="!item.hasChildProjects"
-          text
-          size="tiny"
-          :title="item.monthGrouped ? '取消按月' : '按月分组'"
-          :class="{ 'is-on': item.monthGrouped }"
-          @click="emit('toggle-month', item.project.id)"
-        >
-          <template #icon>
-            <n-icon size="16"><CalendarLtr20Regular /></n-icon>
-          </template>
-        </n-button>
-        <n-button v-if="item.project.tagId" text size="tiny" title="清除智能标签" @click="emit('clear-tag', item.project.id)">
-          <template #icon>
-            <n-icon size="16"><TagReset20Regular /></n-icon>
-          </template>
-        </n-button>
-        <TagPickerPopover
-          v-else
-          :show="tagPickerShow && bindTagProjectId === item.project.id"
-          @update:show="onTagPickerShow(item.project.id, $event)"
-          :search-term="tagSearchTerm"
-          @update:search-term="emit('update:tagSearchTerm', $event)"
-          input-mode="internal"
-          placement="bottom-start"
-          :z-index="1100"
-          @select-tag="emit('tag-selected', $event)"
-        >
-          <template #trigger>
-            <n-button text size="tiny" title="绑定智能标签" @click="emit('bind-tag', item.project.id)">
-              <template #icon>
-                <n-icon size="16"><TagSearch20Regular /></n-icon>
-              </template>
-            </n-button>
-          </template>
-        </TagPickerPopover>
-        <!-- 周期规则：与 ActivityRow 后缀同一 Attach 弹层；手机走居中 Modal -->
         <span class="attach-anchor">
           <n-button
             text
             size="tiny"
-            title="周期规则"
+            :title="projectAttachTitle(item.project)"
             class="project-attach-trigger"
+            :style="{ color: attachRuleIconColor(item.project.description) }"
             @click="onAttachToggle(item.project.id)"
           >
             <template #icon>
@@ -123,13 +68,35 @@
             :project-id="item.project.id"
             placement="bottom-start"
             :z-index="1100"
+            @bind-smart-tag="emit('bind-smart-tag', item.project.id, $event)"
           >
             <template #trigger>
               <span class="attach-anchor__trigger"></span>
             </template>
           </ProjectAttachPopover>
         </span>
-        <!-- 桌面锚按钮；手机/窄屏走下方居中 Modal（centeredPanel） -->
+        <n-button
+          v-if="!item.hasChildProjects"
+          text
+          size="tiny"
+          :title="item.monthGrouped ? '取消按月' : '按月分组'"
+          :class="{ 'is-on': item.monthGrouped }"
+          @click="emit('toggle-month', item.project.id)"
+        >
+          <template #icon>
+            <n-icon size="16"><CalendarLtr20Regular /></n-icon>
+          </template>
+        </n-button>
+        <n-button v-if="item.project.parentId != null" text size="tiny" title="升一层" @click="emit('promote', item.project.id)">
+          <template #icon>
+            <n-icon size="16"><FolderArrowUp20Regular /></n-icon>
+          </template>
+        </n-button>
+        <n-button v-if="item.hasChildProjects" text size="tiny" title="收起子树" @click="emit('collapse-tree', item.project.id)">
+          <template #icon>
+            <n-icon size="16"><ArrowCollapseAll20Regular /></n-icon>
+          </template>
+        </n-button>
         <n-popconfirm
           v-if="!centeredPanel"
           positive-text="删除"
@@ -154,8 +121,6 @@
           </template>
         </n-button>
       </span>
-
-      <span class="hit-count" :title="'当前筛选命中 ' + item.hitCount">{{ item.hitCount }}</span>
     </div>
 
     <div
@@ -210,12 +175,9 @@ import {
   FolderArrowUp20Regular,
   ArrowCollapseAll20Regular,
   Delete20Regular,
-  TagSearch20Regular,
-  TagReset20Regular,
   CalendarLtr20Regular,
   Attach20Regular,
 } from "@vicons/fluent";
-import TagPickerPopover from "@/components/TagSystem/TagPickerPopover.vue";
 import ProjectAttachPopover from "@/components/Project/ProjectAttachPopover.vue";
 import SearchActivityRow from "@/components/search/SearchActivityRow.vue";
 import { createTouchScheduledSingleAndDouble } from "@/composables/platform/useTouchScheduledSingleAndDouble";
@@ -224,7 +186,8 @@ import { useTagStore } from "@/stores/useTagStore";
 import type { ProjectTreeRow } from "@/composables/search/useSearchProjects";
 import type { ActivityRow } from "@/composables/search/useSearchFilter";
 import type { SearchDragSource, SearchDropTarget } from "@/composables/search/useSearchProjectDrag";
-import type { CSSProperties } from "vue";
+import { attachHoverTitle, attachRuleIconColor } from "@/services/project/repeatRule";
+import type { Project } from "@/core/types/Project";
 
 const props = defineProps<{
   rows: ProjectTreeRow[];
@@ -233,9 +196,6 @@ const props = defineProps<{
   activeTabKey: string | null;
   editingId: number | null;
   editingTitle: string;
-  bindTagProjectId: number | null;
-  tagPickerShow: boolean;
-  tagSearchTerm: string;
   searchQuery: string;
   isMobile: boolean;
   filterActivityClass?: "T" | "S" | null;
@@ -261,11 +221,7 @@ const emit = defineEmits<{
   "collapse-tree": [id: number];
   remove: [id: number];
   "toggle-month": [id: number];
-  "bind-tag": [id: number];
-  "clear-tag": [id: number];
-  "tag-selected": [tagId: number];
-  "update:tagPickerShow": [v: boolean];
-  "update:tagSearchTerm": [v: string];
+  "bind-smart-tag": [projectId: number, tagId: number];
   "open-activity": [row: ActivityRow];
   "tag-click": [tagId: number];
   "filter-class": [cls: "T" | "S"];
@@ -274,25 +230,6 @@ const emit = defineEmits<{
 
 const centeredPanel = useCenteredPanel();
 const tagStore = useTagStore();
-
-function boundTagFullName(tagId: number): string {
-  return tagStore.tagById.get(tagId)?.name ?? `Tag #${tagId}`;
-}
-
-/** 电脑全名，手机前 3 字 */
-function boundTagLabel(tagId: number): string {
-  const name = boundTagFullName(tagId);
-  if (props.isMobile) return name.slice(0, 3);
-  return name;
-}
-
-function boundTagChipStyle(tagId: number): CSSProperties {
-  const tag = tagStore.tagById.get(tagId);
-  return {
-    color: tag?.color || "var(--color-text-secondary, #666)",
-    backgroundColor: tag?.backgroundColor || "var(--color-background-light, #eee)",
-  };
-}
 
 const removeModalShow = ref(false);
 const removeModalId = ref<number | null>(null);
@@ -316,11 +253,6 @@ function confirmRemove() {
   if (id != null) emit("remove", id);
 }
 
-function onTagPickerShow(projectId: number, open: boolean) {
-  if (open) emit("bind-tag", projectId);
-  else emit("update:tagPickerShow", false);
-}
-
 /** Attach 弹层：本地按行记打开态，不抬给父级 */
 const attachProjectId = ref<number | null>(null);
 
@@ -331,6 +263,17 @@ function onAttachShow(projectId: number, open: boolean) {
 /** 再按同一行 = 关闭 */
 function onAttachToggle(projectId: number) {
   attachProjectId.value = attachProjectId.value === projectId ? null : projectId;
+}
+
+/** 悬停：项目名、智能标签、频次；标题空且无标签无规则时才用通用提示 */
+function projectAttachTitle(project: Project): string {
+  const tagName = project.tagId != null ? tagStore.tagById.get(project.tagId)?.name : null;
+  return attachHoverTitle({
+    projectTitle: project.title,
+    tagName,
+    description: project.description,
+    fallback: "周期规则",
+  });
 }
 
 /** 标题：轻点选中/双触改名；横滑拖；竖滑交给列表；手机仅整理态长按进拖 */
@@ -658,23 +601,6 @@ onBeforeUnmount(detachOutsideRename);
   flex: 0 0 auto;
   align-items: center;
   gap: 0;
-}
-
-.project-bound-tag {
-  flex: 0 0 auto;
-  box-sizing: border-box;
-  height: 16px;
-  max-height: 16px;
-  margin: 0 2px 0 0;
-  padding: 0 4px;
-  border: none;
-  border-radius: 8px;
-  font: 11px/16px Consolas, monospace;
-  white-space: nowrap;
-  max-width: 7em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
 }
 
 .row-actions :deep(.n-button) {
