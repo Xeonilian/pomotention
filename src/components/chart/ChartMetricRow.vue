@@ -36,6 +36,8 @@ export type CustomMetricSeries = {
   /** 与 dateRange 内连续日对齐 */
   data: number[];
   yAxisIndex?: number;
+  /** tooltip：入睡时等用 HH:mm */
+  tooltipFormat?: "hhmm";
 };
 
 const props = defineProps<{
@@ -48,6 +50,8 @@ const props = defineProps<{
   customPrimary?: string;
   customSeries?: CustomMetricSeries[];
   dualY?: boolean;
+  /** 多序列柱图叠加（如吃饭四类） */
+  stacked?: boolean;
 }>();
 
 const dataStore = useDataStore();
@@ -120,6 +124,7 @@ const chartConfig = computed(() => {
       color: s.color,
       chartType: s.type,
       yAxisIndex: s.yAxisIndex,
+      tooltipFormat: s.tooltipFormat,
     }));
   } else if (props.kind === "pomo" && props.metric) {
     metrics = [
@@ -145,6 +150,7 @@ const chartConfig = computed(() => {
     dateRange: props.dateRange,
     timeGranularity: "day",
     showLegend: false,
+    stacked: props.stacked === true,
     echartsOptions: {
       title: { show: false },
       tooltip: { appendTo: "body", confine: false },

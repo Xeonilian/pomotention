@@ -19,8 +19,13 @@ export interface MonthLifeChartSeries {
   dates: string[];
   drinkCount: number[];
   drinkMl: number[];
-  /** 正餐 + 甜食次数（不含水果/补剂） */
-  eatMealDessertCount: number[];
+  /** 吃饭四类日次数（正餐 / 甜点 / 水果 / 补剂） */
+  eatMealCount: number[];
+  eatDessertCount: number[];
+  eatAppleCount: number[];
+  eatSupplementCount: number[];
+  /** 四类合计（主数字均值用） */
+  eatTotalCount: number[];
   /** 入睡时刻（当日小时，含小数；无则 0，图上靠 tooltip） */
   sleepBedHour: number[];
   /** 睡眠时长（小时） */
@@ -29,7 +34,14 @@ export interface MonthLifeChartSeries {
   activityMinutes: number[];
   totals: {
     drinkMl: number;
-    eatMealDessertCount: number;
+    eatTotalCount: number;
+    sleepHours: number;
+    activityMinutes: number;
+  };
+  /** 仅统计当日值 > 0 的日均值（Chart 主数字） */
+  dayAverages: {
+    drinkMl: number;
+    eatTotalCount: number;
     sleepHours: number;
     activityMinutes: number;
   };
@@ -118,7 +130,11 @@ export function buildMonthLifeChartSeries(input: {
   const dates: string[] = [];
   const drinkCount: number[] = [];
   const drinkMl: number[] = [];
-  const eatMealDessertCount: number[] = [];
+  const eatMealCount: number[] = [];
+  const eatDessertCount: number[] = [];
+  const eatAppleCount: number[] = [];
+  const eatSupplementCount: number[] = [];
+  const eatTotalCount: number[] = [];
   const sleepBedHour: number[] = [];
   const sleepHours: number[] = [];
   const activityCount: number[] = [];
@@ -138,12 +154,30 @@ export function buildMonthLifeChartSeries(input: {
     );
 
     const eats = recordsOf(index, taskById, "eat", dayTs);
-    eatMealDessertCount.push(
-      eats.filter((r) => {
-        const c = normalizeEatCourse(r.eatCourse);
-        return c === "meal" || c === "dessert";
-      }).length,
-    );
+    let meal = 0;
+    let dessert = 0;
+    let apple = 0;
+    let supplement = 0;
+    for (const r of eats) {
+      switch (normalizeEatCourse(r.eatCourse)) {
+        case "dessert":
+          dessert++;
+          break;
+        case "apple":
+          apple++;
+          break;
+        case "supplement":
+          supplement++;
+          break;
+        default:
+          meal++;
+      }
+    }
+    eatMealCount.push(meal);
+    eatDessertCount.push(dessert);
+    eatAppleCount.push(apple);
+    eatSupplementCount.push(supplement);
+    eatTotalCount.push(meal + dessert + apple + supplement);
 
     const sleepNearby = mergeLifeRecordsById(
       recordsOf(index, taskById, "sleep", dayTs - DAY_MS),
@@ -163,21 +197,43 @@ export function buildMonthLifeChartSeries(input: {
   }
 
   const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
+  /** 有数据日均值：只对当日值 > 0 的日期求平均 */
+  const avgPositive = (arr: number[]) => {
+    let s = 0;
+    let n = 0;
+    for (const v of arr) {
+      if (v > 0) {
+        s += v;
+        n++;
+      }
+    }
+    return n ? s / n : 0;
+  };
 
   return {
     dates,
     drinkCount,
     drinkMl,
-    eatMealDessertCount,
+    eatMealCount,
+    eatDessertCount,
+    eatAppleCount,
+    eatSupplementCount,
+    eatTotalCount,
     sleepBedHour,
     sleepHours,
     activityCount,
     activityMinutes,
     totals: {
       drinkMl: sum(drinkMl),
-      eatMealDessertCount: sum(eatMealDessertCount),
+      eatTotalCount: sum(eatTotalCount),
       sleepHours: sum(sleepHours),
       activityMinutes: sum(activityMinutes),
+    },
+    dayAverages: {
+      drinkMl: avgPositive(drinkMl),
+      eatTotalCount: avgPositive(eatTotalCount),
+      sleepHours: avgPositive(sleepHours),
+      activityMinutes: avgPositive(activityMinutes),
     },
   };
 }

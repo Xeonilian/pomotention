@@ -63,7 +63,7 @@
           </template>
           <template v-if="showLife">
             <ChartMetricRow icon="💧" :date-range="monthRange" :custom-primary="drinkPrimary" :custom-series="drinkSeries" dual-y />
-            <ChartMetricRow icon="🍚" :date-range="monthRange" :custom-primary="eatPrimary" :custom-series="eatSeries" />
+            <ChartMetricRow icon="🍚" :date-range="monthRange" :custom-primary="eatPrimary" :custom-series="eatSeries" stacked />
             <ChartMetricRow icon="😴" :date-range="monthRange" :custom-primary="sleepPrimary" :custom-series="sleepSeries" dual-y />
             <ChartMetricRow icon="🚪" :date-range="monthRange" :custom-primary="activityPrimary" :custom-series="activitySeries" dual-y />
           </template>
@@ -178,10 +178,11 @@ const lifeSeries = computed(() => {
   });
 });
 
-const drinkPrimary = computed(() => `${(lifeSeries.value.totals.drinkMl / 1000).toFixed(1)}L`);
-const eatPrimary = computed(() => String(lifeSeries.value.totals.eatMealDessertCount));
-const sleepPrimary = computed(() => `${lifeSeries.value.totals.sleepHours.toFixed(1)}h`);
-const activityPrimary = computed(() => `${lifeSeries.value.totals.activityMinutes}min`);
+/** 主数字：有数据日均值（非月合计） */
+const drinkPrimary = computed(() => `${(lifeSeries.value.dayAverages.drinkMl / 1000).toFixed(1)}L`);
+const eatPrimary = computed(() => lifeSeries.value.dayAverages.eatTotalCount.toFixed(1));
+const sleepPrimary = computed(() => `${lifeSeries.value.dayAverages.sleepHours.toFixed(1)}h`);
+const activityPrimary = computed(() => `${Math.round(lifeSeries.value.dayAverages.activityMinutes)}min`);
 
 const drinkSeries = computed<CustomMetricSeries[]>(() => [
   { key: "life_drink_count", label: "次数", type: "bar", color: "#2080f0", data: lifeSeries.value.drinkCount },
@@ -196,17 +197,21 @@ const drinkSeries = computed<CustomMetricSeries[]>(() => [
 ]);
 
 const eatSeries = computed<CustomMetricSeries[]>(() => [
-  {
-    key: "life_eat_meal_dessert",
-    label: "正餐+甜食",
-    type: "bar",
-    color: "#d07050",
-    data: lifeSeries.value.eatMealDessertCount,
-  },
+  { key: "life_eat_meal", label: "正餐", type: "bar", color: "#d07050", data: lifeSeries.value.eatMealCount },
+  { key: "life_eat_dessert", label: "甜点", type: "bar", color: "#e08ab0", data: lifeSeries.value.eatDessertCount },
+  { key: "life_eat_apple", label: "水果", type: "bar", color: "#5aad5a", data: lifeSeries.value.eatAppleCount },
+  { key: "life_eat_supplement", label: "补剂", type: "bar", color: "#7a9cc6", data: lifeSeries.value.eatSupplementCount },
 ]);
 
 const sleepSeries = computed<CustomMetricSeries[]>(() => [
-  { key: "life_sleep_bed", label: "入睡时", type: "line", color: "#8e44ad", data: lifeSeries.value.sleepBedHour },
+  {
+    key: "life_sleep_bed",
+    label: "入睡时",
+    type: "line",
+    color: "#8e44ad",
+    data: lifeSeries.value.sleepBedHour,
+    tooltipFormat: "hhmm",
+  },
   {
     key: "life_sleep_hours",
     label: "时长h",
@@ -323,9 +328,11 @@ const selectedLong = computed(() => {
   margin-inline: auto;
 }
 
-/* 两列：项目 | 收支+其它图 */
+/* 两列：项目 700 | 图表 350 */
 .chart-container.has-projects:not(.trends-off) .month-board {
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.5fr);
+  grid-template-columns: 700px 350px;
+  max-width: 100%;
+  width: max-content;
 }
 
 .chart-container.charts-only .month-board {

@@ -26,6 +26,9 @@ export interface MetricConfig {
 
   /** Y轴索引（用于多Y轴场景） */
   yAxisIndex?: number;
+
+  /** tooltip 数值格式；hhmm = 当日小时小数 → HH:mm（最长睡眠入睡时） */
+  tooltipFormat?: "hhmm";
 }
 
 /**

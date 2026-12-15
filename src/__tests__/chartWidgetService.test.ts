@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { convertToChartData, filterByDateRange, formatChartTooltipValue, generateHeatmapData } from "@/services/chart/chartWidgetService";
+import {
+  convertToChartData,
+  filterByDateRange,
+  formatChartTooltipValue,
+  formatHourFloatAsHhMm,
+  generateHeatmapData,
+} from "@/services/chart/chartWidgetService";
 import { METRICS } from "@/core/types/Metrics";
 import { createChartConfig, DateRangePresets } from "@/core/types/ChartConfig";
 
@@ -259,5 +265,11 @@ describe("chartViewService", () => {
     expect(formatChartTooltipValue(6.666666666666667)).toBe("6.7");
     expect(formatChartTooltipValue(8)).toBe("8");
     expect(formatChartTooltipValue(0)).toBe("0");
+  });
+
+  it("入睡时小时小数格式化为 HH:mm", () => {
+    expect(formatHourFloatAsHhMm(23.5)).toBe("23:30");
+    expect(formatHourFloatAsHhMm(0)).toBe("—");
+    expect(formatHourFloatAsHhMm(22)).toBe("22:00");
   });
 });

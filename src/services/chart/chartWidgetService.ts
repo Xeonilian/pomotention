@@ -183,6 +183,53 @@ export function formatChartTooltipValue(value: unknown): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
+/** 当日小时小数（含分钟）→ HH:mm；无数据（≤0）显示 — */
+export function formatHourFloatAsHhMm(value: unknown): string {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "—";
+  let h = Math.floor(n);
+  let m = Math.round((n - h) * 60);
+  if (m === 60) {
+    h += 1;
+    m = 0;
+  }
+  h = ((h % 24) + 24) % 24;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function formatSeriesTooltipValue(metric: ChartConfig["metrics"][number] | undefined, value: unknown): string {
+  if (metric?.tooltipFormat === "hhmm") return formatHourFloatAsHhMm(value);
+  return formatChartTooltipValue(value);
+}
+
+/** 有 hhmm 等系列格式时用 axis formatter；否则走统一 valueFormatter */
+function buildTooltipValueOption(config: ChartConfig): Record<string, unknown> {
+  const needsSeriesFormat = config.metrics.some((m) => m.tooltipFormat === "hhmm");
+  if (!needsSeriesFormat) {
+    return { valueFormatter: (value: unknown) => formatChartTooltipValue(value) };
+  }
+  return {
+    formatter: (params: unknown) => {
+      const list = (Array.isArray(params) ? params : [params]) as Array<{
+        axisValueLabel?: string;
+        axisValue?: string;
+        marker?: string;
+        seriesName?: string;
+        seriesIndex?: number;
+        value?: unknown;
+      }>;
+      if (!list.length) return "";
+      const head = list[0]?.axisValueLabel ?? list[0]?.axisValue ?? "";
+      const lines = list.map((p) => {
+        const metric = config.metrics[p.seriesIndex ?? -1];
+        const text = formatSeriesTooltipValue(metric, p.value);
+        return `${p.marker ?? ""}${p.seriesName ?? ""} ${text}`;
+      });
+      return [head, ...lines].join("<br/>");
+    },
+  };
+}
+
 /**
  * 生成完整的 ECharts 配置
  */
@@ -203,7 +250,7 @@ export function generateEChartsOption(config: ChartConfig, dataByMetric: Map<Met
       axisPointer: {
         type: config.type === "bar" ? "shadow" : "line",
       },
-      valueFormatter: (value) => formatChartTooltipValue(value),
+      ...buildTooltipValueOption(config),
     },
     legend: {
       show: config.showLegend,

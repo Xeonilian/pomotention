@@ -17,11 +17,7 @@ export type MiniSeries = {
 };
 
 /** 指标行用的紧凑 ECharts option（无轴刻度；tooltip 挂 body） */
-export function buildMiniChartOption(input: {
-  dates: string[];
-  series: MiniSeries[];
-  dualY?: boolean;
-}): EChartsOption {
+export function buildMiniChartOption(input: { dates: string[]; series: MiniSeries[]; dualY?: boolean }): EChartsOption {
   return {
     title: { show: false },
     legend: { show: false },
@@ -89,10 +85,7 @@ export function buildCategoryStackBarOption(slices: { name: string; value: numbe
 }
 
 /** 紧凑分类圈图（支出/收入各一张） */
-export function buildCategoryDonutOption(
-  slices: { name: string; value: number }[],
-  emptyColor = "#e4e7ec",
-): EChartsOption {
+export function buildCategoryDonutOption(slices: { name: string; value: number }[], emptyColor = "#e4e7ec"): EChartsOption {
   const total = slices.reduce((s, x) => s + x.value, 0);
   if (total <= 0) {
     return {
@@ -101,7 +94,8 @@ export function buildCategoryDonutOption(
       series: [
         {
           type: "pie",
-          radius: ["48%", "72%"],
+          // 细环：内径靠近外径；外径尽量贴满格子
+          radius: ["70%", "95%"],
           silent: true,
           label: { show: false },
           labelLine: { show: false },
@@ -118,13 +112,14 @@ export function buildCategoryDonutOption(
       confine: false,
       formatter: (p: unknown) => {
         const item = p as { name?: string; value?: number; percent?: number };
-        return `${item.name ?? ""} ${Number(item.value ?? 0).toFixed(1)} (${Number(item.percent ?? 0).toFixed(0)}%)`;
+        return `${item.name ?? ""} ${Math.round(Number(item.value ?? 0))} (${Number(item.percent ?? 0).toFixed(0)}%)`;
       },
     },
     series: [
       {
         type: "pie",
-        radius: ["48%", "72%"],
+        // 细环 + 大外径
+        radius: ["78%", "96%"],
         label: { show: false },
         labelLine: { show: false },
         data: slices.map((s) => ({ name: s.name, value: s.value })),

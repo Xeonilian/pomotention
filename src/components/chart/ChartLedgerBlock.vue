@@ -8,19 +8,19 @@
     <div class="ledger-stats">
       <div class="ledger-stat ledger-stat--income">
         <span class="ledger-stat__label">收入</span>
-        <span class="ledger-stat__value">+{{ formatLedgerMoney(stats.totalIncome) }}</span>
+        <span class="ledger-stat__value" :style="valueStyle(incomeText)">{{ incomeText }}</span>
       </div>
       <div class="ledger-stat ledger-stat--expense">
         <span class="ledger-stat__label">支出</span>
-        <span class="ledger-stat__value">-{{ formatLedgerMoney(stats.totalExpense) }}</span>
+        <span class="ledger-stat__value" :style="valueStyle(expenseText)">{{ expenseText }}</span>
       </div>
       <div class="ledger-stat">
         <span class="ledger-stat__label">笔数</span>
-        <span class="ledger-stat__value">{{ stats.entryCount }}</span>
+        <span class="ledger-stat__value" :style="valueStyle(String(stats.entryCount))">{{ stats.entryCount }}</span>
       </div>
       <div class="ledger-stat">
         <span class="ledger-stat__label">结余</span>
-        <span class="ledger-stat__value" :class="netClass">{{ netText }}</span>
+        <span class="ledger-stat__value" :class="netClass" :style="valueStyle(netText)">{{ netText }}</span>
       </div>
     </div>
   </div>
@@ -38,8 +38,21 @@ import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { useDataStore } from "@/stores/useDataStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { storeToRefs } from "pinia";
-import { aggregateLedger, formatLedgerMoney } from "@/services/ledger/ledgerQueryService";
+import { aggregateLedger } from "@/services/ledger/ledgerQueryService";
 import { buildCategoryDonutOption } from "@/services/chart/miniChartOption";
+
+/** Chart 收支：整数，不带小数 */
+function formatChartLedgerInt(amount: number): string {
+  return String(Math.round(amount));
+}
+
+/** 位数多则缩小字号（含符号的万级也要完整可见） */
+function valueStyle(text: string): { fontSize: string } {
+  const digits = text.replace(/\D/g, "").length;
+  if (digits >= 7) return { fontSize: "9px" };
+  if (digits >= 5) return { fontSize: "11px" };
+  return { fontSize: "13px" };
+}
 
 echarts.use([PieChart, TooltipComponent, CanvasRenderer]);
 
@@ -78,10 +91,13 @@ const aggregate = computed(() => {
 
 const stats = computed(() => aggregate.value.stats);
 
+const incomeText = computed(() => `+${formatChartLedgerInt(stats.value.totalIncome)}`);
+const expenseText = computed(() => `-${formatChartLedgerInt(stats.value.totalExpense)}`);
+
 const netText = computed(() => {
   const n = stats.value.net;
   const prefix = n > 0 ? "+" : n < 0 ? "-" : "";
-  return `${prefix}${formatLedgerMoney(Math.abs(n))}`;
+  return `${prefix}${formatChartLedgerInt(Math.abs(n))}`;
 });
 
 const netClass = computed(() => {
@@ -166,10 +182,11 @@ watch([expensePieOption, incomePieOption], () => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
-  gap: 6px;
-  flex: 0 0 auto;
+  gap: 4px;
+  flex: 0 0 8.5rem;
+  width: 8.5rem;
   min-width: 8.5rem;
-  max-width: 12rem;
+  max-width: 8.5rem;
   margin-left: auto;
 }
 
@@ -179,7 +196,7 @@ watch([expensePieOption, incomePieOption], () => {
   justify-content: center;
   align-items: flex-end;
   gap: 2px;
-  padding: 6px 8px;
+  padding: 4px 5px;
   min-width: 0;
   border-radius: 8px;
   background: var(--color-background-light-light, #f6f8fa);
@@ -200,10 +217,11 @@ watch([expensePieOption, incomePieOption], () => {
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   white-space: nowrap;
   text-align: right;
   width: 100%;
+  max-width: 100%;
 }
 
 .ledger-stat--income .ledger-stat__value,
