@@ -136,14 +136,20 @@ export function isRepeatOpen(rule: RepeatRule | null, dayIso: string): boolean {
 }
 
 /**
- * Attach 图标：无规则黑；有规则且自动补条关闭为橙；有规则且开着为蓝。
- * 未归属的浅灰由活动行自己判（项目行没有这一态）。
+ * Attach 规则色：无规则黑；有规则但自动补条关 → 橙；有规则且开着 → 蓝。
+ * 活动行：未归属另判浅灰；数据页 Project 行：无智能标签另判浅灰。
  */
 export function attachRuleIconColor(description?: string | null): string {
   const rule = parseRepeatRule(description);
   if (!rule) return "var(--color-text-primary)";
   if (rule.auto === false) return "var(--color-orange)";
   return "var(--color-blue)";
+}
+
+/** 数据页 Project 行 Attach：无智能标签浅灰，有标签再套规则色 */
+export function projectAttachIconColor(description?: string | null, tagId?: number | null): string {
+  if (tagId == null) return "var(--color-text-secondary)";
+  return attachRuleIconColor(description);
 }
 
 /** Attach 悬停：有则拼项目名、智能标签、频次；都没有才用 fallback */

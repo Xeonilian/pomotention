@@ -55,7 +55,7 @@
             size="tiny"
             :title="projectAttachTitle(item.project)"
             class="project-attach-trigger"
-            :style="{ color: attachRuleIconColor(item.project.description) }"
+            :style="{ color: projectAttachIconColor(item.project.description, item.project.tagId) }"
             @click="onAttachToggle(item.project.id)"
           >
             <template #icon>
@@ -186,7 +186,7 @@ import { useTagStore } from "@/stores/useTagStore";
 import type { ProjectTreeRow } from "@/composables/search/useSearchProjects";
 import type { ActivityRow } from "@/composables/search/useSearchFilter";
 import type { SearchDragSource, SearchDropTarget } from "@/composables/search/useSearchProjectDrag";
-import { attachHoverTitle, attachRuleIconColor } from "@/services/project/repeatRule";
+import { attachHoverTitle, projectAttachIconColor } from "@/services/project/repeatRule";
 import type { Project } from "@/core/types/Project";
 
 const props = defineProps<{

@@ -50,10 +50,11 @@
 活动清单行与数据页 Project 行共用同一套 Attach 面板；此处从 **活动行** 进入。
 
 - **入口**：标题右侧 <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">（悬停提示：归属项目 / 周期规则）。
-- **图标色态**
-  - 灰色：尚未归属 Project
-  - 淡蓝：已归属，但该 Project **没有**周期规则
-  - 蓝色：已归属，且已有周期规则
+- **图标色态**（活动行看「有没有归属」；数据页文件夹行另看智能标签，见 [数据查看 · 周期规则](./search.md#周期规则与完成)）
+  - 浅灰：尚未归属 Project
+  - 黑色：已归属，但该 Project **没有**周期规则
+  - 橙色：已归属且有规则，但 **自动补条关闭**
+  - 蓝色：已归属且有规则，自动补条开启
 - **未归属**：打开选择器，搜索已有文件夹或回车新建；选中即写入归属。新建 / 选中后 **不会** 立刻建规则，需再点「+ 添加周期规则」。
 - **已归属**：面板顶部显示所属 Project；可配置周期规则、解绑归属；右侧 <img src="/icons/Tag16Regular.svg" width="18" style="display:inline-block;vertical-align:middle;margin:0;"> 可显示 / 隐藏本行标签条；标题旁可绑智能标签（仅 Activity 入口）。
 - **周期规则（摘要）**：规则挂在 Project 上；打开 App 且命中日时，幂等补一条根 Activity（主到期=今天）。无规则时先看到「+ 添加周期规则」。字段含类型（Todo / Sche.）、名称、Every / 星期、From / To、自动补条开关与 Next 预览。完整说明见 [数据查看 · 周期规则](./search.md#周期规则与完成)。

@@ -5,6 +5,7 @@ import {
   isRepeatOpen,
   compareProjectsBySelectorOrder,
   attachRuleIconColor,
+  projectAttachIconColor,
   attachHoverTitle,
   isRepeatDueOn,
   nextRepeatDueOn,
@@ -172,6 +173,15 @@ describe("attachRuleIconColor", () => {
     expect(attachRuleIconColor(undefined)).toBe("var(--color-text-primary)");
     expect(attachRuleIconColor('{"start":"2026-11-01","freq":"daily","auto":false}')).toBe("var(--color-orange)");
     expect(attachRuleIconColor('{"start":"2026-11-01","freq":"daily"}')).toBe("var(--color-blue)");
+  });
+});
+
+describe("projectAttachIconColor", () => {
+  it("无智能标签浅灰；有标签再套规则色", () => {
+    expect(projectAttachIconColor('{"start":"2026-11-01","freq":"daily"}', null)).toBe("var(--color-text-secondary)");
+    expect(projectAttachIconColor(undefined, 12)).toBe("var(--color-text-primary)");
+    expect(projectAttachIconColor('{"start":"2026-11-01","freq":"daily","auto":false}', 12)).toBe("var(--color-orange)");
+    expect(projectAttachIconColor('{"start":"2026-11-01","freq":"daily"}', 12)).toBe("var(--color-blue)");
   });
 });
 
