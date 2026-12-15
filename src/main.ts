@@ -6,6 +6,7 @@ import { createApp, h, reactive } from "vue";
 import { createPinia } from "pinia";
 import piniaPluginPersistedstate from "pinia-plugin-persistedstate"; // 持久化插件
 import { useTimerStore } from "./stores/useTimerStore";
+import { resumeSharedAudioAfterForegroundAsync } from "./core/sounds";
 import router from "./router";
 import { NConfigProvider } from "naive-ui";
 import { zhCN, dateZhCN } from "naive-ui";
@@ -60,6 +61,8 @@ requestAnimationFrame(() => {
   requestAnimationFrame(() => {
     bootMark("reconcile");
     useTimerStore().reconcilePhaseFromWallClock();
+    // 从帮助整页返回：计时已 hydrate，但 HTML 白噪音需补起（pageshow 常早于监听注册）
+    void resumeSharedAudioAfterForegroundAsync();
   });
 });
 // PWA Service Worker 注册与更新提示见 PwaUpdateNotifier.vue（避免重复注册）
