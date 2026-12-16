@@ -204,7 +204,7 @@
 
 <script setup lang="ts">
 // ------------------------ 导入依赖 ------------------------
-import { ref, onMounted, onUnmounted, computed, defineAsyncComponent, provide, watch } from "vue";
+import { ref, onMounted, onUnmounted, computed, defineAsyncComponent, provide, watch, nextTick } from "vue";
 import { storeToRefs } from "pinia";
 import { onBeforeRouteLeave, useRoute } from "vue-router";
 
@@ -813,10 +813,37 @@ function onDeleteActivity(id: number | null | undefined) {
       deletedActivity.lastModified = Date.now();
     }
 
-    activeId.value = null;
-    selectedTaskId.value = null;
+    // 删后焦点：同下标（原下一行）；若删的是末行则落到新末行（原 -2）
+    const beforeIds: number[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(".activity-row[data-row-id]")) {
+      const n = Number(el.dataset.rowId);
+      if (Number.isFinite(n)) beforeIds.push(n);
+    }
+    const deletedIndex = beforeIds.indexOf(id);
+
     selectedRowId.value = null;
-    selectedActivityId.value = null;
+    void nextTick(() => {
+      const afterIds: number[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(".activity-row[data-row-id]")) {
+        const n = Number(el.dataset.rowId);
+        if (Number.isFinite(n)) afterIds.push(n);
+      }
+      const focusId =
+        afterIds.length === 0
+          ? null
+          : deletedIndex >= 0 && deletedIndex < afterIds.length
+            ? afterIds[deletedIndex]!
+            : afterIds[afterIds.length - 1]!;
+      if (focusId != null) {
+        activeId.value = focusId;
+        selectedActivityId.value = focusId;
+        selectedTaskId.value = activityById.value.get(focusId)?.taskId ?? null;
+      } else {
+        activeId.value = null;
+        selectedActivityId.value = null;
+        selectedTaskId.value = null;
+      }
+    });
     saveAllDebounced();
   }
 }
