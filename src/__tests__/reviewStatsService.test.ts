@@ -188,20 +188,23 @@ describe("规则 P：应到/实到/缺勤", () => {
 });
 
 describe("月本打卡 computeMonthCheckin", () => {
-  it("有周期：按 Todo 落日涂色；结案也上榜", () => {
+  it("有周期：T 按 Todo.id 日、S 按 dueRange；结案也上榜；不用 Activity.dueDate", () => {
     const p = proj({
       id: 1,
       title: "健身",
       status: "done",
       description: '{"start":"2026-11-20","freq":"daily"}',
     });
-    const a23 = act({ id: 10, projectId: 1, dueDate: ts("2026-11-23") });
-    const a25 = act({ id: 11, projectId: 1, dueDate: ts("2026-11-25") });
-    // 到期日故意错开，落日以 doneTime 为准
-    const todos = [
-      todo({ activityId: 10, status: "done", doneTime: ts("2026-11-23") }),
-      todo({ activityId: 11, status: "done", doneTime: ts("2026-11-25") }),
-    ];
+    // dueDate 故意错开到 20，落日应跟 Todo.id=23
+    const a23 = act({ id: 10, projectId: 1, dueDate: ts("2026-11-20"), status: "done" });
+    const a25 = act({
+      id: 11,
+      projectId: 1,
+      class: "S",
+      dueRange: [ts("2026-11-25"), "30"],
+      status: "done",
+    });
+    const todos = [todo({ id: ts("2026-11-23"), activityId: 10, status: "done" })];
     const result = computeMonthCheckin({
       activities: [a23, a25],
       todos,
@@ -213,24 +216,28 @@ describe("月本打卡 computeMonthCheckin", () => {
     expect(result.rows).toHaveLength(1);
     const row = result.rows[0];
     expect(row.kind).toBe("cyclic");
-    expect(row.cells[0]).toBe("done"); // 23
+    expect(row.cells[0]).toBe("done"); // 23 T via todo.id
     expect(row.cells[1]).toBe("miss"); // 24
-    expect(row.cells[2]).toBe("done"); // 25
+    expect(row.cells[2]).toBe("done"); // 25 S
     expect(row.doneCount).toBe(2);
     expect(row.expectedCount).toBe(8);
     expect(row.completionRate).toBeCloseTo(2 / 8);
   });
 
-  it("无周期：按完成 Todo 落日；无 Todo 不上榜", () => {
+  it("无周期：T 需 Todo.id 日；无 done / 无 Todo 不上榜", () => {
     const plain = proj({ id: 2, title: "写书" });
     const empty = proj({ id: 3, title: "空项目" });
-    const a = act({ id: 20, projectId: 2, dueDate: ts("2026-11-20") });
+    const activities = [
+      act({ id: 20, projectId: 2, dueDate: ts("2026-11-20"), status: "done" }),
+      act({ id: 21, projectId: 2, dueDate: ts("2026-11-20"), status: "done" }),
+      act({ id: 22, projectId: 3, dueDate: ts("2026-11-24"), status: "ongoing" }),
+    ];
     const todos = [
-      todo({ activityId: 20, status: "done", doneTime: ts("2026-11-24") }),
-      todo({ activityId: 20, status: "done", doneTime: ts("2026-11-26") }),
+      todo({ id: ts("2026-11-24"), activityId: 20, status: "done" }),
+      todo({ id: ts("2026-11-26"), activityId: 21, status: "done" }),
     ];
     const result = computeMonthCheckin({
-      activities: [a],
+      activities,
       todos,
       projects: [plain, empty],
       range: RANGE,
@@ -246,15 +253,25 @@ describe("月本打卡 computeMonthCheckin", () => {
 });
 
 describe("长线 computeProjectYearDots", () => {
-  it("按完成 Todo 落日有点", () => {
+  it("T 按 Todo.id、S 按 dueRange；ongoing 无点", () => {
     const p = proj({ id: 1, title: "健身", description: '{"start":"2026-01-01","freq":"weekly","weekdays":[1]}' });
-    const a = act({ id: 30, projectId: 1, dueDate: ts("2026-11-20") });
+    const activities = [
+      act({ id: 30, projectId: 1, dueDate: ts("2026-11-20"), status: "done" }),
+      act({
+        id: 31,
+        projectId: 1,
+        class: "S",
+        dueRange: [ts("2026-11-25"), "60"],
+        status: "done",
+      }),
+      act({ id: 32, projectId: 1, dueDate: ts("2026-11-24"), status: "ongoing" }),
+    ];
     const todos = [
-      todo({ activityId: 30, status: "done", doneTime: ts("2026-11-23") }),
-      todo({ activityId: 30, status: "ongoing", dueDate: ts("2026-11-24") }),
+      todo({ id: ts("2026-11-23"), activityId: 30, status: "done" }),
+      todo({ id: ts("2026-11-24"), activityId: 32, status: "ongoing" }),
     ];
     const dots = computeProjectYearDots({
-      activities: [a],
+      activities,
       todos,
       project: p,
       yearStartIso: "2026-11-20",
@@ -262,5 +279,6 @@ describe("长线 computeProjectYearDots", () => {
     });
     expect(dots.find((d) => d.iso === "2026-11-23")?.done).toBe(true);
     expect(dots.find((d) => d.iso === "2026-11-24")?.done).toBe(false);
+    expect(dots.find((d) => d.iso === "2026-11-25")?.done).toBe(true);
   });
 });

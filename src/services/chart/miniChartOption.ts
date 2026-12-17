@@ -94,8 +94,8 @@ export function buildCategoryDonutOption(slices: { name: string; value: number }
       series: [
         {
           type: "pie",
-          // 细环：内径靠近外径；外径尽量贴满格子
-          radius: ["70%", "95%"],
+          // 细环；外径留余量给邻格间距与 hover
+          radius: ["70%", "90%"],
           silent: true,
           label: { show: false },
           labelLine: { show: false },
@@ -118,11 +118,12 @@ export function buildCategoryDonutOption(slices: { name: string; value: number }
     series: [
       {
         type: "pie",
-        // 细环 + 大外径
-        radius: ["78%", "96%"],
+        // 细环；外径留白，hover 放大不被裁切
+        radius: ["72%", "88%"],
         label: { show: false },
         labelLine: { show: false },
         data: slices.map((s) => ({ name: s.name, value: s.value })),
+        emphasis: { scale: true, scaleSize: 6 },
       },
     ],
   };

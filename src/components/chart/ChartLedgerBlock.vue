@@ -1,27 +1,63 @@
 <template>
   <div class="ledger-block">
-    <div class="ledger-pies">
-      <div ref="expensePieRef" class="ledger-pie" title="支出分类"></div>
-      <div ref="incomePieRef" class="ledger-pie" title="收入分类"></div>
+    <div class="ledger-charts-row">
+      <div class="ledger-pies">
+        <div ref="expensePieRef" class="ledger-pie" title="支出分类"></div>
+        <div ref="incomePieRef" class="ledger-pie" title="收入分类"></div>
+      </div>
+
+      <div class="ledger-stats">
+        <div class="ledger-stat ledger-stat--income" title="收入">
+          <span class="ledger-stat__value" :style="valueStyle(incomeText)">{{ incomeText }}</span>
+        </div>
+        <div class="ledger-stat ledger-stat--expense" title="支出">
+          <span class="ledger-stat__value" :style="valueStyle(expenseText)">{{ expenseText }}</span>
+        </div>
+        <div class="ledger-stat" title="结余">
+          <span class="ledger-stat__value" :class="netClass" :style="valueStyle(netText)">{{ netText }}</span>
+        </div>
+        <div class="ledger-stat" title="笔数">
+          <span class="ledger-stat__value" :style="valueStyle(String(stats.entryCount))">{{ stats.entryCount }}</span>
+        </div>
+      </div>
     </div>
 
-    <div class="ledger-stats">
-      <div class="ledger-stat ledger-stat--income">
-        <span class="ledger-stat__label">收入</span>
-        <span class="ledger-stat__value" :style="valueStyle(incomeText)">{{ incomeText }}</span>
-      </div>
-      <div class="ledger-stat ledger-stat--expense">
-        <span class="ledger-stat__label">支出</span>
-        <span class="ledger-stat__value" :style="valueStyle(expenseText)">{{ expenseText }}</span>
-      </div>
-      <div class="ledger-stat">
-        <span class="ledger-stat__label">笔数</span>
-        <span class="ledger-stat__value" :style="valueStyle(String(stats.entryCount))">{{ stats.entryCount }}</span>
-      </div>
-      <div class="ledger-stat">
-        <span class="ledger-stat__label">结余</span>
-        <span class="ledger-stat__value" :class="netClass" :style="valueStyle(netText)">{{ netText }}</span>
-      </div>
+    <!-- 仅无 P 布局时展示明细（与按月统计表同构，只读） -->
+    <div v-if="showEntries" class="ledger-table-wrap">
+      <table class="ledger-table">
+        <colgroup>
+          <col class="ledger-table__col-date" />
+          <col class="ledger-table__col-tags" />
+          <col />
+          <col class="ledger-table__col-amount" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="ledger-table__col-date">日期</th>
+            <th class="ledger-table__col-tags">分类</th>
+            <th>备注</th>
+            <th class="ledger-table__col-amount">金额</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in tableRows" :key="row.id">
+            <td class="ledger-table__col-date">{{ formatRowDate(row.recordedAt) }}</td>
+            <td class="ledger-table__col-tags" :title="row.categoryLabels.join(' ')">
+              {{ row.categoryLabels.join(" ") }}
+            </td>
+            <td class="ledger-table__memo" :title="row.memo || ''">{{ row.memo || "" }}</td>
+            <td
+              class="ledger-table__col-amount"
+              :class="row.direction === 'income' ? 'is-income' : 'is-expense'"
+            >
+              {{ formatRowAmount(row) }}
+            </td>
+          </tr>
+          <tr v-if="tableRows.length === 0">
+            <td colspan="4" class="ledger-table__empty">本月无收支</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </template>
@@ -38,7 +74,11 @@ import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { useDataStore } from "@/stores/useDataStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { storeToRefs } from "pinia";
-import { aggregateLedger } from "@/services/ledger/ledgerQueryService";
+import {
+  aggregateLedger,
+  formatLedgerMoney,
+  type LedgerTableRow,
+} from "@/services/ledger/ledgerQueryService";
 import { buildCategoryDonutOption } from "@/services/chart/miniChartOption";
 
 /** Chart 收支：整数，不带小数 */
@@ -54,11 +94,28 @@ function valueStyle(text: string): { fontSize: string } {
   return { fontSize: "13px" };
 }
 
+function formatRowDate(ts: number): string {
+  const d = new Date(ts);
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${mm}-${dd}`;
+}
+
+function formatRowAmount(row: LedgerTableRow): string {
+  const sign = row.direction === "income" ? "+" : "-";
+  return `${sign}${formatLedgerMoney(row.amount)}`;
+}
+
 echarts.use([PieChart, TooltipComponent, CanvasRenderer]);
 
-const props = defineProps<{
-  dateRange: DateRange;
-}>();
+const props = withDefaults(
+  defineProps<{
+    dateRange: DateRange;
+    /** 无 P 时才展开每笔明细 */
+    showEntries?: boolean;
+  }>(),
+  { showEntries: false },
+);
 
 const dataStore = useDataStore();
 const tagStore = useTagStore();
@@ -90,6 +147,7 @@ const aggregate = computed(() => {
 });
 
 const stats = computed(() => aggregate.value.stats);
+const tableRows = computed(() => aggregate.value.tableRows);
 
 const incomeText = computed(() => `+${formatChartLedgerInt(stats.value.totalIncome)}`);
 const expenseText = computed(() => `-${formatChartLedgerInt(stats.value.totalExpense)}`);
@@ -160,55 +218,63 @@ onUnmounted(() => {
   incomeChart.value?.dispose();
 });
 
-watch([expensePieOption, incomePieOption], () => {
-  syncPies();
-}, { deep: true });
+watch(
+  [expensePieOption, incomePieOption],
+  () => {
+    syncPies();
+  },
+  { deep: true },
+);
 </script>
 
 <style scoped>
 .ledger-block {
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ledger-charts-row {
+  display: flex;
   flex-direction: row;
-  align-items: stretch;
+  align-items: center;
   gap: 8px;
   min-width: 0;
   width: 100%;
-  /* 左侧留空，不贴列边 */
-  padding-left: 12px;
+  padding-left: 4px;
   box-sizing: border-box;
 }
 
 .ledger-stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(4, 1fr);
   gap: 4px;
-  flex: 0 0 8.5rem;
-  width: 8.5rem;
-  min-width: 8.5rem;
-  max-width: 8.5rem;
+
+  width: 3.75rem;
+  min-width: 3.75rem;
+  max-width: 3.75rem;
+  height: 108px;
   margin-left: auto;
+  margin-top: 12px;
+  box-sizing: border-box;
 }
 
 .ledger-stat {
   display: flex;
-  flex-direction: column;
   justify-content: center;
-  align-items: flex-end;
-  gap: 2px;
-  padding: 4px 5px;
+  align-items: center;
+  padding: 2px 5px;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   border-radius: 8px;
   background: var(--color-background-light-light, #f6f8fa);
   box-sizing: border-box;
-}
-
-.ledger-stat__label {
-  font-size: 10px;
-  color: var(--color-text-secondary);
-  line-height: 1.2;
-  text-align: right;
-  width: 100%;
+  cursor: default;
 }
 
 .ledger-stat__value {
@@ -225,28 +291,98 @@ watch([expensePieOption, incomePieOption], () => {
 }
 
 .ledger-stat--income .ledger-stat__value,
-.ledger-stat__value.is-income {
+.ledger-stat__value.is-income,
+.ledger-table__col-amount.is-income {
   color: var(--color-green, #67c23a);
 }
 
 .ledger-stat--expense .ledger-stat__value,
-.ledger-stat__value.is-expense {
+.ledger-stat__value.is-expense,
+.ledger-table__col-amount.is-expense {
   color: var(--color-red, #f56c6c);
 }
 
 .ledger-pies {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 10px;
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 132px;
-  height: 132px;
+  min-height: 108px;
+  height: 108px;
+  margin-top: -6px;
 }
 
 .ledger-pie {
   width: 100%;
   height: 100%;
   min-width: 0;
+}
+
+.ledger-table-wrap {
+  min-width: 0;
+  max-height: min(420px, 50vh);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.ledger-table th,
+.ledger-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--color-border, #eaeef2);
+  text-align: left;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-table th {
+  color: var(--color-text-secondary, #666);
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  background: var(--color-background, #fff);
+  z-index: 1;
+}
+
+.ledger-table__col-date {
+  width: 3.25rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ledger-table__col-tags {
+  width: 28%;
+}
+
+.ledger-table__col-amount {
+  width: 4.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.ledger-table th.ledger-table__col-amount,
+.ledger-table td.ledger-table__col-amount {
+  text-align: right;
+}
+
+.ledger-table__memo {
+  min-width: 0;
+}
+
+.ledger-table__empty {
+  text-align: center;
+  color: var(--color-text-secondary, #999);
+  padding: 12px 6px;
 }
 </style>

@@ -51,7 +51,8 @@ export function convertToChartData(dataByMetric: Map<MetricName, Map<DateString,
       data: xAxis.map((date) => data.get(date) || 0),
       color: metricConfig.color || metricDef?.defaultColor || "#909399",
       smooth: seriesType === "line",
-      stack: config.stacked ? "total" : undefined,
+      // 堆叠只作用于柱；折线（如时长）不进 stack，避免 dualY 被拉歪
+      stack: config.stacked && seriesType === "bar" ? "total" : undefined,
       yAxisIndex: metricConfig.yAxisIndex,
       // 纯 bar 且全 0 时否则画布空白；给 2px 占位
       barMinHeight: seriesType === "bar" ? 2 : undefined,

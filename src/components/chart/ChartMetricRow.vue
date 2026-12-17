@@ -1,7 +1,17 @@
 <template>
   <div class="metric-row">
     <div class="metric-left">
-      <span v-if="icon" class="metric-icon">{{ icon }}</span>
+      <n-button
+        v-if="icon"
+        secondary
+        size="tiny"
+        class="metric-icon"
+        :type="iconActive ? 'primary' : 'default'"
+        :title="iconActive ? '收起明细' : '展开本月明细'"
+        @click="emit('icon-click')"
+      >
+        {{ icon }}
+      </n-button>
       <div class="metric-primary">
         <div class="metric-value">{{ primaryDisplay }}</div>
       </div>
@@ -18,9 +28,10 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { NButton } from "naive-ui";
 import { useChart } from "@/composables/chart/useChart";
 import { useDataStore } from "@/stores/useDataStore";
-import { METRICS, METRIC_DEFINITIONS } from "@/core/types/Metrics";
+import { METRIC_DEFINITIONS } from "@/core/types/Metrics";
 import { createChartConfig, getDateRangeBounds, type DateRange, type MetricConfig } from "@/core/types/ChartConfig";
 import type { DateString, MetricName } from "@/core/types/Chart";
 import { getDateKey } from "@/core/utils";
@@ -52,6 +63,12 @@ const props = defineProps<{
   dualY?: boolean;
   /** 多序列柱图叠加（如吃饭四类） */
   stacked?: boolean;
+  /** icon 处于展开态（复盘明细） */
+  iconActive?: boolean;
+}>();
+
+const emit = defineEmits<{
+  "icon-click": [];
 }>();
 
 const dataStore = useDataStore();
@@ -111,10 +128,7 @@ const customData = computed(() => {
 });
 
 const chartConfig = computed(() => {
-  const dual =
-    props.dualY ||
-    props.kind === "pomo" ||
-    (props.customSeries?.some((s) => (s.yAxisIndex ?? 0) > 0) ?? false);
+  const dual = props.dualY || (props.customSeries?.some((s) => (s.yAxisIndex ?? 0) > 0) ?? false);
 
   let metrics: (MetricName | MetricConfig)[];
   if (isCustom.value && props.customSeries) {
@@ -126,14 +140,10 @@ const chartConfig = computed(() => {
       yAxisIndex: s.yAxisIndex,
       tooltipFormat: s.tooltipFormat,
     }));
-  } else if (props.kind === "pomo" && props.metric) {
-    metrics = [
-      { name: props.metric },
-      { name: METRICS.INTERRUPTION_INTERNAL, yAxisIndex: 1 },
-      { name: METRICS.INTERRUPTION_EXTERNAL, yAxisIndex: 1 },
-    ];
+  } else if (props.metric) {
+    metrics = [props.metric];
   } else {
-    metrics = [props.metric!];
+    metrics = [];
   }
 
   // 全 0 时 bar 会缩成看不见：轴至少撑到 1，与有折线占位的行一致
@@ -188,7 +198,8 @@ const { isLoading, error } = useChart(
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
+  /* icon 与统计数字留空，避免贴死 */
+  gap: 6px;
   min-width: 0;
 }
 
@@ -196,6 +207,9 @@ const { isLoading, error } = useChart(
   font-size: 15px;
   line-height: 1;
   flex-shrink: 0;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
 }
 
 .metric-primary {

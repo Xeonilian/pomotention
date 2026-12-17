@@ -41,21 +41,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { NButton, NIcon } from "naive-ui";
-import {
-  CaretLeft16Filled,
-  CaretRight16Filled,
-  CaretUp20Filled,
-  CaretDown20Filled,
-} from "@vicons/fluent";
+import { CaretLeft16Filled, CaretRight16Filled, CaretUp20Filled, CaretDown20Filled } from "@vicons/fluent";
 import * as echarts from "echarts/core";
+import type { ECElementEvent } from "echarts/core";
 import { HeatmapChart as EHeatmap } from "echarts/charts";
-import {
-  TooltipComponent,
-  VisualMapComponent,
-  CalendarComponent,
-  GridComponent,
-  GraphicComponent,
-} from "echarts/components";
+import { TooltipComponent, VisualMapComponent, CalendarComponent, GridComponent, GraphicComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import { debounce } from "@/core/utils";
 import { useDataStore } from "@/stores/useDataStore";
@@ -78,15 +68,7 @@ import {
   yearHeatmapData,
 } from "@/services/chart/heatmapCalendarChart";
 
-echarts.use([
-  EHeatmap,
-  TooltipComponent,
-  VisualMapComponent,
-  CalendarComponent,
-  GridComponent,
-  GraphicComponent,
-  CanvasRenderer,
-]);
+echarts.use([EHeatmap, TooltipComponent, VisualMapComponent, CalendarComponent, GridComponent, GraphicComponent, CanvasRenderer]);
 
 const props = defineProps<{
   config: { title: string; metricName: string };
@@ -127,9 +109,18 @@ let lastPaintKey = "";
 let paintRaf = 0;
 let clickBound = false;
 
+/** 优先用热图槽自身分配宽（H|L 同行时已扣掉收支列） */
 function measureRootWidth(): number {
-  const root = wrapRef.value?.parentElement;
-  return root?.clientWidth || wrapRef.value?.clientWidth || 0;
+  const el = wrapRef.value;
+  if (!el) return 0;
+  const slot = el.closest(".heatmap-block") as HTMLElement | null;
+  if (slot && slot.clientWidth > 0) return slot.clientWidth;
+  const top = el.closest(".chart-top") as HTMLElement | null;
+  if (top && top.clientWidth > 0) return top.clientWidth;
+  const container = el.closest(".chart-container") as HTMLElement | null;
+  if (container && container.clientWidth > 0) return container.clientWidth;
+  const root = el.parentElement;
+  return root?.clientWidth || el.clientWidth || 0;
 }
 
 function ensureChart(width: number, height: number): boolean {
@@ -150,18 +141,12 @@ function emitMonth(year: number, month: number) {
 function bindChartClicks() {
   if (!chart || clickBound) return;
   clickBound = true;
-  chart.on("click", (params: {
-    componentType?: string;
-    componentSubType?: string;
-    targetType?: string;
-    dataIndex?: number;
-    data?: [string, number] | [number, number, number];
-    info?: number;
-  }) => {
+  chart.on("click", (params: ECElementEvent) => {
     const year = currentYear.value;
+    const info = (params as ECElementEvent & { info?: unknown }).info;
     // 周历：点月份 graphic
-    if (params.componentType === "graphic" && typeof params.info === "number") {
-      emitMonth(year, params.info);
+    if (params.componentType === "graphic" && typeof info === "number") {
+      emitMonth(year, info);
       return;
     }
     // 14 天列：点顶栏月份字母
@@ -171,34 +156,32 @@ function bindChartClicks() {
       return;
     }
     // 点格子：按日期进月
-    if (params.componentType === "series" && params.data) {
-      const d = params.data;
+    if (params.componentType === "series" && Array.isArray(params.data)) {
+      const d = params.data as unknown[];
       if (typeof d[0] === "string") {
-        const iso = d[0] as string;
-        const month = Number(iso.slice(5, 7)) - 1;
+        const month = Number(d[0].slice(5, 7)) - 1;
         if (month >= 0 && month <= 11) emitMonth(year, month);
       } else if (typeof d[0] === "number" && typeof d[1] === "number") {
         const start = yearGridStart(year);
-        const day = new Date(
-          start.getFullYear(),
-          start.getMonth(),
-          start.getDate() + (d[0] as number) * FORTNIGHT_DAYS + (d[1] as number),
-        );
+        const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + d[0] * FORTNIGHT_DAYS + d[1]);
         if (day.getFullYear() === year) emitMonth(year, day.getMonth());
       }
     }
   });
 }
 
-function paint() {
+function paint(forceData = false) {
   if (!wrapRef.value) return;
   const mobile = isMobile.value;
   const rect = wrapRef.value.getBoundingClientRect();
   const rootW = measureRootWidth();
   if (rootW <= 0) return;
 
-  const sidePad = mobile ? 0 : 80;
-  const measureW = mobile ? Math.max(rect.width, rootW) : Math.max(200, Math.min(900, rootW - sidePad));
+  // 整组（月切换|图|More/Less）贴紧居中；按槽宽扣两侧 chrome 定格，勿用 1fr 把图例撑开
+  const sideChrome = mobile ? 0 : 96;
+  const measureW = mobile
+    ? Math.max(rect.width, rootW)
+    : Math.max(200, Math.min(900, rootW - sideChrome));
   const narrow = useNarrowHeatmap(measureW);
 
   const metric = props.config.metricName as MetricName;
@@ -229,11 +212,15 @@ function paint() {
   }
 
   if (width <= 0 || height <= 0) return;
+  if (!mobile) {
+    width = Math.min(width, Math.max(200, rootW - sideChrome));
+  }
   if (!ensureChart(width, height) || !chart) return;
 
   const paintKey = `${currentYear.value}|${narrow ? "f14" : "w7"}|${cs}|${width}x${height}|${metric}|m${selMonth}`;
+  // 同布局尺寸：resize 循环里勿反复 setOption（会闪）；数据变更才强制刷
   if (paintKey === lastPaintKey) {
-    chart.setOption(option, { notMerge: true, lazyUpdate: true });
+    if (forceData) chart.setOption(option, { notMerge: true, lazyUpdate: true });
     return;
   }
   lastPaintKey = paintKey;
@@ -244,15 +231,17 @@ function paint() {
   if (mobile) wrapRef.value.scrollLeft = 0;
 }
 
-function schedulePaint() {
+function schedulePaint(forceData = false) {
   if (paintRaf) return;
   paintRaf = requestAnimationFrame(() => {
     paintRaf = 0;
-    setTimeout(() => paint(), 0);
+    setTimeout(() => paint(forceData), 0);
   });
 }
 
-const paintDebounced = debounce(() => schedulePaint(), 200);
+/** 窗级缩放可稍 debounce；槽宽变化用 rAF 立刻跟，避免裁左 */
+const paintDebounced = debounce(() => schedulePaint(false), 80);
+const paintDataDebounced = debounce(() => schedulePaint(true), 200);
 
 /** 左右 caret：按月步进（跨年自动换年） */
 function shiftMonth(delta: number) {
@@ -277,9 +266,13 @@ onMounted(async () => {
   schedulePaint();
   window.addEventListener("resize", paintDebounced, { passive: true });
   if (typeof ResizeObserver !== "undefined") {
-    const root = wrapRef.value?.parentElement;
+    // 观察左列（或热图容器），勿因 canvas 自身改高反复测宽
+    const root =
+      (wrapRef.value?.closest(".heatmap-block, .chart-top, .chart-container") as HTMLElement | null) ||
+      wrapRef.value?.parentElement ||
+      null;
     if (root) {
-      resizeObs = new ResizeObserver(() => paintDebounced());
+      resizeObs = new ResizeObserver(() => schedulePaint(false));
       resizeObs.observe(root);
     }
   }
@@ -306,18 +299,24 @@ watch(
 );
 watch(
   () => dataStore.todoList.length,
-  () => paintDebounced(),
+  () => paintDataDebounced(),
 );
 watch(isMobile, () => nextTick(() => schedulePaint()));
 </script>
 
 <style scoped>
 .heatmap-chart {
+  /* 月切换 | 图 | More/Less 贴紧成组，整组在槽内居中（避免 1fr 把图例撑到最右） */
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0;
   gap: calc(10px * var(--hm-scale, 1));
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .month-selector {
@@ -326,7 +325,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   align-items: center;
   gap: calc(12px * var(--hm-scale, 1));
   padding-top: calc(24px * var(--hm-scale, 1));
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .month-nav {
@@ -359,6 +358,8 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   width: auto;
   max-width: 900px;
   min-width: 0;
+  justify-content: center;
+  overflow: hidden;
 }
 
 .chart-container {
@@ -373,7 +374,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   gap: calc(3px * var(--hm-scale, 1));
   padding-top: calc(25px * var(--hm-scale, 1));
   padding-left: calc(4px * var(--hm-scale, 1));
-  flex-shrink: 0;
+  flex: 0 0 auto;
   font-size: calc(11px * var(--hm-scale, 1));
 }
 
@@ -390,18 +391,19 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 }
 
 .legend-item {
-  width: calc(14px * var(--hm-scale, 1));
-  height: calc(14px * var(--hm-scale, 1));
+  width: calc(12px * var(--hm-scale, 1));
+  height: calc(12px * var(--hm-scale, 1));
   border-radius: 2px;
   border: 1px solid rgba(27, 31, 35, 0.06);
 }
 
 .legend-item.is-compact {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 .heatmap-chart.is-mobile {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
@@ -436,6 +438,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   width: 100%;
   max-width: none;
   overflow-x: auto;
+  overflow-y: hidden;
   align-items: flex-start;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
