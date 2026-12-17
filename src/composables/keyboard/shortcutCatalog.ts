@@ -136,7 +136,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     mode: "sequence",
     category: "activity",
     action: "进入行选择模式",
-    note: "在活动列表中可用 ↑/↓ 移动，数字选中，Enter/Esc 退出",
+    note: "↑/↓ 按可见行序移动；Shift+↑/↓ 连续多选后可批量删除；数字键 1–9 选中前九行；Enter/Esc 退出",
   },
   { sequence: "app", actionId: "activity.pickOrJump", mode: "sequence", category: "activity", action: "选择活动", note: "选中当前活动" },
   {

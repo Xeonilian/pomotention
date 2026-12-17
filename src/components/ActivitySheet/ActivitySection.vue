@@ -149,6 +149,7 @@ import { isActivityDone } from "@/services/activity/isActivityDone";
 import { compareProjectsBySelectorOrder, todayLocalIso } from "@/services/project/repeatRule";
 import { useActivityTagEditor } from "@/composables/activity/useActivityTagEditor";
 import { useActivityDrag } from "@/composables/activity/useActivityDrag";
+import { scrollActivityRowIntoSection } from "@/composables/keyboard/useActivityKeyboardNavigator";
 import {
   ACTIVITY_QUADRANT_DRAG_END_KEY,
   ACTIVITY_QUADRANT_SOLO_KEY,
@@ -277,22 +278,10 @@ const currentFilterLabel = computed(() => {
 
 // ======================== 列表区：移动端标题滚入可视、行标签条显隐 ========================
 /** 移动端标题聚焦：只滚列表容器，避免 WebKit 去滚外层出现大块空区 */
-function alignRowInListScroller(rowId: number) {
-  const root = sectionScrollEl.value;
-  if (!root) return;
-  const row = root.querySelector(`[data-row-id="${rowId}"]`);
-  if (!(row instanceof HTMLElement)) return;
-  const pad = 10;
-  const cr = row.getBoundingClientRect();
-  const sr = root.getBoundingClientRect();
-  if (cr.top < sr.top + pad) root.scrollTop += cr.top - sr.top - pad;
-  else if (cr.bottom > sr.bottom - pad) root.scrollTop += cr.bottom - sr.bottom + pad;
-}
-
 function afterTitleFocusScroll(rowId: number) {
   if (!isMobile.value) return;
   nextTick(() => {
-    requestAnimationFrame(() => alignRowInListScroller(rowId));
+    requestAnimationFrame(() => scrollActivityRowIntoSection(rowId));
   });
 }
 

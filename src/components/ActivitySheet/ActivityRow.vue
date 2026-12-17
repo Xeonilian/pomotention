@@ -684,7 +684,14 @@ function handleRemoveTag(tagId: number) {
   tagEditor.quickRemoveTag(props.item.id, tagId);
 }
 
-const isHighlighted = computed(() => props.item.id === props.activityId || props.item.id === props.activeId);
+const isHighlighted = computed(
+  () =>
+    props.item.id === props.activityId ||
+    props.item.id === props.activeId ||
+    Boolean(
+      navigatorCtx?.isActive.value && navigatorCtx.multiSelectedIds.value.has(props.item.id),
+    ),
+);
 const navigatorNumber = computed(() => navigatorCtx?.numberById.value[props.item.id] ?? null);
 const showNavigatorNumber = computed(() => Boolean(navigatorCtx?.isActive.value) && navigatorNumber.value != null);
 const isNavigatorModeActive = computed(() => Boolean(navigatorCtx?.isActive.value));
@@ -823,18 +830,19 @@ function handlePomoInputTouchCancel() {
 }
 
 .navigator-index {
-  width: 12px;
   min-width: 12px;
   height: 12px;
   line-height: 12px;
+  padding: 0 2px;
   text-align: center;
-  border-radius: 50%;
+  border-radius: 6px;
   margin-right: 2px;
   margin-left: 3px;
   font-size: 10px;
   font-weight: bold;
   font-family: "consolas", monospace;
   color: var(--color-text-secondary);
+  flex-shrink: 0;
 }
 
 .navigator-index.is-active {

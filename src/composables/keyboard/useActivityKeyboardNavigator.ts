@@ -3,6 +3,8 @@ import { ref } from "vue";
 type NavigatorApi = {
   enter: () => boolean;
   move: (delta: 1 | -1) => boolean;
+  /** ae 内 Shift+↑/↓：锚点到光标的连续多选 */
+  moveRange: (delta: 1 | -1) => boolean;
   moveVisible: (delta: 1 | -1) => boolean;
   hasVisibleRows: () => boolean;
   pickByDigit: (digit: number) => boolean;
@@ -16,11 +18,27 @@ type NavigatorApi = {
 
 let navigatorApi: NavigatorApi | null = null;
 
-/** 活动清单可见行增删后递增，供按钮禁用状态重新查 DOM */
-const activityVisibleRowEpoch = ref(0);
+/** 活动清单可见行增删后递增，供按钮禁用状态 / ae 候选列表重新查 DOM */
+export const activityVisibleRowEpoch = ref(0);
 
 export function bumpActivityVisibleRowEpoch() {
   activityVisibleRowEpoch.value += 1;
+}
+
+/** 把活动行滚进所属 section 列表容器（ae ↑↓ / 多选 / 移动端标题聚焦） */
+export function scrollActivityRowIntoSection(rowId: number) {
+  const row = document.querySelector(`.activity-row[data-row-id="${rowId}"]`);
+  if (!(row instanceof HTMLElement)) return;
+  const root = row.closest(".section-content-container");
+  if (!(root instanceof HTMLElement)) {
+    row.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  const pad = 10;
+  const cr = row.getBoundingClientRect();
+  const sr = root.getBoundingClientRect();
+  if (cr.top < sr.top + pad) root.scrollTop += cr.top - sr.top - pad;
+  else if (cr.bottom > sr.bottom - pad) root.scrollTop += cr.bottom - sr.bottom + pad;
 }
 
 export function registerActivityNavigatorApi(api: NavigatorApi) {
@@ -36,6 +54,10 @@ export function enterActivityNavigator(): boolean {
 
 export function moveActivityNavigator(delta: 1 | -1): boolean {
   return navigatorApi?.move(delta) ?? false;
+}
+
+export function moveActivityNavigatorRange(delta: 1 | -1): boolean {
+  return navigatorApi?.moveRange(delta) ?? false;
 }
 
 export function moveActivityVisibleSelection(delta: 1 | -1): boolean {
