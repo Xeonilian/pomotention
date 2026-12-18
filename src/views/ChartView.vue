@@ -13,15 +13,6 @@
       'split-lt': splitLt,
     }"
   >
-    <!-- 临时四块开关：fixed，不占文档流 -->
-    <div class="chart-preview-dock" @click.stop>
-      <span class="dock-title">预览</span>
-      <n-checkbox v-model:checked="preview.H" size="small">H 热图</n-checkbox>
-      <n-checkbox v-model:checked="preview.P" size="small">P 项目</n-checkbox>
-      <n-checkbox v-model:checked="preview.L" size="small">L 收支</n-checkbox>
-      <n-checkbox v-model:checked="preview.T" size="small">T 趋势</n-checkbox>
-    </div>
-
     <div class="chart-rail">
       <div v-if="showH" class="chart-top">
         <div class="heatmap-block">
@@ -50,7 +41,7 @@
         </n-button>
       </div>
 
-      <div v-if="showP || showL || showT" class="month-board">
+      <div v-if="showP || showL || showTrends" class="month-board">
         <div v-if="showP" class="col col-projects" v-memo="[checkin, selectedProjectId]">
           <ProjectMonthCheckinGrid
             :day-isos="checkin?.dayIsos ?? emptyDayIsos"
@@ -73,104 +64,112 @@
         </section>
 
         <div v-if="showChartsCol" class="col col-charts">
-          <!-- 有 P 无 H：L 无处旁挂，叠在 T 上（仍无明细） -->
+          <!-- 有 P 无 H：L 无处旁挂，叠在趋势上（仍无明细） -->
           <section v-if="showP && showL && !showH" class="chart-section">
             <ChartLedgerBlock :date-range="monthRange" />
           </section>
           <section
-            v-if="showT"
+            v-if="showFocus"
             class="chart-section chart-section--dense"
-            :class="{ 'is-detail': detailKind != null }"
+            :class="{ 'is-detail': detailKind != null && isFocusDetail }"
           >
-          <ChartMetricRow
-            v-if="showMetric('pomodoro')"
-            metric="pomodoro"
-            kind="pomo"
-            icon="🍅"
-            :date-range="monthRange"
-            :icon-active="detailKind === 'pomodoro'"
-            @icon-click="toggleDetail('pomodoro')"
-          />
-          <ChartMetricRow
-            v-if="showMetric('interrupt')"
-            icon="💭"
-            :date-range="monthRange"
-            :custom-primary="interruptPrimary"
-            :custom-series="interruptSeries"
-            stacked
-            dual-y
-            :icon-active="detailKind === 'interrupt'"
-            @icon-click="toggleDetail('interrupt')"
-          />
-          <ChartMetricRow
-            v-if="showMetric('energy')"
-            metric="energy"
-            kind="avg-month"
-            icon="⚡"
-            :date-range="monthRange"
-            :icon-active="detailKind === 'energy'"
-            @icon-click="toggleDetail('energy')"
-          />
-          <ChartMetricRow
-            v-if="showMetric('reward')"
-            metric="reward"
-            kind="avg-month"
-            icon="😀"
-            :date-range="monthRange"
-            :icon-active="detailKind === 'reward'"
-            @icon-click="toggleDetail('reward')"
-          />
-          <ChartMetricRow
-            v-if="showMetric('drink')"
-            icon="💧"
-            :date-range="monthRange"
-            :custom-primary="drinkPrimary"
-            :custom-series="drinkSeries"
-            dual-y
-            :icon-active="detailKind === 'drink'"
-            @icon-click="toggleDetail('drink')"
-          />
-          <ChartMetricRow
-            v-if="showMetric('eat')"
-            icon="🍚"
-            :date-range="monthRange"
-            :custom-primary="eatPrimary"
-            :custom-series="eatSeries"
-            stacked
-            :icon-active="detailKind === 'eat'"
-            @icon-click="toggleDetail('eat')"
-          />
-          <ChartMetricRow
-            v-if="showMetric('sleep')"
-            icon="😴"
-            :date-range="monthRange"
-            :custom-primary="sleepPrimary"
-            :custom-series="sleepSeries"
-            dual-y
-            :icon-active="detailKind === 'sleep'"
-            @icon-click="toggleDetail('sleep')"
-          />
-          <ChartMetricRow
-            v-if="showMetric('activity')"
-            icon="🚪"
-            :date-range="monthRange"
-            :custom-primary="activityPrimary"
-            :custom-series="activitySeries"
-            dual-y
-            :icon-active="detailKind === 'activity'"
-            @icon-click="toggleDetail('activity')"
-          />
-          <ChartMetricDetailTable v-if="detailTable" :table="detailTable" />
-        </section>
-      </div>
+            <ChartMetricRow
+              v-if="showMetric('pomodoro')"
+              metric="pomodoro"
+              kind="pomo"
+              icon="🍅"
+              :date-range="monthRange"
+              :icon-active="detailKind === 'pomodoro'"
+              @icon-click="toggleDetail('pomodoro')"
+            />
+            <ChartMetricRow
+              v-if="showMetric('interrupt')"
+              icon="💭"
+              :date-range="monthRange"
+              :custom-primary="interruptPrimary"
+              :custom-series="interruptSeries"
+              stacked
+              dual-y
+              :icon-active="detailKind === 'interrupt'"
+              @icon-click="toggleDetail('interrupt')"
+            />
+            <ChartMetricRow
+              v-if="showMetric('reward')"
+              metric="reward"
+              kind="avg-month"
+              icon="😀"
+              :date-range="monthRange"
+              :icon-active="detailKind === 'reward'"
+              @icon-click="toggleDetail('reward')"
+            />
+            <!-- 预约趋势待接 -->
+            <ChartMetricDetailTable v-if="detailTable && isFocusDetail" :table="detailTable" />
+          </section>
+          <section
+            v-if="showLife"
+            class="chart-section chart-section--dense"
+            :class="{ 'is-detail': detailKind != null && isLifeDetail }"
+          >
+            <ChartMetricRow
+              v-if="showMetric('energy')"
+              metric="energy"
+              kind="avg-month"
+              icon="⚡"
+              :date-range="monthRange"
+              :icon-active="detailKind === 'energy'"
+              @icon-click="toggleDetail('energy')"
+            />
+            <ChartMetricRow
+              v-if="showMetric('drink')"
+              icon="💧"
+              :date-range="monthRange"
+              :custom-primary="drinkPrimary"
+              :custom-series="drinkSeries"
+              dual-y
+              :icon-active="detailKind === 'drink'"
+              @icon-click="toggleDetail('drink')"
+            />
+            <ChartMetricRow
+              v-if="showMetric('eat')"
+              icon="🍚"
+              :date-range="monthRange"
+              :custom-primary="eatPrimary"
+              :custom-series="eatSeries"
+              stacked
+              :icon-active="detailKind === 'eat'"
+              @icon-click="toggleDetail('eat')"
+            />
+            <ChartMetricRow
+              v-if="showMetric('sleep')"
+              icon="😴"
+              :date-range="monthRange"
+              :custom-primary="sleepPrimary"
+              :custom-series="sleepSeries"
+              dual-y
+              :icon-active="detailKind === 'sleep'"
+              @icon-click="toggleDetail('sleep')"
+            />
+            <ChartMetricRow
+              v-if="showMetric('activity')"
+              icon="🚪"
+              :date-range="monthRange"
+              :custom-primary="activityPrimary"
+              :custom-series="activitySeries"
+              dual-y
+              :icon-active="detailKind === 'activity'"
+              @icon-click="toggleDetail('activity')"
+            />
+            <ChartMetricDetailTable v-if="detailTable && isLifeDetail" :table="detailTable" />
+          </section>
+        </div>
     </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, defineAsyncComponent, toValue, watch } from "vue";
-import { NButton, NIcon, NCheckbox } from "naive-ui";
+import { ref, computed, defineAsyncComponent, toValue, watch } from "vue";
+import { NButton, NIcon } from "naive-ui";
 import { ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
@@ -195,6 +194,7 @@ import ChartMetricDetailTable from "@/components/chart/ChartMetricDetailTable.vu
 import ChartLedgerBlock from "@/components/chart/ChartLedgerBlock.vue";
 import ProjectMonthCheckinGrid from "@/components/chart/ProjectMonthCheckinGrid.vue";
 import ProjectLongView from "@/components/chart/ProjectLongView.vue";
+import { useChartLayoutBlocks } from "@/composables/chart/useChartLayoutBlocks";
 
 const HeatmapChart = defineAsyncComponent(() => import("@/components/chart/HeatmapChart.vue"));
 
@@ -206,22 +206,22 @@ const tagStore = useTagStore();
 const { isMobile } = useDevice();
 const monthBtnSize = computed(() => (isMobile.value ? "tiny" : "small"));
 
-/** 临时四块预览（仅本页，不写 settings） */
-const preview = reactive({ H: true, P: true, L: true, T: true });
+const { blocks, showTrends } = useChartLayoutBlocks();
+const showH = computed(() => blocks.H);
+const showP = computed(() => blocks.P);
+const showL = computed(() => blocks.L);
+const showFocus = computed(() => blocks.focus);
+const showLife = computed(() => blocks.life);
 
-const showH = computed(() => preview.H);
-const showP = computed(() => preview.P);
-const showL = computed(() => preview.L);
-const showT = computed(() => preview.T);
 /** 有 P+H+L：L 旁挂顶栏，不占底右 */
 const topWithLedger = computed(() => showH.value && showL.value && showP.value);
-/** 有 P：底栏 P | T（右列宽） */
-const splitPt = computed(() => showP.value && showT.value);
-/** 无 P：底栏 L | T 1:1 */
-const splitLt = computed(() => !showP.value && showL.value && showT.value);
-/** 右列：T，或（有 P 无 H 时的 L） */
+/** 有 P：底栏 P | 趋势列 */
+const splitPt = computed(() => showP.value && showTrends.value);
+/** 无 P：底栏 L | 趋势 1:1 */
+const splitLt = computed(() => !showP.value && showL.value && showTrends.value);
+/** 右列：趋势，或（有 P 无 H 时的 L） */
 const showChartsCol = computed(
-  () => showT.value || (showP.value && showL.value && !showH.value),
+  () => showTrends.value || (showP.value && showL.value && !showH.value),
 );
 
 const isDataReady = computed(() => {
@@ -237,6 +237,11 @@ const selectedProjectId = ref<number | null>(null);
 /** 展开某指标本月明细；再点同一 icon 收起 */
 const detailKind = ref<ChartMetricDetailKind | null>(null);
 
+const FOCUS_KINDS = new Set<ChartMetricDetailKind>(["pomodoro", "interrupt", "reward"]);
+const LIFE_KINDS = new Set<ChartMetricDetailKind>(["energy", "drink", "eat", "sleep", "activity"]);
+const isFocusDetail = computed(() => detailKind.value != null && FOCUS_KINDS.has(detailKind.value));
+const isLifeDetail = computed(() => detailKind.value != null && LIFE_KINDS.has(detailKind.value));
+
 function toggleDetail(kind: ChartMetricDetailKind) {
   detailKind.value = detailKind.value === kind ? null : kind;
 }
@@ -251,18 +256,15 @@ watch(monthOffset, () => {
 });
 
 watch(
-  () => preview.P,
+  () => blocks.P,
   (on) => {
     if (!on) selectedProjectId.value = null;
   },
 );
 
-watch(
-  () => preview.T,
-  (on) => {
-    if (!on) detailKind.value = null;
-  },
-);
+watch(showTrends, (on) => {
+  if (!on) detailKind.value = null;
+});
 
 const monthRange = computed<DateRange>(() =>
   monthOffset.value === 0 ? { type: "current", unit: "month" } : { type: "offset", unit: "month", value: monthOffset.value },
@@ -480,30 +482,6 @@ const selectedLong = computed(() => {
   box-sizing: border-box;
 }
 
-/* 临时预览开关：不占布局 */
-.chart-preview-dock {
-  position: fixed;
-  right: 10px;
-  bottom: 10px;
-  z-index: 50;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  max-width: 220px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
-  font-size: 12px;
-}
-
-.dock-title {
-  width: 100%;
-  font-weight: 600;
-  color: var(--color-text-secondary, #666);
-}
-
 .chart-top {
   flex: 0 0 auto;
   display: flex;
@@ -678,12 +656,6 @@ const selectedLong = computed(() => {
     margin: 6px 2px 0px 4px;
     overflow-x: hidden;
     overflow-y: auto;
-  }
-
-  .chart-preview-dock {
-    max-width: 160px;
-    right: 6px;
-    bottom: 6px;
   }
 
   .chart-top {

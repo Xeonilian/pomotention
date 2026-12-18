@@ -48,6 +48,21 @@
                 </template>
               </n-button>
 
+              <!-- Chart：布局选择（仅 chart 路由） -->
+              <n-button
+                v-if="isChartRoute"
+                :size="isMobile ? 'large' : 'medium'"
+                tertiary
+                type="default"
+                title="仪表盘布局"
+                class="header-button"
+                @click="showChartLayoutDialog = true"
+              >
+                <template #icon>
+                  <n-icon :component="SquareMultiple20Regular" />
+                </template>
+              </n-button>
+
               <n-button
                 v-if="!isMobile"
                 :size="isMobile ? 'large' : 'medium'"
@@ -227,6 +242,7 @@
       <DatabaseTransferDialog v-model:show="showDatabaseDialog" />
       <SupportDialog v-model:show="showSupportDialog" />
       <AccountDialog v-model:show="showAccountDialog" />
+      <ChartLayoutDialog v-model:show="showChartLayoutDialog" />
     </n-config-provider>
   </div>
 </template>
@@ -279,11 +295,13 @@ import {
   CloudSync20Regular,
   DatabasePerson20Regular,
   DrinkCoffee24Filled,
+  SquareMultiple20Regular,
 } from "@vicons/fluent";
 import PomotentionTimer from "@/components/PomotentionTimer/PomotentionTimer.vue";
 import DatabaseTransferDialog from "@/components/data/DatabaseTransferDialog.vue";
 import SupportDialog from "@/components/billing/SupportDialog.vue";
 import AccountDialog from "@/components/sync/AccountDialog.vue";
+import ChartLayoutDialog from "@/components/chart/ChartLayoutDialog.vue";
 import { checkSupportPromptDue, advanceSupportPrompt } from "@/core/billing/supportPrompt";
 import { getSyncEntitlement } from "@/core/billing/entitlement";
 
@@ -356,6 +374,12 @@ const accountLogoutBtnTitle = computed(() => {
 const showDatabaseDialog = ref(false);
 const showSupportDialog = ref(false);
 const showAccountDialog = ref(false);
+const showChartLayoutDialog = ref(false);
+const isChartRoute = computed(() => route.name === "Chart");
+
+watch(isChartRoute, (on) => {
+  if (!on) showChartLayoutDialog.value = false;
+});
 let logoutClickTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** 与 YearPlanner 一致：移动端无 dblclick，用双触窗口识别 */
