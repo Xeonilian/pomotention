@@ -13,6 +13,16 @@ const PALETTE_CSS: Record<TagDotPalette, string> = {
   black: "var(--color-text-primary)",
 };
 
+/** 色相锚点：青柠/青绿靠近 green，避免落到 blue */
+const HUE_ANCHORS: { key: Exclude<TagDotPalette, "black">; h: number }[] = [
+  { key: "red", h: 0 },
+  { key: "orange", h: 30 },
+  { key: "yellow", h: 52 },
+  { key: "green", h: 130 },
+  { key: "blue", h: 220 },
+  { key: "purple", h: 295 },
+];
+
 function parseCssColor(raw: string): { r: number; g: number; b: number } | null {
   const s = raw.trim();
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
@@ -32,7 +42,7 @@ function parseCssColor(raw: string): { r: number; g: number; b: number } | null 
   return null;
 }
 
-function rgbToHue(r: number, g: number, b: number): { h: number; s: number; l: number } {
+function rgbToHsl(r: number, g: number, b: number): { h: number; s: number; l: number } {
   const R = r / 255;
   const G = g / 255;
   const B = b / 255;
@@ -57,25 +67,39 @@ function rgbToHue(r: number, g: number, b: number): { h: number; s: number; l: n
   return { h, s, l };
 }
 
-/** 按色相归到红/橙/黄/绿/蓝/紫；无色或近灰黑 → black */
+function hueDist(a: number, b: number): number {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+/** 按色相就近锚点；青柠~青绿归 green，真蓝才 blue */
 export function classifyTagDotPalette(raw?: string | null): TagDotPalette {
   if (!raw) return "black";
   const rgb = parseCssColor(raw);
   if (!rgb) return "black";
-  const { h, s, l } = rgbToHue(rgb.r, rgb.g, rgb.b);
+  const { h, s, l } = rgbToHsl(rgb.r, rgb.g, rgb.b);
   // 近灰 / 近白 / 近黑：当未设色
-  if (s < 0.12 || l > 0.92 || l < 0.12) return "black";
-  if (h < 18 || h >= 345) return "red";
-  if (h < 42) return "orange";
-  if (h < 75) return "yellow";
-  if (h < 165) return "green";
-  if (h < 255) return "blue";
-  return "purple";
+  if (s < 0.1 || l > 0.94 || l < 0.1) return "black";
+
+  // 青柠～青绿（约 70–185）硬归 green，避免字色偏青被判蓝
+  if (h >= 70 && h < 185) return "green";
+
+  let best: TagDotPalette = "blue";
+  let bestD = Infinity;
+  for (const a of HUE_ANCHORS) {
+    const d = hueDist(h, a.h);
+    if (d < bestD) {
+      bestD = d;
+      best = a.key;
+    }
+  }
+  return best;
 }
 
-/** 优先用 tag.color（字色），浅底 backgroundColor 只作兜底采样 */
+/** 优先背景色归类（与 TagRenderer 观感一致），无底色再用字色 */
 export function tagToDotColorCss(tag?: { color?: string; backgroundColor?: string } | null): string {
   if (!tag) return PALETTE_CSS.black;
-  const sample = tag.color || tag.backgroundColor;
+  const sample = tag.backgroundColor?.trim() || tag.color?.trim();
+  if (!sample) return PALETTE_CSS.black;
   return PALETTE_CSS[classifyTagDotPalette(sample)];
 }

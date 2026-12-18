@@ -210,9 +210,17 @@ function doneActivityDaySet(
     }
 
     if (a.class !== "T") continue;
+    let hitTodo = false;
     for (const t of todos) {
       if (t.deleted || t.activityId !== a.id) continue;
-      addIso(t.id);
+      // 完成日落：优先 doneTime（历史导入常与创建日不同）
+      addIso(t.doneTime || t.id);
+      hitTodo = true;
+    }
+    // 无 Todo 时回退 Activity 主到期日，避免有 done 却不上点
+    if (!hitTodo) {
+      const due = getActivityPrimaryDueMs(a);
+      if (due != null) addIso(due);
     }
   }
   return set;
@@ -285,7 +293,7 @@ export function computeMonthCheckin(input: {
       continue;
     }
 
-    // 无周期：本月有完成根 Activity 才上榜（含结案）
+    // 无周期：本月 0 次不上榜（未结束的空文件夹不占位；有周期的仍始终上）
     if (doneDays.size === 0) continue;
 
     const cells: CheckinCell[] = dayIsos.map((iso) => (doneDays.has(iso) ? "done" : "blank"));

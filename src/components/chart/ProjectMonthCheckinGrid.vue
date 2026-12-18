@@ -87,8 +87,7 @@ const { isMobile } = useDevice();
 
 /** daily / weekly / … / 无周期；选中时只留当前行 */
 const visibleRows = computed(() => {
-  const list =
-    props.selectedId == null ? props.rows : props.rows.filter((r) => r.projectId === props.selectedId);
+  const list = props.selectedId == null ? props.rows : props.rows.filter((r) => r.projectId === props.selectedId);
   return [...list].sort((a, b) => {
     const d = rowSortKey(a) - rowSortKey(b);
     if (d !== 0) return d;
@@ -144,7 +143,7 @@ function cellLabel(cell: CheckinCell): string {
   --checkin-dot: 10px;
   --checkin-dot-gap: 2px;
   --checkin-dots-w: calc(31 * var(--checkin-dot) + 30 * var(--checkin-dot-gap));
-  --checkin-stats-w: 6.5ch;
+  --checkin-stats-w: 8ch;
   --checkin-freq-w: 1.25rem;
   --checkin-name-min: 5.5em;
   display: flex;
@@ -297,7 +296,7 @@ function cellLabel(cell: CheckinCell): string {
 .checkin-stats {
   width: var(--checkin-stats-w);
   display: grid;
-  grid-template-columns: 2.5ch 3.5ch;
+  grid-template-columns: 2.5ch 5ch;
   column-gap: 2px;
   align-items: baseline;
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;

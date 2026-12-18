@@ -224,7 +224,7 @@ describe("月本打卡 computeMonthCheckin", () => {
     expect(row.completionRate).toBeCloseTo(2 / 8);
   });
 
-  it("无周期：T 需 Todo.id 日；无 done / 无 Todo 不上榜", () => {
+  it("无周期：本月有 done 才上榜；空文件夹不上", () => {
     const plain = proj({ id: 2, title: "写书" });
     const empty = proj({ id: 3, title: "空项目" });
     const activities = [

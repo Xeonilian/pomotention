@@ -1,20 +1,26 @@
-// 点开项目：本月相关 Activity 明细（n-data-table 用）
+// 点开项目：本月相关 Activity 明细
 import type { Activity } from "@/core/types/Activity";
 import type { Todo } from "@/core/types/Todo";
+import type { Task } from "@/core/types/Task";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { getActivityPrimaryDueMs } from "@/core/activityQuadrant";
 import { countCompletedPomos } from "@/services/timer/realPomoState";
 import { getDateKey } from "@/core/utils";
-import type { MetricDetailColumn, MetricDetailRow, MetricDetailTable } from "@/services/chart/monthMetricDetailRows";
 
-const STATUS_LABEL: Record<string, string> = {
-  "": "未设",
-  delayed: "延期",
-  ongoing: "进行中",
-  cancelled: "已取消",
-  done: "完成",
-  suspended: "暂停",
+export type ProjectMonthDetailRow = {
+  id: string;
+  activityId: number;
+  /** 关联 Task；无则 null */
+  taskId: number | null;
+  sortAt: number;
+  date: string;
+  class: "T" | "S";
+  title: string;
+  pomo: number;
+  energy: number;
+  reward: number;
+  interrupt: number;
 };
 
 function fmtDate(ts: number): string {
@@ -32,26 +38,23 @@ function activityDayTs(a: Activity, todos: readonly Todo[]): number | null {
   return getActivityPrimaryDueMs(a);
 }
 
-/** 本月该项目下的事情明细 */
+function tasksForActivity(activityId: number, tasks: readonly Task[]): Task[] {
+  return tasks.filter((t) => !t.deleted && t.sourceId === activityId);
+}
+
+/** 本月该项目下的事情明细（日期 | T/S | 🍅⚡😀💭 | 标题） */
 export function buildProjectMonthActivityDetail(input: {
   projectId: number;
   activities: readonly Activity[];
   todos: readonly Todo[];
+  tasks: readonly Task[];
   range: DateRange;
-}): MetricDetailTable {
+}): ProjectMonthDetailRow[] {
   const { start, end } = getDateRangeBounds(input.range);
   const startIso = getDateKey(start);
   const endIso = getDateKey(end);
 
-  const columns: MetricDetailColumn[] = [
-    { key: "date", label: "日期" },
-    { key: "class", label: "类型" },
-    { key: "title", label: "标题" },
-    { key: "status", label: "状态" },
-    { key: "pomo", label: "🍅" },
-  ];
-
-  const rows: MetricDetailRow[] = [];
+  const rows: ProjectMonthDetailRow[] = [];
   for (const a of input.activities) {
     if (a.deleted || a.projectId !== input.projectId) continue;
     const ts = activityDayTs(a, input.todos);
@@ -65,19 +68,47 @@ export function buildProjectMonthActivityDetail(input: {
       pomo += countCompletedPomos(t);
     }
 
+    const linked = tasksForActivity(a.id, input.tasks);
+    let energySum = 0;
+    let energyN = 0;
+    let rewardSum = 0;
+    let rewardN = 0;
+    let interrupt = 0;
+    for (const task of linked) {
+      for (const r of task.energyRecords ?? []) {
+        energySum += r.value;
+        energyN += 1;
+      }
+      for (const r of task.rewardRecords ?? []) {
+        rewardSum += r.value;
+        rewardN += 1;
+      }
+      // 内外打扰合计次数
+      interrupt += task.interruptionRecords?.length ?? 0;
+    }
+    const energy = energyN > 0 ? energySum / energyN : 0;
+    const reward = rewardN > 0 ? rewardSum / rewardN : 0;
+
+    const taskId =
+      (typeof a.taskId === "number" ? a.taskId : null) ??
+      linked[0]?.id ??
+      null;
+
     rows.push({
       id: `act-${a.id}`,
+      activityId: a.id,
+      taskId,
       sortAt: ts,
-      cells: {
-        date: fmtDate(ts),
-        class: a.class === "S" ? "日程" : "待办",
-        title: a.title?.trim() || "—",
-        status: STATUS_LABEL[a.status ?? ""] ?? "未设",
-        pomo: pomo > 0 ? String(pomo) : "—",
-      },
+      date: fmtDate(ts),
+      class: a.class === "S" ? "S" : "T",
+      title: a.title?.trim() || "—",
+      pomo,
+      energy,
+      reward,
+      interrupt,
     });
   }
 
   rows.sort((a, b) => b.sortAt - a.sortAt);
-  return { kind: "pomodoro", columns, rows };
+  return rows;
 }

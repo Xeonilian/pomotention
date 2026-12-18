@@ -34,7 +34,11 @@
     </div>
 
     <div class="long-detail">
-      <ChartMetricDetailTable :table="detailTable" />
+      <ProjectMonthDetailTable
+        :rows="detailRows"
+        :selected-activity-id="selectedActivityId"
+        @select="emit('select-row', $event)"
+      />
     </div>
   </div>
 </template>
@@ -44,9 +48,9 @@ import { computed } from "vue";
 import { NIcon } from "naive-ui";
 import { Dismiss20Regular } from "@vicons/fluent";
 import type { ProjectYearDot } from "@/services/chart/reviewStatsService";
-import type { MetricDetailTable } from "@/services/chart/monthMetricDetailRows";
+import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivityDetail";
 import type { RepeatFreq } from "@/services/project/repeatRule";
-import ChartMetricDetailTable from "@/components/chart/ChartMetricDetailTable.vue";
+import ProjectMonthDetailTable from "@/components/chart/ProjectMonthDetailTable.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
 
 const FREQ_LABEL: Record<RepeatFreq, string> = {
@@ -80,11 +84,13 @@ const props = defineProps<{
   monthDoneCount: number;
   /** 累计完成次数（根活动 done） */
   totalDoneCount: number;
-  detailTable: MetricDetailTable;
+  detailRows: ProjectMonthDetailRow[];
+  selectedActivityId?: number | null;
 }>();
 
 const emit = defineEmits<{
   close: [];
+  "select-row": [row: ProjectMonthDetailRow];
 }>();
 
 const metaParts = computed(() => {
@@ -105,8 +111,9 @@ const metaParts = computed(() => {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  flex: 0 0 auto;
-  padding: 10px 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 10px 0 0;
   border-radius: 10px;
   background: transparent;
   box-sizing: border-box;
@@ -117,6 +124,7 @@ const metaParts = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .long-title-row {
@@ -164,6 +172,7 @@ const metaParts = computed(() => {
   font-size: 12px;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .long-meta-item::before {
@@ -182,6 +191,7 @@ const metaParts = computed(() => {
   flex-wrap: wrap;
   gap: 3px;
   align-content: flex-start;
+  flex-shrink: 0;
 }
 
 .long-dot {
@@ -197,18 +207,11 @@ const metaParts = computed(() => {
 }
 
 .long-detail {
+  flex: 1 1 auto;
   min-width: 0;
-  max-height: 220px;
-  overflow: auto;
-}
-
-.long-detail :deep(.detail-table-wrap) {
-  flex: none;
-  min-height: 80px;
-}
-
-.long-detail :deep(.detail-table) {
-  height: auto;
   min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 </style>

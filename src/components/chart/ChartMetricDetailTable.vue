@@ -10,8 +10,8 @@
       :columns="columns"
       :data="data"
       :row-key="rowKey"
-      flex-height
       :scroll-x="scrollX"
+      :max-height="detailMaxHeight"
     />
   </div>
 </template>
@@ -51,6 +51,9 @@ const scrollX = computed(() =>
   props.table.columns.reduce((sum, col) => sum + (WIDE.has(col.key) ? 72 : 44), 8),
 );
 
+/** 不用 flex-height：父级常为 display:contents / 高度不定，会压成空白 */
+const detailMaxHeight = 280;
+
 function rowKey(row: Row) {
   return row.id;
 }
@@ -59,7 +62,8 @@ function rowKey(row: Row) {
 <style scoped>
 .detail-table-wrap {
   flex: 1 1 auto;
-  min-height: 0;
+  min-width: 0;
+  min-height: 120px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -71,9 +75,8 @@ function rowKey(row: Row) {
 }
 
 .detail-table {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
-  height: 100%;
   font-size: 11px;
 }
 
