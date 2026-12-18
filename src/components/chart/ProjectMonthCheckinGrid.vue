@@ -11,10 +11,9 @@
         :class="{ 'is-selected': row.projectId === selectedId }"
         @click="emit('select', row.projectId)"
       >
-        <span class="checkin-name-cell">
-          <span class="checkin-name" :title="row.title">{{ row.title }}</span>
-          <n-tag v-if="freqLabel(row)" size="tiny" :bordered="false" class="checkin-freq">
-            {{ freqLabel(row) }}
+        <span class="checkin-freq-cell">
+          <n-tag v-if="freqLetter(row)" size="tiny" :bordered="false" class="checkin-meta-tag">
+            {{ freqLetter(row) }}
           </n-tag>
         </span>
         <div class="checkin-dots">
@@ -33,6 +32,9 @@
           <span class="stat-count">{{ row.doneCount }}</span>
           <span class="stat-pct">{{ pctText(row) }}</span>
         </span>
+        <span class="checkin-name-cell">
+          <span class="checkin-name" :title="row.title">{{ row.title }}</span>
+        </span>
       </button>
     </div>
   </div>
@@ -45,16 +47,30 @@ import type { CheckinCell, MonthCheckinRow } from "@/services/chart/reviewStatsS
 import type { RepeatFreq } from "@/services/project/repeatRule";
 import { useTagStore } from "@/stores/useTagStore";
 import { useDevice } from "@/composables/platform/useDevice";
+import { tagToDotColorCss } from "@/services/chart/tagDotPalette";
 
 /** 点阵折行：首行最多 15，余下第二行（31 日 → 16） */
 const DOTS_ROW1 = 15;
 
-const FREQ_SHORT: Record<RepeatFreq, string> = {
+/** daily → weekly → 其它周期 → 无周期 */
+const FREQ_ORDER: Record<RepeatFreq, number> = {
+  daily: 0,
+  weekly: 1,
+  monthly: 2,
+  yearly: 3,
+};
+
+const FREQ_LETTER: Record<RepeatFreq, string> = {
   daily: "D",
   weekly: "W",
   monthly: "M",
   yearly: "Y",
 };
+
+function rowSortKey(row: MonthCheckinRow): number {
+  if (row.kind !== "cyclic" || !row.freq) return 10;
+  return FREQ_ORDER[row.freq] ?? 9;
+}
 
 const props = defineProps<{
   dayIsos: string[];
@@ -69,16 +85,16 @@ const emit = defineEmits<{
 const tagStore = useTagStore();
 const { isMobile } = useDevice();
 
-/** 选中时只留当前行，其余隐藏 */
+/** daily / weekly / … / 无周期；选中时只留当前行 */
 const visibleRows = computed(() => {
-  if (props.selectedId == null) return props.rows;
-  return props.rows.filter((r) => r.projectId === props.selectedId);
+  const list =
+    props.selectedId == null ? props.rows : props.rows.filter((r) => r.projectId === props.selectedId);
+  return [...list].sort((a, b) => {
+    const d = rowSortKey(a) - rowSortKey(b);
+    if (d !== 0) return d;
+    return a.title.localeCompare(b.title, "zh");
+  });
 });
-
-function freqLabel(row: MonthCheckinRow): string {
-  if (row.kind !== "cyclic" || !row.freq) return "";
-  return isMobile.value ? FREQ_SHORT[row.freq] : row.freq;
-}
 
 const dotLines = computed(() => {
   const n = props.dayIsos.length;
@@ -99,10 +115,14 @@ function statsTitle(row: MonthCheckinRow): string {
   return pct ? `${row.doneCount} ${pct}` : String(row.doneCount);
 }
 
+function freqLetter(row: MonthCheckinRow): string {
+  if (row.kind !== "cyclic" || !row.freq) return "";
+  return FREQ_LETTER[row.freq] ?? "";
+}
+
 function colorFor(row: MonthCheckinRow): string {
-  if (row.tagId == null) return "rgba(100, 140, 200, 0.85)";
-  const tag = tagStore.getTag(row.tagId);
-  return tag?.backgroundColor || tag?.color || "rgba(100, 140, 200, 0.85)";
+  if (row.tagId == null) return tagToDotColorCss(null);
+  return tagToDotColorCss(tagStore.getTag(row.tagId));
 }
 
 function dotStyle(row: MonthCheckinRow, cell: CheckinCell) {
@@ -125,6 +145,7 @@ function cellLabel(cell: CheckinCell): string {
   --checkin-dot-gap: 2px;
   --checkin-dots-w: calc(31 * var(--checkin-dot) + 30 * var(--checkin-dot-gap));
   --checkin-stats-w: 6.5ch;
+  --checkin-freq-w: 1.25rem;
   --checkin-name-min: 5.5em;
   display: flex;
   flex-direction: column;
@@ -164,14 +185,16 @@ function cellLabel(cell: CheckinCell): string {
 
 .checkin-row {
   display: grid;
-  grid-template-columns: minmax(var(--checkin-name-min), 1fr) var(--checkin-dots-w) var(--checkin-stats-w);
+  /* 周期 → 点阵 → 统计 → 题目/智能标签 */
+  grid-template-columns: var(--checkin-freq-w) var(--checkin-dots-w) var(--checkin-stats-w) minmax(var(--checkin-name-min), 1fr);
   align-items: center;
-  column-gap: 6px;
+  column-gap: 4px;
   width: 100%;
   min-width: 0;
   border: none;
   background: transparent;
-  padding: 4px 8px;
+  /* 左不加 padding，与上方 H 左缘对齐 */
+  padding: 4px 0;
   border-radius: 6px;
   cursor: pointer;
   text-align: left;
@@ -187,10 +210,19 @@ function cellLabel(cell: CheckinCell): string {
   background: rgba(32, 128, 240, 0.08);
 }
 
+.checkin-freq-cell {
+  width: var(--checkin-freq-w);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
 .checkin-name-cell {
   min-width: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 4px;
 }
 
@@ -199,20 +231,21 @@ function cellLabel(cell: CheckinCell): string {
   flex: 1 1 auto;
   font-size: 12px;
   font-weight: 600;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.checkin-freq {
+.checkin-meta-tag {
   flex-shrink: 0;
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
   font-size: 10px;
   line-height: 1.2;
   height: auto;
-  padding: 0 5px;
-  background: transparent !important;
-  color: var(--color-text-secondary);
+  min-width: 0;
+  padding: 0 3px;
+  margin: 0;
 }
 
 .checkin-dots {

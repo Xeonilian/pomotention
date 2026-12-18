@@ -8,9 +8,9 @@ export type ChartLayoutBlocks = {
   P: boolean;
   /** 收支 */
   L: boolean;
-  /** 专注：番茄 / 打扰 / 奖励 / 预约(待接) */
+  /** 工作执行：番茄 / 打扰 / 奖励 / 精力 / 预约(待接) */
   focus: boolean;
-  /** 生活：精力 / 喝水 / 吃饭 / 睡觉 / 出门等 */
+  /** 生活习惯：喝水 / 吃饭 / 睡觉 / 出门等 */
   life: boolean;
 };
 

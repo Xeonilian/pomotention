@@ -46,10 +46,7 @@
               {{ row.categoryLabels.join(" ") }}
             </td>
             <td class="ledger-table__memo" :title="row.memo || ''">{{ row.memo || "" }}</td>
-            <td
-              class="ledger-table__col-amount"
-              :class="row.direction === 'income' ? 'is-income' : 'is-expense'"
-            >
+            <td class="ledger-table__col-amount" :class="row.direction === 'income' ? 'is-income' : 'is-expense'">
               {{ formatRowAmount(row) }}
             </td>
           </tr>
@@ -74,11 +71,7 @@ import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { useDataStore } from "@/stores/useDataStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { storeToRefs } from "pinia";
-import {
-  aggregateLedger,
-  formatLedgerMoney,
-  type LedgerTableRow,
-} from "@/services/ledger/ledgerQueryService";
+import { aggregateLedger, formatLedgerMoney, type LedgerTableRow } from "@/services/ledger/ledgerQueryService";
 import { buildCategoryDonutOption } from "@/services/chart/miniChartOption";
 
 /** Chart 收支：整数，不带小数 */
@@ -241,10 +234,12 @@ watch(
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  /* 圈与数字列稍拉开；两圈间距仍由 .ledger-pies 控制 */
+  gap: 20px;
   min-width: 0;
-  width: 100%;
-  padding-left: 4px;
+  width: max-content;
+  max-width: 100%;
+  padding-left: 0;
   box-sizing: border-box;
 }
 
@@ -257,10 +252,11 @@ watch(
   width: 3.75rem;
   min-width: 3.75rem;
   max-width: 3.75rem;
-  height: 108px;
-  margin-left: auto;
-  margin-top: 12px;
+  height: 100px;
+  margin-left: 0;
+  margin-top: 8px;
   box-sizing: border-box;
+  flex: 0 0 auto;
 }
 
 .ledger-stat {
@@ -303,20 +299,19 @@ watch(
 }
 
 .ledger-pies {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 108px;
-  height: 108px;
-  margin-top: -6px;
+  display: flex;
+  flex-direction: row;
+  gap: 4px;
+  flex: 0 0 auto;
+  width: max-content;
+  height: 100px;
+  margin-top: 0;
 }
 
 .ledger-pie {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
+  width: 100px;
+  height: 100px;
+  flex: 0 0 auto;
 }
 
 .ledger-table-wrap {
@@ -340,8 +335,7 @@ watch(
   border-bottom: 1px solid var(--color-border, #eaeef2);
   text-align: left;
   vertical-align: middle;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
   white-space: nowrap;
 }
 
@@ -365,7 +359,7 @@ watch(
 }
 
 .ledger-table__col-amount {
-  width: 4.5rem;
+  width: 5.75rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-weight: 600;

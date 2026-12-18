@@ -91,8 +91,13 @@ let chart: echarts.ECharts | undefined;
 const currentYear = ref(props.selectedYear);
 const chartStyle = ref<Record<string, string>>({});
 const uiScale = ref(1);
-const rootStyle = computed(() => ({ "--hm-scale": String(uiScale.value) }));
-const desktopBtnSize = computed(() => (uiScale.value < 0.75 ? "tiny" : "small"));
+/** 图随槽缩放；日期控件另有下限，避免缩太小 */
+const NAV_SCALE_MIN = 0.8;
+const rootStyle = computed(() => ({
+  "--hm-scale": String(uiScale.value),
+  "--hm-nav-scale": String(Math.max(NAV_SCALE_MIN, uiScale.value)),
+}));
+const desktopBtnSize = computed(() => (uiScale.value >= 0.95 ? "medium" : "small"));
 
 const monthLabel = computed(() => {
   const y = props.selectedYear;
@@ -177,11 +182,9 @@ function paint(forceData = false) {
   const rootW = measureRootWidth();
   if (rootW <= 0) return;
 
-  // 整组（月切换|图|More/Less）贴紧居中；按槽宽扣两侧 chrome 定格，勿用 1fr 把图例撑开
-  const sideChrome = mobile ? 0 : 96;
-  const measureW = mobile
-    ? Math.max(rect.width, rootW)
-    : Math.max(200, Math.min(900, rootW - sideChrome));
+  // 按槽宽扣两侧 chrome 定格；chrome 估紧一点，H|L 时多把宽留给格子
+  const sideChrome = mobile ? 0 : 72;
+  const measureW = mobile ? Math.max(rect.width, rootW) : Math.max(200, Math.max(0, rootW - sideChrome));
   const narrow = useNarrowHeatmap(measureW);
 
   const metric = props.config.metricName as MetricName;
@@ -306,13 +309,13 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 
 <style scoped>
 .heatmap-chart {
-  /* 月切换 | 图 | More/Less 贴紧成组，整组在槽内居中（避免 1fr 把图例撑到最右） */
+  /* 月切换 | 图 | More/Less 贴紧；靠左铺满测宽，不拉大三者间距 */
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   width: max-content;
   max-width: 100%;
-  margin-inline: auto;
+  margin-inline: 0;
   padding: 0;
   gap: calc(10px * var(--hm-scale, 1));
   overflow: hidden;
@@ -323,8 +326,8 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(12px * var(--hm-scale, 1));
-  padding-top: calc(24px * var(--hm-scale, 1));
+  gap: calc(12px * var(--hm-nav-scale, 1));
+  padding-top: calc(24px * var(--hm-nav-scale, 1));
   flex: 0 0 auto;
 }
 
@@ -349,14 +352,14 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   writing-mode: vertical-rl;
   letter-spacing: 0.12em;
   min-width: 0;
-  font-size: calc(14px * var(--hm-scale, 1));
+  /* 随图缩放，但不低于 --hm-nav-scale 下限 */
+  font-size: calc(15px * var(--hm-nav-scale, 1));
 }
 
 .chart-wrapper {
   display: flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   width: auto;
-  max-width: 900px;
   min-width: 0;
   justify-content: center;
   overflow: hidden;

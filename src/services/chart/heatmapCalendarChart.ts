@@ -14,7 +14,8 @@ const WEEK_DAYS = 7;
 /** 窄屏年历：每列 14 天（两周一轮），列数约减半以适配屏宽 */
 export const FORTNIGHT_DAYS = 14;
 const MIN_CELL = 8;
-const MAX_CELL = 16;
+/** 桌面允许略放大，H|L 时才能吃满左侧槽 */
+const MAX_CELL = 20;
 /** 桌面侧栏缩放基准（与 calcCellSize 上限一致） */
 export const HEATMAP_MAX_CELL = MAX_CELL;
 /** 低于此可用宽走 14 天/列年历 */

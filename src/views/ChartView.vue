@@ -1,8 +1,8 @@
-<template>
+﻿<template>
   <!--
-    有 P：顶 H|L（无明细），底 P|T — L 不跟 T 抢右列
-    无 P：顶 H（或月导航），底 L|T 1:1（L 含明细）
-    有 P 无 H：L 临时叠在 T 上（无明细）
+    有趋势：有 P → 顶 H|L（无明细）+ 底 P|T；无 P → 顶 H + 底 L|T（L 含明细）
+    无趋势：顶 H 独占；L 沉底右列并显示明细（有 P 则 P|L）
+    有趋势且有 P 无 H：L 叠在趋势上（无明细）
   -->
   <div
     class="chart-container"
@@ -10,7 +10,9 @@
       'is-mobile': isMobile,
       'top-with-ledger': topWithLedger,
       'split-pt': splitPt,
+      'split-pl': splitPl,
       'split-lt': splitLt,
+      'split-l-right': splitLRight,
     }"
   >
     <div class="chart-rail">
@@ -54,18 +56,27 @@
             :title="selectedLong.title"
             :color="selectedLong.color"
             :dots="selectedLong.dots"
+            :show-year-dots="selectedLong.showYearDots"
+            :tag-id="selectedLong.tagId"
+            :start-iso="selectedLong.startIso"
+            :until-iso="selectedLong.untilIso"
+            :freq="selectedLong.freq"
+            :status="selectedLong.status"
+            :month-done-count="selectedLong.monthDoneCount"
+            :total-done-count="selectedLong.totalDoneCount"
+            :detail-table="selectedLong.detailTable"
             @close="selectedProjectId = null"
           />
         </div>
 
-        <!-- 无 P：L 左列 + 明细 -->
-        <section v-if="!showP && showL" class="col col-ledger">
+        <!-- 无趋势，或无 P：L 在底（右列 / 左列）并带明细 -->
+        <section v-if="ledgerAtBottom" class="col col-ledger">
           <ChartLedgerBlock :date-range="monthRange" show-entries />
         </section>
 
         <div v-if="showChartsCol" class="col col-charts">
-          <!-- 有 P 无 H：L 无处旁挂，叠在趋势上（仍无明细） -->
-          <section v-if="showP && showL && !showH" class="chart-section">
+          <!-- 有趋势 + 有 P 无 H：L 叠趋势上（无明细） -->
+          <section v-if="showP && showL && !showH && showTrends" class="chart-section">
             <ChartLedgerBlock :date-range="monthRange" />
           </section>
           <section
@@ -75,10 +86,12 @@
           >
             <ChartMetricRow
               v-if="showMetric('pomodoro')"
-              metric="pomodoro"
-              kind="pomo"
+              :metric="projectFocus ? undefined : 'pomodoro'"
+              :kind="projectFocus ? undefined : 'pomo'"
               icon="🍅"
               :date-range="monthRange"
+              :custom-primary="projectFocus?.pomoPrimary"
+              :custom-series="projectPomoSeries"
               :icon-active="detailKind === 'pomodoro'"
               @icon-click="toggleDetail('pomodoro')"
             />
@@ -95,30 +108,34 @@
             />
             <ChartMetricRow
               v-if="showMetric('reward')"
-              metric="reward"
-              kind="avg-month"
+              :metric="projectFocus ? undefined : 'reward'"
+              :kind="projectFocus ? undefined : 'avg-month'"
               icon="😀"
               :date-range="monthRange"
+              :custom-primary="projectFocus?.rewardPrimary"
+              :custom-series="projectRewardSeries"
               :icon-active="detailKind === 'reward'"
               @icon-click="toggleDetail('reward')"
+            />
+            <ChartMetricRow
+              v-if="showMetric('energy')"
+              :metric="projectFocus ? undefined : 'energy'"
+              :kind="projectFocus ? undefined : 'avg-month'"
+              icon="⚡"
+              :date-range="monthRange"
+              :custom-primary="projectFocus?.energyPrimary"
+              :custom-series="projectEnergySeries"
+              :icon-active="detailKind === 'energy'"
+              @icon-click="toggleDetail('energy')"
             />
             <!-- 预约趋势待接 -->
             <ChartMetricDetailTable v-if="detailTable && isFocusDetail" :table="detailTable" />
           </section>
           <section
-            v-if="showLife"
+            v-if="showLife && selectedProjectId == null"
             class="chart-section chart-section--dense"
             :class="{ 'is-detail': detailKind != null && isLifeDetail }"
           >
-            <ChartMetricRow
-              v-if="showMetric('energy')"
-              metric="energy"
-              kind="avg-month"
-              icon="⚡"
-              :date-range="monthRange"
-              :icon-active="detailKind === 'energy'"
-              @icon-click="toggleDetail('energy')"
-            />
             <ChartMetricRow
               v-if="showMetric('drink')"
               icon="💧"
@@ -162,7 +179,7 @@
             <ChartMetricDetailTable v-if="detailTable && isLifeDetail" :table="detailTable" />
           </section>
         </div>
-    </div>
+      </div>
     </div>
   </div>
 </template>
@@ -177,16 +194,16 @@ import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useSettingStore } from "@/stores/useSettingStore";
-import { useSyncStore } from "@/stores/useSyncStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { computeMonthCheckin, computeProjectYearDots, type MonthCheckinResult } from "@/services/chart/reviewStatsService";
 import { useDevice } from "@/composables/platform/useDevice";
 import { buildMonthLifeChartSeries } from "@/services/chart/monthLifeChartSeries";
 import { buildMonthInterruptChartSeries } from "@/services/chart/monthInterruptChartSeries";
-import {
-  buildMonthMetricDetailTable,
-  type ChartMetricDetailKind,
-} from "@/services/chart/monthMetricDetailRows";
+import { buildMonthMetricDetailTable, type ChartMetricDetailKind } from "@/services/chart/monthMetricDetailRows";
+import { buildProjectMonthActivityDetail } from "@/services/chart/projectMonthActivityDetail";
+import { buildProjectFocusMonthSeries } from "@/services/chart/projectFocusMonthSeries";
+import { tagToDotColorCss } from "@/services/chart/tagDotPalette";
+import { parseRepeatRule } from "@/services/project/repeatRule";
 import { METRICS, METRIC_DEFINITIONS } from "@/core/types/Metrics";
 import ChartMetricRow from "@/components/chart/ChartMetricRow.vue";
 import type { CustomMetricSeries } from "@/components/chart/ChartMetricRow.vue";
@@ -199,7 +216,6 @@ import { useChartLayoutBlocks } from "@/composables/chart/useChartLayoutBlocks";
 const HeatmapChart = defineAsyncComponent(() => import("@/components/chart/HeatmapChart.vue"));
 
 const dataStore = useDataStore();
-const syncStore = useSyncStore();
 const settingStore = useSettingStore();
 const projectStore = useProjectStore();
 const tagStore = useTagStore();
@@ -213,23 +229,20 @@ const showL = computed(() => blocks.L);
 const showFocus = computed(() => blocks.focus);
 const showLife = computed(() => blocks.life);
 
-/** 有 P+H+L：L 旁挂顶栏，不占底右 */
-const topWithLedger = computed(() => showH.value && showL.value && showP.value);
-/** 有 P：底栏 P | 趋势列 */
+/** 有趋势时才旁挂：有 P+H+L → 顶 H|L（无明细） */
+const topWithLedger = computed(() => showTrends.value && showH.value && showL.value && showP.value);
+/** 两趋势都关：L 沉底并显示明细（有 P→右列；无 P→左/右轨） */
+const ledgerAtBottom = computed(() => showL.value && (!showP.value || !showTrends.value));
+/** 有 P：底栏 P | 趋势 */
 const splitPt = computed(() => showP.value && showTrends.value);
-/** 无 P：底栏 L | 趋势 1:1 */
+/** 有 P 无趋势：底栏 P | L（明细） */
+const splitPl = computed(() => showP.value && showL.value && !showTrends.value);
+/** 无 P 有趋势：底栏 L | 趋势 */
 const splitLt = computed(() => !showP.value && showL.value && showTrends.value);
-/** 右列：趋势，或（有 P 无 H 时的 L） */
-const showChartsCol = computed(
-  () => showTrends.value || (showP.value && showL.value && !showH.value),
-);
-
-const isDataReady = computed(() => {
-  if (settingStore.settings.localOnlyMode) {
-    return dataStore.isDataLoaded;
-  }
-  return dataStore.isDataLoaded && !syncStore.isSyncing && !syncStore.syncError;
-});
+/** 无 P 无趋势仅 L：L 占右轨 */
+const splitLRight = computed(() => !showP.value && showL.value && !showTrends.value);
+/** 趋势列（有趋势时才出现；无 H 时 L 可叠在其上） */
+const showChartsCol = computed(() => showTrends.value);
 
 /** 0 = 本月；负数为历史月 */
 const monthOffset = ref(0);
@@ -237,8 +250,8 @@ const selectedProjectId = ref<number | null>(null);
 /** 展开某指标本月明细；再点同一 icon 收起 */
 const detailKind = ref<ChartMetricDetailKind | null>(null);
 
-const FOCUS_KINDS = new Set<ChartMetricDetailKind>(["pomodoro", "interrupt", "reward"]);
-const LIFE_KINDS = new Set<ChartMetricDetailKind>(["energy", "drink", "eat", "sleep", "activity"]);
+const FOCUS_KINDS = new Set<ChartMetricDetailKind>(["pomodoro", "interrupt", "reward", "energy"]);
+const LIFE_KINDS = new Set<ChartMetricDetailKind>(["drink", "eat", "sleep", "activity"]);
 const isFocusDetail = computed(() => detailKind.value != null && FOCUS_KINDS.has(detailKind.value));
 const isLifeDetail = computed(() => detailKind.value != null && LIFE_KINDS.has(detailKind.value));
 
@@ -246,6 +259,7 @@ function toggleDetail(kind: ChartMetricDetailKind) {
   detailKind.value = detailKind.value === kind ? null : kind;
 }
 
+/** 展开明细：只留当前行，其余 7 行都隐藏 */
 function showMetric(kind: ChartMetricDetailKind): boolean {
   return detailKind.value == null || detailKind.value === kind;
 }
@@ -318,23 +332,94 @@ const lifeSeries = computed(() => {
   });
 });
 
-const interruptSeriesData = computed(() => buildMonthInterruptChartSeries(dataStore.taskList, monthRange.value));
+const projectFocus = computed(() => {
+  const id = selectedProjectId.value;
+  if (id == null) return null;
+  return buildProjectFocusMonthSeries({
+    projectId: id,
+    activities: dataStore.activityList,
+    todos: dataStore.todoList,
+    tasks: dataStore.taskList,
+    range: monthRange.value,
+  });
+});
+
+const interruptSeriesData = computed(() => {
+  if (projectFocus.value) {
+    return {
+      internalCount: projectFocus.value.interruptInternal,
+      externalCount: projectFocus.value.interruptExternal,
+      durationMinutes: projectFocus.value.interruptMinutes,
+      dayAverageCount: Number(projectFocus.value.interruptPrimary),
+    };
+  }
+  return buildMonthInterruptChartSeries(dataStore.taskList, monthRange.value);
+});
 
 const detailTable = computed(() => {
   const kind = detailKind.value;
   if (kind == null) return null;
   const activityById = toValue(dataStore.activityById) as Map<number, Activity>;
+  const id = selectedProjectId.value;
+  let todos = dataStore.todoList;
+  let tasks = dataStore.taskList;
+  if (id != null) {
+    const actIds = new Set(dataStore.activityList.filter((a) => !a.deleted && a.projectId === id).map((a) => a.id));
+    todos = todos.filter((t) => actIds.has(t.activityId));
+    tasks = tasks.filter((t) => actIds.has(t.sourceId));
+  }
   return buildMonthMetricDetailTable({
     kind,
     range: monthRange.value,
-    todos: dataStore.todoList,
-    tasks: dataStore.taskList,
+    todos,
+    tasks,
     activityById,
   });
 });
 
 /** 主数字：有数据日均值（非月合计） */
-const interruptPrimary = computed(() => interruptSeriesData.value.dayAverageCount.toFixed(1));
+const interruptPrimary = computed(() =>
+  projectFocus.value ? projectFocus.value.interruptPrimary : interruptSeriesData.value.dayAverageCount.toFixed(1),
+);
+
+const projectPomoSeries = computed<CustomMetricSeries[] | undefined>(() => {
+  if (!projectFocus.value) return undefined;
+  return [
+    {
+      key: "project_pomo",
+      label: METRIC_DEFINITIONS[METRICS.POMODORO].label,
+      type: "bar",
+      color: METRIC_DEFINITIONS[METRICS.POMODORO].defaultColor,
+      data: projectFocus.value.pomoData,
+    },
+  ];
+});
+
+const projectRewardSeries = computed<CustomMetricSeries[] | undefined>(() => {
+  if (!projectFocus.value) return undefined;
+  return [
+    {
+      key: "project_reward",
+      label: METRIC_DEFINITIONS[METRICS.REWARD].label,
+      type: "line",
+      color: METRIC_DEFINITIONS[METRICS.REWARD].defaultColor,
+      data: projectFocus.value.rewardData,
+    },
+  ];
+});
+
+const projectEnergySeries = computed<CustomMetricSeries[] | undefined>(() => {
+  if (!projectFocus.value) return undefined;
+  return [
+    {
+      key: "project_energy",
+      label: METRIC_DEFINITIONS[METRICS.ENERGY].label,
+      type: "line",
+      color: METRIC_DEFINITIONS[METRICS.ENERGY].defaultColor,
+      data: projectFocus.value.energyData,
+    },
+  ];
+});
 const drinkPrimary = computed(() => `${(lifeSeries.value.dayAverages.drinkMl / 1000).toFixed(1)}L`);
 const eatPrimary = computed(() => lifeSeries.value.dayAverages.eatTotalCount.toFixed(1));
 const sleepPrimary = computed(() => `${lifeSeries.value.dayAverages.sleepHours.toFixed(1)}h`);
@@ -415,8 +500,12 @@ const activitySeries = computed<CustomMetricSeries[]>(() => [
   },
 ]);
 
+/**
+ * 项目打卡：只等本机已加载，不因同步中/报错清空（否则会先有结果再闪「暂无」又重算）。
+ * 显隐不依赖 showP。
+ */
 const checkin = computed<MonthCheckinResult | null>(() => {
-  if (!isDataReady.value || !showP.value) return null;
+  if (!dataStore.isDataLoaded) return null;
   return computeMonthCheckin({
     activities: dataStore.activityList,
     todos: dataStore.todoList,
@@ -426,7 +515,12 @@ const checkin = computed<MonthCheckinResult | null>(() => {
 });
 
 function onSelectProject(projectId: number) {
-  selectedProjectId.value = selectedProjectId.value === projectId ? null : projectId;
+  const next = selectedProjectId.value === projectId ? null : projectId;
+  selectedProjectId.value = next;
+  // 点开项目时收起生活明细
+  if (next != null && detailKind.value != null && LIFE_KINDS.has(detailKind.value)) {
+    detailKind.value = null;
+  }
 }
 
 const selectedLong = computed(() => {
@@ -436,14 +530,36 @@ const selectedLong = computed(() => {
   if (!project) return null;
   const row = checkin.value?.rows.find((r) => r.projectId === id);
   const tag = project.tagId != null ? tagStore.getTag(project.tagId) : undefined;
-  const color = tag?.backgroundColor || tag?.color || "rgba(100, 140, 200, 0.85)";
+  const color = tagToDotColorCss(tag);
+  const rule = parseRepeatRule(project.description);
+  const freq = rule?.freq;
+  const showYearDots = freq !== "monthly" && freq !== "yearly";
+  const totalDoneCount = dataStore.activityList.filter(
+    (a) => !a.deleted && a.projectId === id && a.parentId == null && a.status === "done",
+  ).length;
   return {
     title: row?.title ?? project.title,
     color,
-    dots: computeProjectYearDots({
+    dots: showYearDots
+      ? computeProjectYearDots({
+          activities: dataStore.activityList,
+          todos: dataStore.todoList,
+          project,
+        })
+      : [],
+    showYearDots,
+    tagId: project.tagId,
+    startIso: rule?.start,
+    untilIso: rule?.until ?? undefined,
+    freq,
+    status: project.status ?? "",
+    monthDoneCount: row?.doneCount ?? 0,
+    totalDoneCount,
+    detailTable: buildProjectMonthActivityDetail({
+      projectId: id,
       activities: dataStore.activityList,
       todos: dataStore.todoList,
-      project,
+      range: monthRange.value,
     }),
   };
 });
@@ -451,9 +567,11 @@ const selectedLong = computed(() => {
 
 <style scoped>
 .chart-container {
-  --chart-right-w: 400px; /* 有 P 时顶栏 L */
-  --chart-board-right-w: 400px; /* 有 P 时底栏 T */
-  --chart-rail-max: 1200px;
+  --chart-board-right-w: 410px; /* 底栏趋势 / 底栏 L 列宽 */
+  --chart-projects-max: 620px; /* 项目列上限 */
+  --chart-metric-row-max-h: 64px;
+  --chart-metric-row-min-h: 40px;
+  --chart-rail-max: 1000px;
   --chart-col-gap: 8px;
   display: flex;
   flex-direction: column;
@@ -492,10 +610,10 @@ const selectedLong = computed(() => {
   box-sizing: border-box;
 }
 
-/* 有 P：H|L 同行，底留给 P|T */
+/* 有 P：H|L 同行；L 按内容收窄，把宽让给 H */
 .chart-container.top-with-ledger .chart-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--chart-right-w);
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: 10px var(--chart-col-gap);
   align-items: center;
 }
@@ -504,13 +622,14 @@ const selectedLong = computed(() => {
   min-width: 0;
   width: 100%;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   overflow: hidden;
 }
 
 .ledger-slot {
   min-width: 0;
-  width: 100%;
+  width: max-content;
+  max-width: 100%;
   box-sizing: border-box;
   margin-top: 28px;
 }
@@ -555,18 +674,30 @@ const selectedLong = computed(() => {
   box-sizing: border-box;
 }
 
-/* 有 P：P | 右列 */
-.chart-container.split-pt .month-board {
+/* 有 P：P | 趋势 或 P | L；项目列封顶 */
+.chart-container.split-pt .month-board,
+.chart-container.split-pl .month-board {
+  grid-template-columns: minmax(0, var(--chart-projects-max)) var(--chart-board-right-w);
+}
+
+/* 无 P：L | 趋势；趋势列有上限 */
+.chart-container.split-lt .month-board {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--chart-board-right-w));
+}
+
+/* 无 P 无趋势：仅 L 占右轨 */
+.chart-container.split-l-right .month-board {
   grid-template-columns: minmax(0, 1fr) var(--chart-board-right-w);
 }
 
-/* 无 P：L | T 1:1 */
-.chart-container.split-lt .month-board {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.chart-container.split-l-right .col-ledger {
+  grid-column: 2;
 }
 
 .chart-container.split-lt .col-ledger,
-.chart-container.split-lt .col-charts {
+.chart-container.split-lt .col-charts,
+.chart-container.split-pl .col-ledger,
+.chart-container.split-l-right .col-ledger {
   min-width: 0;
   overflow: hidden;
 }
@@ -581,9 +712,13 @@ const selectedLong = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  max-width: var(--chart-projects-max);
   min-height: 0;
   overflow: visible;
   align-self: start;
+  /* 与上方 H 左缘对齐（抵消行内 tag/点阵视觉缩进） */
+  margin-left: -10px;
 }
 
 .col-ledger {
@@ -600,16 +735,18 @@ const selectedLong = computed(() => {
 .col-charts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
   overflow: hidden;
   align-self: stretch;
   min-height: 0;
   width: 100%;
-  margin-top: 28px;
+  max-width: var(--chart-board-right-w);
+  margin-top: 10px;
   margin-bottom: 20px;
   box-sizing: border-box;
 }
 
+/* 非趋势块（如叠在上面的 L）保持普通流 */
 .chart-section {
   display: flex;
   flex-direction: column;
@@ -620,25 +757,33 @@ const selectedLong = computed(() => {
   box-sizing: border-box;
 }
 
+/* 工作执行 / 生活习惯：行直接参与 col-charts 均分，跨组等高 */
 .chart-section--dense {
-  flex: 1 1 auto;
-  min-height: 0;
-  gap: 4px;
+  display: contents;
 }
 
-.chart-section--dense :deep(.metric-row) {
+.col-charts :deep(.metric-row) {
   flex: 1 1 0;
-  min-height: 0;
+  min-height: var(--chart-metric-row-min-h);
+  max-height: var(--chart-metric-row-max-h);
   align-items: stretch;
 }
 
-.chart-section--dense.is-detail :deep(.metric-row) {
-  flex: 0 0 auto;
+.col-charts :deep(.metric-chart) {
+  height: 100%;
+  min-height: 0;
 }
 
-.chart-section--dense :deep(.metric-chart) {
+.col-charts :deep(.chart-el) {
   height: 100%;
-  min-height: 36px;
+  min-height: 0;
+}
+
+/* 展开明细时行不再均分拔高 */
+.chart-section--dense.is-detail :deep(.metric-row) {
+  flex: 0 0 auto;
+  max-height: none;
+  min-height: 48px;
 }
 
 .chart-section--dense.is-detail :deep(.metric-chart) {
@@ -646,9 +791,11 @@ const selectedLong = computed(() => {
   min-height: 48px;
 }
 
-.chart-section--dense :deep(.chart-el) {
-  height: 100%;
+.col-charts :deep(.detail-table-wrap) {
+  flex: 0 1 auto;
   min-height: 0;
+  max-height: 45%;
+  overflow: auto;
 }
 
 @media (max-width: 900px) {
@@ -671,7 +818,9 @@ const selectedLong = computed(() => {
   }
 
   .chart-container.split-pt .month-board,
+  .chart-container.split-pl .month-board,
   .chart-container.split-lt .month-board,
+  .chart-container.split-l-right .month-board,
   .month-board {
     display: flex;
     flex-direction: column;
@@ -704,22 +853,28 @@ const selectedLong = computed(() => {
     padding-bottom: 8px;
     height: auto;
     min-height: 0;
+    max-width: none;
   }
 
   .chart-section--dense {
+    display: flex;
+    flex-direction: column;
     flex: 0 0 auto;
+    gap: 4px;
   }
 
-  .chart-section--dense :deep(.metric-row) {
+  .col-charts :deep(.metric-row) {
     flex: 0 0 auto;
+    max-height: none;
+    min-height: 44px;
   }
 
-  .chart-section--dense :deep(.metric-chart) {
+  .col-charts :deep(.metric-chart) {
     height: 44px;
     min-height: 44px;
   }
 
-  .chart-section--dense :deep(.chart-el) {
+  .col-charts :deep(.chart-el) {
     min-height: 44px;
   }
 }
