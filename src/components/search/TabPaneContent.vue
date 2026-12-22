@@ -1,7 +1,7 @@
 <template>
   <div class="tab-pane-container">
     <!-- Meta 信息行 -->
-    <div class="meta-row" :class="{ 'meta-row--with-toc': isMobile && tocItems.length > 0 }">
+    <div class="meta-row" :class="{ 'meta-row--with-toc': !hideToc && isMobile && tocItems.length > 0 }">
       <div class="meta-row-main">
         <div class="meta-row-tags">
           <!-- 切换任务加星按钮 -->
@@ -95,7 +95,7 @@
       </div>
       <!-- 手机：固定右栏，不随 tag/时间换行漂移，也不被 overflow 裁掉 -->
       <button
-        v-if="isMobile && tocItems.length"
+        v-if="!hideToc && isMobile && tocItems.length"
         type="button"
         class="md-toc-meta-toggle"
         :title="tocCollapsed ? '展开目录' : '收起目录'"
@@ -109,7 +109,7 @@
     </div>
     <!-- 手机：目录上下展开，夹在 meta 与正文之间 -->
     <MarkdownTocNav
-      v-if="isMobile"
+      v-if="!hideToc && isMobile"
       v-model:collapsed="tocCollapsed"
       layout="stack"
       :show-toggle="false"
@@ -148,7 +148,7 @@
         </template>
         <div v-else class="empty">暂无任务</div>
       </div>
-      <MarkdownTocNav v-if="!isMobile" v-model:collapsed="tocCollapsed" layout="side" :items="tocItems" @select="scrollToHeading" />
+      <MarkdownTocNav v-if="!hideToc && !isMobile" v-model:collapsed="tocCollapsed" layout="side" :items="tocItems" @select="scrollToHeading" />
     </div>
 
     <!-- 标签管理器 Modal -->
@@ -202,6 +202,8 @@ const TOC_COLLAPSED_KEY = "pomotention.md-toc-collapsed";
 // 1. 定义 props
 const props = defineProps<{
   tab: TabItem;
+  /** Chart 等窄栏：不渲染笔记目录 */
+  hideToc?: boolean;
 }>();
 
 // 2. 实例化需要的 stores 和 composables

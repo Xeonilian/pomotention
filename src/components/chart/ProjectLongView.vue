@@ -22,7 +22,13 @@
       <span v-for="(part, i) in metaParts" :key="i" class="long-meta-item">{{ part }}</span>
     </div>
 
-    <div v-if="showYearDots && dots.length" class="long-dots">
+    <div
+      v-if="showYearDots && dots.length"
+      ref="dotsRef"
+      class="long-dots"
+      :class="{ 'is-capped': dotsCapped }"
+      :style="capHeight ? { maxHeight: capHeight } : undefined"
+    >
       <span
         v-for="d in dots"
         :key="d.iso"
@@ -44,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { NIcon } from "naive-ui";
 import { Dismiss20Regular } from "@vicons/fluent";
 import type { ProjectYearDot } from "@/services/chart/reviewStatsService";
@@ -102,6 +108,53 @@ const metaParts = computed(() => {
   parts.push(`本月 ${props.monthDoneCount} 次`);
   parts.push(`累计 ${props.totalDoneCount} 次`);
   return parts;
+});
+
+const dotsRef = ref<HTMLElement | null>(null);
+const capHeight = ref<string | null>(null);
+/** 无结束且超过 365 天：高度定在第 365 点，其余滚动 */
+const dotsCapped = computed(
+  () => props.showYearDots && props.untilIso == null && props.dots.length > 365,
+);
+
+function measureCap() {
+  const el = dotsRef.value;
+  if (!el || !dotsCapped.value) {
+    capHeight.value = null;
+    return;
+  }
+  const mark = el.children[364] as HTMLElement | undefined;
+  if (!mark) {
+    capHeight.value = null;
+    return;
+  }
+  capHeight.value = `${mark.offsetTop + mark.offsetHeight}px`;
+}
+
+watch(
+  () => [props.dots.length, props.untilIso, props.showYearDots] as const,
+  async () => {
+    await nextTick();
+    measureCap();
+  },
+);
+
+let dotsRo: ResizeObserver | null = null;
+
+function bindDotsObserver(el: HTMLElement | null) {
+  dotsRo?.disconnect();
+  dotsRo = null;
+  if (!el) return;
+  dotsRo = new ResizeObserver(() => measureCap());
+  dotsRo.observe(el);
+  measureCap();
+}
+
+onMounted(() => bindDotsObserver(dotsRef.value));
+watch(dotsRef, (el) => bindDotsObserver(el));
+onBeforeUnmount(() => {
+  dotsRo?.disconnect();
+  dotsRo = null;
 });
 </script>
 
@@ -187,6 +240,7 @@ const metaParts = computed(() => {
 }
 
 .long-dots {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
@@ -194,16 +248,21 @@ const metaParts = computed(() => {
   flex-shrink: 0;
 }
 
+.long-dots.is-capped {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .long-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #e4e7ec;
+  background: var(--color-background-dark);
   flex-shrink: 0;
 }
 
 .long-dot.is-done {
-  background: rgba(100, 140, 200, 0.85);
+  background: var(--color-blue);
 }
 
 .long-detail {

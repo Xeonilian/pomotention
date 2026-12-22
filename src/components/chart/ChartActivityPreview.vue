@@ -1,19 +1,11 @@
 <template>
   <div class="act-preview">
-    <div class="act-preview__head">
-      <div class="act-preview__title-row">
-        <n-tag size="tiny" round :bordered="false" :class="activityClass === 'S' ? 'is-s' : 'is-t'">
-          {{ activityClass }}
-        </n-tag>
-        <span class="act-preview__title" :title="title">{{ title }}</span>
-      </div>
-      <button type="button" class="act-preview__close" aria-label="关闭" @click="emit('close')">
-        <n-icon :size="16"><Dismiss20Regular /></n-icon>
-      </button>
-    </div>
-
-    <div v-if="tagIds.length" class="act-preview__tags">
-      <TagRenderer :tag-ids="tagIds" :is-closeable="false" :display-length="3" size="tiny" />
+    <!-- 番茄 / 精力 / 奖赏 / 打扰：与月表明细同口径；无数据不占位 -->
+    <div v-if="hasStats" class="act-preview__stats">
+      <span v-if="pomoText" class="act-preview__stat" title="番茄">🍅 {{ pomoText }}</span>
+      <span v-if="energyText" class="act-preview__stat" title="精力">⚡ {{ energyText }}</span>
+      <span v-if="rewardText" class="act-preview__stat" title="奖赏">😀 {{ rewardText }}</span>
+      <span v-if="interruptText" class="act-preview__stat" title="打扰">💭 {{ interruptText }}</span>
     </div>
 
     <div v-if="combinedRecords.length" class="act-preview__timeline">
@@ -25,61 +17,77 @@
       </div>
     </div>
 
-    <div class="act-preview__body">
-      <n-empty v-if="!description.trim()" description="暂无笔记" size="small" />
-      <div v-else class="act-preview__note" v-html="noteHtml" />
+    <div class="act-preview__tab">
+      <TabPaneContent :tab="searchTab" hide-toc />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from "vue";
-import { NEmpty, NIcon, NTag } from "naive-ui";
-import { Dismiss20Regular } from "@vicons/fluent";
+import { computed } from "vue";
 import type { EnergyRecord, InterruptionRecord, RewardRecord, Task } from "@/core/types/Task";
 import type { Activity } from "@/core/types/Activity";
+import type { TabItem } from "@/stores/useSearchUiStore";
 import { useDataStore } from "@/stores/useDataStore";
-import { useTaskRecordMarkdown } from "@/composables/task/useTaskRecordMarkdown";
-
-const TagRenderer = defineAsyncComponent(() => import("@/components/TagSystem/TagRenderer.vue"));
+import { countCompletedPomos } from "@/services/timer/realPomoState";
+import TabPaneContent from "@/components/search/TabPaneContent.vue";
 
 const props = defineProps<{
   activityId: number;
-  taskId: number | null;
-}>();
-
-const emit = defineEmits<{
-  close: [];
 }>();
 
 const dataStore = useDataStore();
-const { parseMarkdown, ensureMarkdownEngine, markdownLoaded } = useTaskRecordMarkdown();
-ensureMarkdownEngine();
 
 const activity = computed<Activity | null>(() => dataStore.activityById.get(props.activityId) ?? null);
-
-const task = computed<Task | null>(() => {
-  if (props.taskId != null) {
-    return dataStore.taskById.get(props.taskId) ?? null;
-  }
-  return dataStore.taskList.find((t) => !t.deleted && t.sourceId === props.activityId) ?? null;
-});
-
-const title = computed(() => activity.value?.title?.trim() || task.value?.activityTitle?.trim() || "—");
+const title = computed(() => activity.value?.title?.trim() || "—");
 const activityClass = computed(() => (activity.value?.class === "S" ? "S" : "T"));
-const tagIds = computed(() => activity.value?.tagIds ?? []);
-const description = computed(() => task.value?.description ?? "");
 
-const noteHtml = computed(() => {
-  const raw = description.value;
-  if (!raw.trim()) return "";
-  if (!markdownLoaded.value) return raw.replace(/\n/g, "<br/>");
-  try {
-    return String(parseMarkdown(raw));
-  } catch {
-    return raw.replace(/\n/g, "<br/>");
+/** 与数据页 openTab 同源：T→todo，S→sch，否则 activity */
+const searchTab = computed<TabItem>(() => {
+  const t = title.value;
+  if (activityClass.value === "S") {
+    const sch = dataStore.scheduleByActivityId.get(props.activityId);
+    if (sch) return { key: `sch-${sch.id}`, type: "sch", id: sch.id, title: t };
+  } else {
+    const todo = dataStore.todoByActivityId.get(props.activityId);
+    if (todo) return { key: `todo-${todo.id}`, type: "todo", id: todo.id, title: t };
   }
+  return { key: `activity-${props.activityId}`, type: "activity", id: props.activityId, title: t };
 });
+
+const linkedTasks = computed<Task[]>(() =>
+  dataStore.taskList.filter((t) => !t.deleted && t.sourceId === props.activityId),
+);
+
+const pomoCount = computed(() => {
+  let n = 0;
+  for (const todo of dataStore.todoList) {
+    if (todo.deleted || todo.activityId !== props.activityId || todo.pomoType !== "🍅") continue;
+    n += countCompletedPomos(todo);
+  }
+  return n;
+});
+
+const energyAvg = computed(() => avgRecords(linkedTasks.value.flatMap((t) => t.energyRecords ?? [])));
+const rewardAvg = computed(() => avgRecords(linkedTasks.value.flatMap((t) => t.rewardRecords ?? [])));
+const interruptCount = computed(() => linkedTasks.value.reduce((n, t) => n + (t.interruptionRecords?.length ?? 0), 0));
+
+function avgRecords(records: { value: number }[]): number {
+  if (!records.length) return 0;
+  return records.reduce((s, r) => s + r.value, 0) / records.length;
+}
+
+function cellNum(n: number, kind: "avg" | "count"): string {
+  if (!(n > 0)) return "";
+  if (kind === "avg") return n.toFixed(1).replace(/\.0$/, "");
+  return String(n);
+}
+
+const pomoText = computed(() => cellNum(pomoCount.value, "count"));
+const energyText = computed(() => cellNum(energyAvg.value, "avg"));
+const rewardText = computed(() => cellNum(rewardAvg.value, "avg"));
+const interruptText = computed(() => cellNum(interruptCount.value, "count"));
+const hasStats = computed(() => Boolean(pomoText.value || energyText.value || rewardText.value || interruptText.value));
 
 type CombinedRecord =
   | (EnergyRecord & { type: "energy" })
@@ -93,11 +101,14 @@ function recordEventTime(record: CombinedRecord): number {
 }
 
 const combinedRecords = computed<CombinedRecord[]>(() => {
-  const t = task.value;
-  if (!t) return [];
-  const energy = (t.energyRecords ?? []).map((r) => ({ ...r, type: "energy" as const }));
-  const reward = (t.rewardRecords ?? []).map((r) => ({ ...r, type: "reward" as const }));
-  const interruption = (t.interruptionRecords ?? []).map((r) => ({ ...r, type: "interruption" as const }));
+  const energy: CombinedRecord[] = [];
+  const reward: CombinedRecord[] = [];
+  const interruption: CombinedRecord[] = [];
+  for (const t of linkedTasks.value) {
+    for (const r of t.energyRecords ?? []) energy.push({ ...r, type: "energy" });
+    for (const r of t.rewardRecords ?? []) reward.push({ ...r, type: "reward" });
+    for (const r of t.interruptionRecords ?? []) interruption.push({ ...r, type: "interruption" });
+  }
   return [...energy, ...reward, ...interruption].sort((a, b) => recordEventTime(a) - recordEventTime(b));
 });
 
@@ -137,49 +148,18 @@ function formatTime(ts: number): string {
   box-sizing: border-box;
 }
 
-.act-preview__head {
+.act-preview__stats {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   flex-shrink: 0;
-}
-
-.act-preview__title-row {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1 1 auto;
-}
-
-.act-preview__title {
-  font-size: 14px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.act-preview__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  padding: 2px;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  border-radius: 4px;
-}
-
-.act-preview__close:hover {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
-  background: rgba(0, 0, 0, 0.04);
 }
 
-.act-preview__tags {
-  flex-shrink: 0;
+.act-preview__stat {
+  white-space: nowrap;
 }
 
 .act-preview__timeline {
@@ -187,11 +167,11 @@ function formatTime(ts: number): string {
   flex-direction: column;
   gap: 4px;
   flex-shrink: 0;
-  max-height: 30%;
+  max-height: 22%;
   overflow: auto;
   padding: 4px 0;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: 1px solid var(--color-background-dark);
+  border-bottom: 1px solid var(--color-background-dark);
 }
 
 .act-preview__point {
@@ -209,26 +189,9 @@ function formatTime(ts: number): string {
   white-space: nowrap;
 }
 
-.act-preview__body {
+.act-preview__tab {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.act-preview__note {
-  padding: 4px 2px 12px;
-  word-break: break-word;
-}
-
-.act-preview :deep(.n-tag.is-t) {
-  color: var(--color-blue);
-  background: var(--color-blue-light);
-}
-
-.act-preview :deep(.n-tag.is-s) {
-  color: var(--color-red);
-  background: var(--color-red-light);
+  overflow: hidden;
 }
 </style>

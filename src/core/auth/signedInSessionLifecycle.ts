@@ -177,6 +177,8 @@ async function applySignedInSessionImpl(session: any, opts?: { backgroundSync?: 
       `from=${lastUserId?.slice(0, 8)}… to=${currentUserId.slice(0, 8)}…`,
     );
     clearAllUserState(false, false, true);
+    // clearData 会把 isDataLoaded 置 false；Chart 项目打卡等这个标记，需立刻重新标成已加载
+    await useDataStore().loadAllData();
     await initSyncLifecycle({ background: opts?.backgroundSync });
   } else if (isSameUser && syncStore.syncInitialized) {
     appDebugLog("✅ 同一用户已登录且同步已初始化，跳过重复初始化");

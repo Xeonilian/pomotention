@@ -224,6 +224,45 @@ describe("月本打卡 computeMonthCheckin", () => {
     expect(row.completionRate).toBeCloseTo(2 / 8);
   });
 
+  it("有周期：起始前的月份不上榜；无 until 也不回溯", () => {
+    const p = proj({
+      id: 4,
+      title: "健身",
+      description: '{"start":"2026-11-15","freq":"daily"}',
+    });
+    const oct: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-10-01"),
+      endDate: localIsoToTs("2026-10-31") + DAY_MS - 1,
+    };
+    const octResult = computeMonthCheckin({
+      activities: [],
+      todos: [],
+      projects: [p],
+      range: oct,
+      todayIso: TODAY,
+    });
+    expect(octResult.rows).toHaveLength(0);
+
+    const nov: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-11-01"),
+      endDate: localIsoToTs("2026-11-30") + DAY_MS - 1,
+    };
+    const novResult = computeMonthCheckin({
+      activities: [],
+      todos: [],
+      projects: [p],
+      range: nov,
+      todayIso: TODAY,
+    });
+    expect(novResult.rows).toHaveLength(1);
+    expect(novResult.rows[0].projectId).toBe(4);
+    // 11-01 ~ 11-14 未开始：淡圈占位；11-15 起每天计划
+    expect(novResult.rows[0].cells[0]).toBe("blank");
+    expect(novResult.rows[0].cells[14]).toBe("miss");
+  });
+
   it("无周期：本月有 done 才上榜；空文件夹不上", () => {
     const plain = proj({ id: 2, title: "写书" });
     const empty = proj({ id: 3, title: "空项目" });
@@ -274,9 +313,10 @@ describe("长线 computeProjectYearDots", () => {
       activities,
       todos,
       project: p,
-      yearStartIso: "2026-11-20",
       todayIso: TODAY,
     });
+    expect(dots[0]?.iso).toBe("2026-01-01");
+    expect(dots[dots.length - 1]?.iso).toBe(TODAY);
     expect(dots.find((d) => d.iso === "2026-11-23")?.done).toBe(true);
     expect(dots.find((d) => d.iso === "2026-11-24")?.done).toBe(false);
     expect(dots.find((d) => d.iso === "2026-11-25")?.done).toBe(true);

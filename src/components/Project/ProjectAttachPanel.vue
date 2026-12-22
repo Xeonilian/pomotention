@@ -63,6 +63,11 @@
               />
             </template>
           </TagPickerPopover>
+          <n-button v-if="hasRule && !isDone" text size="tiny" title="删除周期规则" @click="deleteRule">
+            <template #icon>
+              <n-icon :size="16"><Delete20Regular /></n-icon>
+            </template>
+          </n-button>
         </span>
         <n-ellipsis class="panel-title" :tooltip="false">{{ targetProject.title }}</n-ellipsis>
         <n-space class="panel-title-actions" :size="8" :wrap="false">
@@ -113,6 +118,11 @@
               @remove-tag="clearProjectSmartTag"
               @tag-click="clearProjectSmartTag"
             />
+            <n-button v-if="hasRule && !isDone" text size="tiny" title="删除周期规则" @click="deleteRule">
+              <template #icon>
+                <n-icon :size="16"><Delete20Regular /></n-icon>
+              </template>
+            </n-button>
           </span>
         </n-space>
       </div>
@@ -231,7 +241,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { NButton, NCheckbox, NEllipsis, NForm, NFormItem, NIcon, NInput, NInputNumber, NPopselect, NSpace, NSwitch, NText } from "naive-ui";
-import { PlugDisconnected20Regular, Tag16Regular } from "@vicons/fluent";
+import { Delete20Regular, PlugDisconnected20Regular, Tag16Regular } from "@vicons/fluent";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useTagStore } from "@/stores/useTagStore";
@@ -623,7 +633,17 @@ function toggleWeekday(d: number) {
   else weekdays.value.push(d);
 }
 
-/** 添加周期规则：立刻落一条默认规则（今天起每天），之后靠改动即存微调；挂上后只靠自动开关暂停，不提供清空 */
+/** 删除周期规则：清 description，回到「+ 添加周期规则」；已生成的条目不动 */
+function deleteRule() {
+  const p = targetProject.value;
+  if (!p || p.status === "done") return;
+  if (!parseRepeatRule(p.description)) return;
+  projectStore.updateProjectById(p.id, { description: "" });
+  lastSyncedJson.value = null;
+  initDraft();
+}
+
+/** 添加周期规则：立刻落一条默认规则（今天起每天），之后靠改动即存微调 */
 function addRule() {
   const p = targetProject.value;
   if (!p || p.status === "done") return;
@@ -705,6 +725,9 @@ const showTagStripToggle = computed(() => props.activityId != null);
   transform: translateY(-50%);
   z-index: 2;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 .panel-title-smart-tag :deep(.tag-container) {
   padding: 0;
@@ -715,6 +738,11 @@ const showTagStripToggle = computed(() => props.activityId != null);
   justify-content: center;
 }
 
+.panel-title-project-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
 .panel-title-project-tag :deep(.tag-container) {
   padding: 0;
   flex-wrap: nowrap;

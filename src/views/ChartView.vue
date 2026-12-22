@@ -47,7 +47,7 @@
         <div v-if="showP" class="col col-projects" v-memo="[checkin, selectedProjectId, previewActivityId]">
           <ProjectMonthCheckinGrid
             :day-isos="checkin?.dayIsos ?? emptyDayIsos"
-            :rows="checkin?.rows ?? emptyCheckinRows"
+            :rows="checkinRows"
             :selected-id="selectedProjectId"
             @select="onSelectProject"
           />
@@ -80,8 +80,6 @@
           <ChartActivityPreview
             v-if="previewActivityId != null"
             :activity-id="previewActivityId"
-            :task-id="previewTaskId"
-            @close="clearActivityPreview"
           />
           <template v-else>
           <!-- 有趋势 + 有 P 无 H：L 叠趋势上（无明细） -->
@@ -238,9 +236,8 @@ const showLife = computed(() => blocks.life);
 const topWithLedger = computed(() => showTrends.value && showH.value && showL.value && showP.value);
 /** 两趋势都关：L 沉底并显示明细（有 P→右列；无 P→左/右轨） */
 const ledgerAtBottom = computed(() => showL.value && (!showP.value || !showTrends.value));
-/** 点表明细行：右侧展示 Task 区内容 */
+/** 点表明细行：右侧统计 + 数据页同款 tab */
 const previewActivityId = ref<number | null>(null);
-const previewTaskId = ref<number | null>(null);
 const hasActivityPreview = computed(() => previewActivityId.value != null);
 
 /** 有 P：底栏 P | 趋势（或活动预览） */
@@ -276,7 +273,6 @@ function showMetric(kind: ChartMetricDetailKind): boolean {
 
 function clearActivityPreview() {
   previewActivityId.value = null;
-  previewTaskId.value = null;
 }
 
 function onCloseProject() {
@@ -290,13 +286,12 @@ function onSelectActivityRow(row: ProjectMonthDetailRow) {
     return;
   }
   previewActivityId.value = row.activityId;
-  previewTaskId.value = row.taskId;
   detailKind.value = null;
 }
 
 watch(monthOffset, () => {
   detailKind.value = null;
-  selectedProjectId.value = null;
+  // 切月保留项目选中，只收起活动预览（按当月重算明细）
   clearActivityPreview();
 });
 
@@ -475,6 +470,37 @@ const checkin = computed<MonthCheckinResult | null>(() => {
     projects: projectStore.allProjects,
     range: monthRange.value,
   });
+});
+
+/** 切月后若选中项目当月未上榜（无周期 0 次），仍保留一行以便选中态 */
+const checkinRows = computed(() => {
+  const rows = checkin.value?.rows ?? emptyCheckinRows;
+  const id = selectedProjectId.value;
+  if (id == null) return rows;
+  if (rows.some((r) => r.projectId === id)) return rows;
+  const project = projectStore.allProjects.find((p) => p.id === id);
+  if (!project) return rows;
+  const dayIsos = checkin.value?.dayIsos ?? emptyDayIsos;
+  const rule = parseRepeatRule(project.description);
+  const monthStart = dayIsos[0];
+  const monthEnd = dayIsos[dayIsos.length - 1];
+  // 起始前 / 已过 until 的月份不硬塞选中行
+  if (rule && monthEnd && monthEnd < rule.start) return rows;
+  if (rule?.until != null && monthStart && monthStart > rule.until) return rows;
+  const stub: MonthCheckinResult["rows"][number] = {
+    projectId: id,
+    title: project.title,
+    kind: rule ? "cyclic" : "plain",
+    freq: rule?.freq,
+    tagId: project.tagId,
+    startIso: rule?.start,
+    untilIso: rule?.until,
+    cells: dayIsos.map(() => "blank" as const),
+    doneCount: 0,
+    expectedCount: 0,
+    completionRate: null,
+  };
+  return [...rows, stub];
 });
 
 function onSelectProject(projectId: number) {

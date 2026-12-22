@@ -22,9 +22,9 @@
               v-for="idx in line"
               :key="dayIsos[idx]"
               class="checkin-dot"
-              :class="`is-${row.cells[idx]}`"
-              :style="dotStyle(row, row.cells[idx]!)"
-              :title="`${dayIsos[idx]} · ${cellLabel(row.cells[idx]!)}`"
+              :class="[`is-${row.cells[idx]}`, { 'is-bound': isBoundDay(row, dayIsos[idx]!) }]"
+              :style="dotStyle(row, row.cells[idx]!, dayIsos[idx]!)"
+              :title="dotTitle(row, idx)"
             />
           </div>
         </div>
@@ -124,16 +124,37 @@ function colorFor(row: MonthCheckinRow): string {
   return tagToDotColorCss(tagStore.getTag(row.tagId));
 }
 
-function dotStyle(row: MonthCheckinRow, cell: CheckinCell) {
-  if (cell !== "done") return undefined;
-  return { backgroundColor: colorFor(row), borderColor: colorFor(row) };
+function isBoundDay(row: MonthCheckinRow, iso: string): boolean {
+  return iso === row.startIso || (row.untilIso != null && iso === row.untilIso);
+}
+
+function boundBorder(): string {
+  return "var(--color-red)";
+}
+
+function dotStyle(row: MonthCheckinRow, cell: CheckinCell, iso: string) {
+  const bound = isBoundDay(row, iso);
+  if (cell === "done") {
+    const fill = colorFor(row);
+    return { backgroundColor: fill, borderColor: bound ? boundBorder() : fill };
+  }
+  if (bound) return { borderColor: boundBorder() };
+  return undefined;
 }
 
 function cellLabel(cell: CheckinCell): string {
-  if (cell === "off") return "未安排";
-  if (cell === "miss") return "安排未做";
+  if (cell === "off") return "非计划日";
+  if (cell === "miss") return "计划重复";
   if (cell === "done") return "已做";
-  return "—";
+  return "占位";
+}
+
+function dotTitle(row: MonthCheckinRow, idx: number): string {
+  const iso = props.dayIsos[idx]!;
+  const parts = [iso, cellLabel(row.cells[idx]!)];
+  if (iso === row.startIso) parts.push("开始");
+  if (row.untilIso != null && iso === row.untilIso) parts.push("结束");
+  return parts.join(" · ");
 }
 </script>
 
@@ -274,23 +295,23 @@ function cellLabel(cell: CheckinCell): string {
   background: transparent;
 }
 
-.checkin-dot.is-off {
-  border-color: #b0b8c4;
+.checkin-dot.is-off,
+.checkin-dot.is-blank {
+  border-color: var(--color-background-dark-dark);
   background: transparent;
 }
 
 .checkin-dot.is-miss {
-  border-color: #d0d4da;
-  background: #d8dde4;
+  border-color: var(--color-background-dark-dark);
+  background: var(--color-background-dark);
 }
 
 .checkin-dot.is-done {
   border-style: solid;
 }
 
-.checkin-dot.is-blank {
-  border-color: transparent;
-  background: transparent;
+.checkin-dot.is-bound {
+  border-color: var(--color-red);
 }
 
 .checkin-stats {
