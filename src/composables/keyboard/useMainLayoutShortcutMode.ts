@@ -8,6 +8,7 @@ import {
   exitActivityNavigator,
   isActivityNavigatorActive,
   moveActivityNavigator,
+  moveActivityNavigatorRange,
   moveActivityVisibleSelection,
   moveActivityNavigatorField,
   navigateActivityNavigatorSubSelection,
@@ -90,7 +91,7 @@ export function useMainLayoutShortcutMode(options: UseMainLayoutShortcutModeOpti
     if (key === "t") taskArrowPrefixHeld.value = false;
   }
 
-  function onModeKey(key: string): boolean {
+  function onModeKey(key: string, event?: KeyboardEvent): boolean {
     if ((key === "up" || key === "down") && activityArrowPrefixHeld.value && settingStore.settings.showActivity) {
       const delta = key === "up" ? -1 : 1;
       return moveActivityVisibleSelection(delta);
@@ -101,6 +102,11 @@ export function useMainLayoutShortcutMode(options: UseMainLayoutShortcutModeOpti
         : dispatchKeyboardAction("task.goNext", "t+right");
     }
     if (isActivityNavigatorActive()) {
+      const shiftUp = key === "shift+up" || (key === "up" && Boolean(event?.shiftKey));
+      const shiftDown = key === "shift+down" || (key === "down" && Boolean(event?.shiftKey));
+      // 未进字段编辑时（输入焦点下箭头不进 mode）：Shift+↑/↓ 连续多选
+      if (shiftUp) return moveActivityNavigatorRange(-1);
+      if (shiftDown) return moveActivityNavigatorRange(1);
       if (key === "left" && navigateActivityNavigatorSubSelection(-1)) return true;
       if (key === "right" && navigateActivityNavigatorSubSelection(1)) return true;
       if (key === "up" && navigateActivityNavigatorSubSelection(-5)) return true;

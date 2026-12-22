@@ -204,7 +204,7 @@
 
 <script setup lang="ts">
 // ------------------------ 导入依赖 ------------------------
-import { ref, onMounted, onUnmounted, computed, defineAsyncComponent, provide, watch } from "vue";
+import { ref, onMounted, onUnmounted, computed, defineAsyncComponent, provide, watch, nextTick } from "vue";
 import { storeToRefs } from "pinia";
 import { onBeforeRouteLeave, useRoute } from "vue-router";
 
@@ -217,6 +217,7 @@ import HomeHeader from "@/components/home/HomeHeader.vue";
 import MobileHomeFab from "@/components/platform/MobileHomeFab.vue";
 import { useTagStore } from "@/stores/useTagStore";
 import {
+  canDeleteActivity,
   handleAddActivity,
   handleDeleteActivity,
   handleRestoreActivity,
@@ -754,9 +755,128 @@ function onQuickAddSchedule(isUntaetigkeit: boolean) {
   saveAllDebounced();
 }
 
+function collectVisibleActivityRowIdsFromDom(): number[] {
+  const ids: number[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>(".activity-row[data-row-id]")) {
+    const n = Number(el.dataset.rowId);
+    if (Number.isFinite(n)) ids.push(n);
+  }
+  return ids;
+}
+
+function focusActivityAfterDelete(deletedIndex: number) {
+  selectedRowId.value = null;
+  void nextTick(() => {
+    const afterIds = collectVisibleActivityRowIdsFromDom();
+    const focusId =
+      afterIds.length === 0
+        ? null
+        : deletedIndex >= 0 && deletedIndex < afterIds.length
+          ? afterIds[deletedIndex]!
+          : afterIds[afterIds.length - 1]!;
+    if (focusId != null) {
+      activeId.value = focusId;
+      selectedActivityId.value = focusId;
+      selectedTaskId.value = activityById.value.get(focusId)?.taskId ?? null;
+    } else {
+      activeId.value = null;
+      selectedActivityId.value = null;
+      selectedTaskId.value = null;
+    }
+  });
+}
+
+/** 多选时去掉「祖先也在选中集」的子项，避免父删级联后再对子 id 误恢复 */
+function filterTopmostActivityIds(ids: number[]): number[] {
+  const set = new Set(ids);
+  return ids.filter((id) => {
+    let parentId = activityById.value.get(id)?.parentId ?? null;
+    while (parentId != null) {
+      if (set.has(parentId)) return false;
+      parentId = activityById.value.get(parentId)?.parentId ?? null;
+    }
+    return true;
+  });
+}
+
+function applySoftDeleteSideEffects(id: number) {
+  delete settingStore.settings.collapsedActivityIds[id];
+  delete settingStore.settings.activityRank[id];
+  const deletedActivity = activityList.value.find((a: Activity) => a.id === id);
+  if (deletedActivity) {
+    deletedActivity.synced = false;
+    deletedActivity.lastModified = Date.now();
+  }
+}
+
+/** 批量删/恢复：同视图同质，整批只判一次（已删→全恢复，未删→全删除） */
+function onDeleteActivitiesBatch(rawIds: number[]) {
+  const ids = filterTopmostActivityIds(rawIds);
+  if (!ids.length) return;
+
+  const first = ids.map((id) => activityById.value.get(id)).find((a) => a != null);
+  if (!first) return;
+
+  const deps = {
+    activityById: activityById.value,
+    childrenByParentId: childrenOfActivity.value,
+  };
+
+  const beforeIds = collectVisibleActivityRowIdsFromDom();
+  const indices = ids.map((id) => beforeIds.indexOf(id)).filter((i) => i >= 0);
+  const focusIndex = indices.length ? Math.min(...indices) : -1;
+
+  if (first.deleted) {
+    for (const id of ids) {
+      handleRestoreActivity(
+        activityList.value,
+        todoList.value,
+        scheduleList.value,
+        taskList.value,
+        id,
+        deps,
+        ledgerList.value,
+      );
+    }
+    focusActivityAfterDelete(focusIndex);
+    saveAllDebounced();
+    return;
+  }
+
+  for (const id of ids) {
+    if (!canDeleteActivity(id, deps, activityList.value)) {
+      showErrorPopover("请先清空子项目再删除！");
+      return;
+    }
+  }
+  for (const id of ids) {
+    const ok = handleDeleteActivity(
+      activityList.value,
+      todoList.value,
+      scheduleList.value,
+      taskList.value,
+      id,
+      deps,
+      ledgerList.value,
+    );
+    if (!ok) {
+      showErrorPopover("请先清空子项目再删除！");
+      break;
+    }
+    applySoftDeleteSideEffects(id);
+  }
+
+  focusActivityAfterDelete(focusIndex);
+  saveAllDebounced();
+}
+
 /** 删除或恢复活动及其关联的 todo/schedule */
-function onDeleteActivity(id: number | null | undefined) {
+function onDeleteActivity(id: number | number[] | null | undefined) {
   if (id == null) return;
+  if (Array.isArray(id)) {
+    onDeleteActivitiesBatch(id);
+    return;
+  }
 
   // 获取活动信息
   const activity = activityById.value.get(id);
@@ -802,21 +922,12 @@ function onDeleteActivity(id: number | null | undefined) {
       return;
     }
 
-    // 清理设置：删除 collapsedActivityIds 和 activityRank 中的相关记录
-    delete settingStore.settings.collapsedActivityIds[id];
-    delete settingStore.settings.activityRank[id];
+    applySoftDeleteSideEffects(id);
 
-    // 找到被删除的 activity，标记为未同步
-    const deletedActivity = activityList.value.find((a: Activity) => a.id === id);
-    if (deletedActivity) {
-      deletedActivity.synced = false;
-      deletedActivity.lastModified = Date.now();
-    }
-
-    activeId.value = null;
-    selectedTaskId.value = null;
-    selectedRowId.value = null;
-    selectedActivityId.value = null;
+    // 删后焦点：同下标（原下一行）；若删的是末行则落到新末行（原 -2）
+    const beforeIds = collectVisibleActivityRowIdsFromDom();
+    const deletedIndex = beforeIds.indexOf(id);
+    focusActivityAfterDelete(deletedIndex);
     saveAllDebounced();
   }
 }

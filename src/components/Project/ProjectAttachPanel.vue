@@ -63,6 +63,11 @@
               />
             </template>
           </TagPickerPopover>
+          <n-button v-if="hasRule && !isDone" text size="tiny" title="删除周期规则" @click="deleteRule">
+            <template #icon>
+              <n-icon :size="16"><Delete20Regular /></n-icon>
+            </template>
+          </n-button>
         </span>
         <n-ellipsis class="panel-title" :tooltip="false">{{ targetProject.title }}</n-ellipsis>
         <n-space class="panel-title-actions" :size="8" :wrap="false">
@@ -83,6 +88,42 @@
               <n-icon :size="16"><PlugDisconnected20Regular /></n-icon>
             </template>
           </n-button>
+          <!-- Project 行：题目右侧三字母；已绑可关闭（点芯片或 × 都解除），未绑点开选择器 -->
+          <span v-if="mode === 'project'" class="panel-title-project-tag" @click.stop>
+            <TagPickerPopover
+              v-if="targetProject.tagId == null"
+              v-model:show="smartTagPickerShow"
+              v-model:search-term="smartTagSearch"
+              input-mode="internal"
+              placement="bottom-end"
+              :z-index="POPUP_Z_INDEX"
+              @select-tag="onProjectSmartTagSelected"
+              @create-tag="onProjectSmartTagCreate"
+            >
+              <template #trigger>
+                <n-button text size="tiny" title="绑定智能标签" @click="onSmartTagChipClick">
+                  <template #icon>
+                    <n-icon :size="16"><Tag16Regular /></n-icon>
+                  </template>
+                </n-button>
+              </template>
+            </TagPickerPopover>
+            <TagRenderer
+              v-else
+              :tag-ids="[targetProject.tagId]"
+              :is-closeable="true"
+              :display-length="3"
+              size="tiny"
+              title="取消智能标签"
+              @remove-tag="clearProjectSmartTag"
+              @tag-click="clearProjectSmartTag"
+            />
+            <n-button v-if="hasRule && !isDone" text size="tiny" title="删除周期规则" @click="deleteRule">
+              <template #icon>
+                <n-icon :size="16"><Delete20Regular /></n-icon>
+              </template>
+            </n-button>
+          </span>
         </n-space>
       </div>
 
@@ -200,7 +241,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { NButton, NCheckbox, NEllipsis, NForm, NFormItem, NIcon, NInput, NInputNumber, NPopselect, NSpace, NSwitch, NText } from "naive-ui";
-import { PlugDisconnected20Regular, Tag16Regular } from "@vicons/fluent";
+import { Delete20Regular, PlugDisconnected20Regular, Tag16Regular } from "@vicons/fluent";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useTagStore } from "@/stores/useTagStore";
@@ -208,7 +249,8 @@ import {
   ALL_WEEKDAYS,
   buildRepeatRuleJson,
   localIsoToTs,
-  nextRepeatDueOn,
+  hasRepeatInstanceOn,
+  nextRepeatDueForDisplay,
   parseRepeatRule,
   repeatKindOf,
   todayLocalIso,
@@ -243,6 +285,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   "toggle-tag-strip": [];
+  /** Project 行绑定智能标签：父级负责写入并收纳 */
+  "bind-smart-tag": [tagId: number];
 }>();
 
 const dataStore = useDataStore();
@@ -330,6 +374,29 @@ function onSmartTagSelected(tagId: number) {
 function onSmartTagCreate(name: string) {
   const tag = tagStore.addTag(name, "#2080f0", "rgba(206, 227, 252, 0.5)");
   bindSmartTag(tag.id);
+}
+
+/** Project 行：选中后交给数据页收纳；此处只关选择器 */
+function onProjectSmartTagSelected(tagId: number) {
+  if (tagId === 0) return;
+  smartTagPickerShow.value = false;
+  smartTagSearch.value = "";
+  // 选择器卸掉后，同一次 click 可能落到刚出现的可关闭芯片上
+  suppressSmartTagOpenUntil = Date.now() + 400;
+  emit("bind-smart-tag", tagId);
+}
+
+function onProjectSmartTagCreate(name: string) {
+  const tag = tagStore.addTag(name, "#2080f0", "rgba(206, 227, 252, 0.5)");
+  onProjectSmartTagSelected(tag.id);
+}
+
+/** 点芯片或 ×：只解除绑定，已归入的条目不动 */
+function clearProjectSmartTag() {
+  if (Date.now() < suppressSmartTagOpenUntil) return;
+  const p = targetProject.value;
+  if (!p || p.tagId == null) return;
+  projectStore.updateProjectById(p.id, { tagId: undefined });
 }
 
 /**
@@ -453,14 +520,18 @@ const draftRule = computed<RepeatRule | null>(() => {
 });
 
 /**
- * Next：auto 关 / weekly 未选星期 → 空白；有命中日才显示 `YYYY-MM-DD Mon`
+ * Next：下一次还会再补的命中日。今天已有实例（含已删）则从明天起；
+ * auto 关 / weekly 未选星期 → 空白。显示 `YYYY-MM-DD Mon`。
  */
 const nextDueDisplay = computed(() => {
   if (!autoEnabled.value) return "";
   const r = draftRule.value;
   if (!r) return "";
   if (r.freq === "weekly" && !r.weekdays?.length) return "";
-  const next = nextRepeatDueOn(r, todayLocalIso());
+  const today = todayLocalIso();
+  const pid = targetProject.value?.id;
+  const filled = pid != null && hasRepeatInstanceOn(dataStore.activityList, pid, repeatKindOf(r), today);
+  const next = nextRepeatDueForDisplay(r, today, filled);
   if (!next) return "";
   const js = new Date(localIsoToTs(next)).getDay();
   return `${next} ${JS_DAY_SHORT[js]}`;
@@ -562,7 +633,17 @@ function toggleWeekday(d: number) {
   else weekdays.value.push(d);
 }
 
-/** 添加周期规则：立刻落一条默认规则（今天起每天），之后靠改动即存微调；挂上后只靠自动开关暂停，不提供清空 */
+/** 删除周期规则：清 description，回到「+ 添加周期规则」；已生成的条目不动 */
+function deleteRule() {
+  const p = targetProject.value;
+  if (!p || p.status === "done") return;
+  if (!parseRepeatRule(p.description)) return;
+  projectStore.updateProjectById(p.id, { description: "" });
+  lastSyncedJson.value = null;
+  initDraft();
+}
+
+/** 添加周期规则：立刻落一条默认规则（今天起每天），之后靠改动即存微调 */
 function addRule() {
   const p = targetProject.value;
   if (!p || p.status === "done") return;
@@ -644,6 +725,9 @@ const showTagStripToggle = computed(() => props.activityId != null);
   transform: translateY(-50%);
   z-index: 2;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 .panel-title-smart-tag :deep(.tag-container) {
   padding: 0;
@@ -654,8 +738,21 @@ const showTagStripToggle = computed(() => props.activityId != null);
   justify-content: center;
 }
 
+.panel-title-project-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.panel-title-project-tag :deep(.tag-container) {
+  padding: 0;
+  flex-wrap: nowrap;
+}
+.panel-title-project-tag :deep(.n-tag) {
+  max-width: 5em;
+}
+
 .panel-title {
-  max-width: calc(100% - 72px);
+  max-width: calc(100% - 108px);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.3;

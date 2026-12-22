@@ -38,6 +38,7 @@ description: 各区域主要按钮与控件的集中速查；细节仍以对应�
 | <img src="/icons/CalligraphyPen20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 切换任务追踪                                                    |
 |   <img src="/icons/BookLetter20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 切换活动清单                                                    |
 |     <img src="/icons/Timer24Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 打开 / 关闭番茄钟悬浮层                                         |
+| <img src="/icons/SquareMultiple20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 仅仪表盘页：打开「仪表盘布局」，开关番茄累积 / 项目进展 / 收支 / 工作执行 / 生活习惯 |
 |      <img src="/icons/Pin24Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 计时器置顶迷你模式（桌面端）                                    |
 | <img src="/icons/DatabasePerson20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 数据库导入 / 导出（全量 JSON）                                  |
 |     <img src="/icons/Person20Filled.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 未登录：登录 / 注册                                             |
@@ -67,7 +68,7 @@ description: 各区域主要按钮与控件的集中速查；细节仍以对应�
 
 |                                                     按钮图标                                                      | 功能说明                                                                 |
 | :---------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------- |
-| <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 归属 Project / 周期规则（灰=未归属，淡蓝=已归属无规则，蓝=已归属有规则） |
+| <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 归属 Project / 周期规则（浅灰=未归属；黑=已归属无规则；橙=有规则但自动关；蓝=有规则且自动开） |
 |  <img src="/icons/Tag16Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">  | Attach 面板内：显示 / 隐藏本行标签条                                     |
 
 详见 [活动清单 · 归属与周期](../reference/activity.md#归属-project-与周期规则)。
@@ -159,9 +160,7 @@ description: 各区域主要按钮与控件的集中速查；细节仍以对应�
 |  <img src="/icons/FolderArrowUp20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 文件夹升一层                 |
 | <img src="/icons/ArrowCollapseAll20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 收起该文件夹整棵子树         |
 |   <img src="/icons/CalendarLtr20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">    | 按月分组（无子文件夹时）     |
-|    <img src="/icons/TagSearch20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">     | 绑定智能标签                 |
-|     <img src="/icons/TagReset20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">     | 清除智能标签                 |
-|     <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 文件夹行：周期规则 / 完成勾选 |
+|     <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 文件夹行：周期规则 / 完成 / 智能标签（浅灰=无智能标签；有标签后：黑=无规则，橙=规则关，蓝=规则开） |
 |      <img src="/icons/Delete20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 删除文件夹（条目只移出）     |
 |       <img src="/icons/Note20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 详情：Note 编辑模式          |
 |    <img src="/icons/Highlight20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">     | 详情：后批高亮笔（含擦除）   |

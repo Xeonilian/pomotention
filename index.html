@@ -84,6 +84,11 @@
         text-align: center;
         padding: 0 24px;
       }
+      .pwa-boot__status.is-skippable {
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
       .pwa-boot__retry {
         display: none;
         margin-top: 4px;
@@ -146,32 +151,52 @@
 
         var shellReady = false;
         var hadControllerOnLoad = "serviceWorker" in navigator && !!navigator.serviceWorker.controller;
-        // 主程序到达前无法细分；收到 pomo-boot-phase 后显示「正在：阶段 · Ns」
+        // 细阶段只给调试时间线；启动屏收成 Starting / Updating / Syncing / Preparing
         var phaseId = "";
-        var phaseLabel = "";
-        var phaseStartedAt = 0;
         var slowHint = "";
-        var phaseTickTimer = null;
+        var skipSyncRequested = false;
+
+        function isSyncPhase(id) {
+          return id.indexOf("sync-") === 0;
+        }
+
+        function uiPhaseLabel() {
+          if (skipSyncRequested) return "Preparing…";
+          if (isSyncPhase(phaseId)) return "Syncing…";
+          if (phaseId === "nav-home" || phaseId === "warm-home" || phaseId === "shell-ready") {
+            return "Preparing…";
+          }
+          return updating ? "Updating…" : "Starting…";
+        }
 
         function formatPhaseStatus() {
-          if (!phaseLabel) {
-            return slowHint || (updating ? "Updating…" : "Starting…");
-          }
-          var sec = Math.max(0, Math.floor((Date.now() - phaseStartedAt) / 1000));
-          var base = "正在：" + phaseLabel + " · " + sec + "s";
-          return slowHint ? base + " — " + slowHint : base;
+          var base = uiPhaseLabel();
+          return slowHint ? base + " · " + slowHint : base;
+        }
+
+        function canSkipSync() {
+          return !shellReady && !skipSyncRequested && isSyncPhase(phaseId);
         }
 
         function paintStatus() {
           statusEl.textContent = formatPhaseStatus();
+          var skippable = canSkipSync();
+          statusEl.classList.toggle("is-skippable", skippable);
+          if (skippable) {
+            statusEl.setAttribute("role", "button");
+            statusEl.setAttribute("tabindex", "0");
+          } else {
+            statusEl.removeAttribute("role");
+            statusEl.removeAttribute("tabindex");
+          }
           if (!boot.classList.contains("is-visible")) {
             boot.classList.add("is-visible");
           }
         }
 
         function setStatus(text) {
-          // 已有阶段时只记慢提示，不盖掉「正在等啥」
-          if (phaseLabel) {
+          // 已有阶段时只记慢提示，不盖掉当前那句
+          if (phaseId) {
             slowHint = text;
             paintStatus();
             return;
@@ -182,34 +207,42 @@
           }
         }
 
+        function requestSkipSync() {
+          if (!canSkipSync()) return;
+          skipSyncRequested = true;
+          try {
+            window.__POMO_BOOT_SKIP_SYNC__ = true;
+          } catch (e) {}
+          try {
+            window.dispatchEvent(new CustomEvent("pwa-boot-skip-sync"));
+          } catch (e2) {}
+          paintStatus();
+        }
+
         function onBootPhase(ev) {
           var detail = (ev && ev.detail) || {};
-          if (!detail.label) return;
           var nextId = detail.id != null ? String(detail.id) : "";
-          phaseLabel = String(detail.label);
-          // 同阶段只改文案（预热剩余项）不重置秒数
+          if (!nextId) return;
           if (nextId !== phaseId) {
             phaseId = nextId;
-            phaseStartedAt = Date.now();
             slowHint = "";
           }
           paintStatus();
-          if (phaseTickTimer == null) {
-            phaseTickTimer = window.setInterval(function () {
-              if (shellReady) return;
-              paintStatus();
-            }, 1000);
-          }
         }
 
         window.addEventListener("pomo-boot-phase", onBootPhase);
+        statusEl.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          requestSkipSync();
+        });
+        statusEl.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          ev.preventDefault();
+          requestSkipSync();
+        });
 
         function hideBoot() {
           shellReady = true;
-          if (phaseTickTimer != null) {
-            window.clearInterval(phaseTickTimer);
-            phaseTickTimer = null;
-          }
           if (retryBtn) retryBtn.classList.remove("is-visible");
           if (!boot.classList.contains("is-visible")) return;
           boot.classList.add("is-hiding");
@@ -225,7 +258,7 @@
 
         window.addEventListener("pwa-shell-ready", hideBoot);
 
-        // 普通冷启动：20s / 30s 出 Refresh。刚更新那次预热更慢：催等待、60s 再出 Refresh
+        // 普通冷启动：20s / 30s 出 Refresh。刚更新那次更慢：催等待、60s 再出 Refresh
         window.setTimeout(function () {
           if (shellReady) return;
           setStatus(updating ? "Still preparing…" : "Still loading…");
@@ -298,6 +331,8 @@
           navigator.serviceWorker.addEventListener("controllerchange", function () {
             if (!hadControllerOnLoad) return;
             if (refreshing) return;
+            // 启动屏未撤：勿中途再开一整页，否则易掉进浏览器「无法联网」
+            if (!shellReady) return;
             refreshing = true;
             reloadOnceForSw();
           });

@@ -9,6 +9,7 @@ import { STORAGE_KEYS } from "@/core/constants";
 import { initSyncServices, syncAll, resetSyncServices } from "@/services/sync";
 import { initAppCloseHandler, cancelPendingSyncTasks } from "@/services/platform/appCloseHandler";
 import { recordAuthLifecycleEvent } from "@/core/auth/authLifecycleDiag";
+import { bootPhase } from "@/bootTiming";
 
 const shouldLogAppDebug = ["1", "true"].includes(
   String(import.meta.env.VITE_APP_DEBUG_LOG ?? "")
@@ -98,6 +99,7 @@ async function initSyncLifecycle(opts?: { background?: boolean }): Promise<void>
   }
 
   try {
+    bootPhase("sync-init", "加载同步模块");
     await initSyncServices(dataStore);
   } catch (error) {
     console.error("❌ 同步初始化失败:", error);
@@ -112,6 +114,7 @@ async function initSyncLifecycle(opts?: { background?: boolean }): Promise<void>
       try {
         await syncAll();
         if (bootGen !== backgroundSyncLifecycleToken) return;
+        bootPhase("sync-handlers", "挂载焦点同步");
         const closeCleanup = await initAppCloseHandler();
         if (bootGen !== backgroundSyncLifecycleToken) {
           closeCleanup();
@@ -135,6 +138,7 @@ async function initSyncLifecycle(opts?: { background?: boolean }): Promise<void>
 
   try {
     await syncAll();
+    bootPhase("sync-handlers", "挂载焦点同步");
     appCloseCleanup = await initAppCloseHandler();
     syncStore.initSyncService();
     appDebugLog("✅ 同步生命周期初始化完成");
@@ -173,6 +177,8 @@ async function applySignedInSessionImpl(session: any, opts?: { backgroundSync?: 
       `from=${lastUserId?.slice(0, 8)}… to=${currentUserId.slice(0, 8)}…`,
     );
     clearAllUserState(false, false, true);
+    // clearData 会把 isDataLoaded 置 false；Chart 项目打卡等这个标记，需立刻重新标成已加载
+    await useDataStore().loadAllData();
     await initSyncLifecycle({ background: opts?.backgroundSync });
   } else if (isSameUser && syncStore.syncInitialized) {
     appDebugLog("✅ 同一用户已登录且同步已初始化，跳过重复初始化");

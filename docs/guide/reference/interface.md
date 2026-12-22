@@ -31,7 +31,7 @@
 
 - `首页`：进入主工作区。
 - `数据页`：查看和检索历史数据，详见 [数据查看](search.md)。
-- `仪表盘`：查看统计趋势，详见 [数据趋势](./chart.md)。
+- `仪表盘`：按月看热力、项目打卡、收支与趋势，详见 [数据趋势](./chart.md)。
 - `帮助页`：查看软件帮助信息。
 - `设置页`：查看状态与调试工具。
 - <img src="/icons/List24Filled.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;background:rgb(244, 244, 244);border-radius: 6px;">：手机端收缩菜单按钮。

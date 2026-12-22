@@ -66,7 +66,8 @@ self.addEventListener("message", (event) => {
   }
   if (event.data && event.data.type === "REFRESH_APP") {
     const port = event.ports && event.ports[0];
-    event.waitUntil(handleRefreshApp(port));
+    const force = event.data.force === true;
+    event.waitUntil(handleRefreshApp(port, force));
     return;
   }
   // 客户端手动更新成功后、reload 前：由 SW 写入 live cache 标记（避免页面侧 cache 名与 SW 不一致）
@@ -161,8 +162,8 @@ function isRefreshCacheable(request, response) {
   return true;
 }
 
-/** 先下完进暂存，成功才写入现网 CACHE_NAME；失败只丢暂存 */
-async function handleRefreshApp(port) {
+/** 先下完进暂存，成功才写入现网 CACHE_NAME；失败只丢暂存。force 时不看 Cache 指纹短路 */
+async function handleRefreshApp(port, force) {
   // 立刻 ACK，便于客户端区分「旧 SW 不识此消息」与「弱网慢下」
   replyRefresh(port, { phase: "started" });
   try {
@@ -177,22 +178,24 @@ async function handleRefreshApp(port) {
       throw new Error(`index not cacheable (${indexRes.status})`);
     }
     const indexText = await indexRes.text();
-    // 与本地 live index 的 /assets/ 指纹相同 → 已是最新，勿整包拉、勿合并
-    try {
-      const live = await caches.open(CACHE_NAME);
-      const liveIndex = (await live.match("/index.html")) || (await live.match("/"));
-      if (liveIndex) {
-        const liveText = await liveIndex.text();
-        const remoteFp = extractAssetPaths(indexText, origin).sort().join("|");
-        const liveFp = extractAssetPaths(liveText, origin).sort().join("|");
-        if (remoteFp && remoteFp === liveFp) {
-          await caches.delete(REFRESH_STAGING);
-          replyRefresh(port, { ok: true, upToDate: true });
-          return;
+    // 非 force：Cache 里 index 已与线上同指纹 → 视为最新。force 时以页面「正在用」为准，必须整包。
+    if (!force) {
+      try {
+        const live = await caches.open(CACHE_NAME);
+        const liveIndex = (await live.match("/index.html")) || (await live.match("/"));
+        if (liveIndex) {
+          const liveText = await liveIndex.text();
+          const remoteFp = extractAssetPaths(indexText, origin).sort().join("|");
+          const liveFp = extractAssetPaths(liveText, origin).sort().join("|");
+          if (remoteFp && remoteFp === liveFp) {
+            await caches.delete(REFRESH_STAGING);
+            replyRefresh(port, { ok: true, upToDate: true });
+            return;
+          }
         }
+      } catch (err) {
+        console.warn("[SW] upToDate probe skipped:", err);
       }
-    } catch (err) {
-      console.warn("[SW] upToDate probe skipped:", err);
     }
     await staging.put(indexReq, new Response(indexText, { headers: { "content-type": "text/html" } }));
 

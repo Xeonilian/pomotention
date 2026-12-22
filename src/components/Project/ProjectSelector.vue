@@ -49,7 +49,7 @@ import { useProjectStore } from "@/stores/useProjectStore";
 import type { Project } from "@/core/types/Project";
 import {
   parseRepeatRule,
-  isRepeatOpen,
+  compareProjectsBySelectorOrder,
   todayLocalIso,
   type RepeatFreq,
 } from "@/services/project/repeatRule";
@@ -90,12 +90,7 @@ const filteredProjects = computed<Project[]>(() => {
       }
       return true;
     })
-    .sort((a, b) => {
-      const aOpen = isRepeatOpen(parseRepeatRule(a.description), today) ? 0 : 1;
-      const bOpen = isRepeatOpen(parseRepeatRule(b.description), today) ? 0 : 1;
-      if (aOpen !== bOpen) return aOpen - bOpen;
-      return a.id - b.id;
-    });
+    .sort((a, b) => compareProjectsBySelectorOrder(a, b, today));
 });
 
 const pagedProjects = computed(() => filteredProjects.value.slice(0, visibleCount.value));

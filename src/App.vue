@@ -32,6 +32,26 @@ import { bootMark, bootPhase, finishBootTimeline } from "@/bootTiming";
 import { clearBootRecoveryFlags } from "@/composables/platform/chunkReloadGuard";
 import { beginBootNonAudioPhase } from "@/core/platform/bootFetchQueue";
 import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
+import { syncPwaActiveAssetFingerprintFromDocument } from "@/composables/platform/requestPwaAppRefresh";
+
+const BOOT_SKIP_SYNC_EVENT = "pwa-boot-skip-sync";
+
+type BootSkipWindow = Window & { __POMO_BOOT_SKIP_SYNC__?: boolean };
+
+function didSkipBootSyncWait(): boolean {
+  return !!(window as BootSkipWindow).__POMO_BOOT_SKIP_SYNC__;
+}
+
+/** 启动屏 Syncing 被点过则立刻兑现；否则一直等到 skip 事件 */
+function waitForBootSkipSync(): Promise<void> {
+  return new Promise((resolve) => {
+    if (didSkipBootSyncWait()) {
+      resolve();
+      return;
+    }
+    window.addEventListener(BOOT_SKIP_SYNC_EVENT, () => resolve(), { once: true });
+  });
+}
 
 const shouldLogAppDebug = ["1", "true"].includes(
   String(import.meta.env.VITE_APP_DEBUG_LOG ?? "")
@@ -118,6 +138,9 @@ onMounted(async () => {
     });
     bootMark("app-after-paint");
 
+    // PWA：小本本对齐当前文档指纹（仅本机；供设置「更新」判断是否真有新包）
+    syncPwaActiveAssetFingerprintFromDocument();
+
     // 音频不在启动预取：先非音频壳 → shell-ready 后 SW；音效/白噪音用到再拉
     // 1. 初始化本地数据
     bootPhase("local-data", "加载本地数据");
@@ -144,9 +167,29 @@ onMounted(async () => {
 
         const session = data?.session ?? null;
         if (session) {
-          // 不用 backgroundSync：必须下完再生成，避免他端已有实例时本地空表误补
-          bootPhase("sync", "同步云端数据");
-          await applySignedInSession(session);
+          // 默认等本轮 sync 下完再补条；用户点 Syncing 则先走准备首页，同步继续
+          // 同步子阶段由 initSyncLifecycle / syncAll 内 bootPhase 拆开计时
+          let syncSettled = false;
+          const syncWait = applySignedInSession(session).finally(() => {
+            syncSettled = true;
+          });
+          await Promise.race([syncWait, waitForBootSkipSync()]);
+          if (!syncSettled && didSkipBootSyncWait()) {
+            subscribeAuthStateChanges();
+            if (window.location.hash) {
+              window.history.replaceState(null, "", window.location.pathname);
+            }
+            await goHomeAndSignalReady();
+            // 补条仍等后台同步结束，避免他端已有实例时本地空表误补
+            void syncWait.finally(() => {
+              try {
+                ensureRepeatActivities();
+              } catch {
+                /* ignore */
+              }
+            });
+            return;
+          }
         } else {
           appDebugLog("ℹ️ 用户未登录，继续使用本地功能");
           syncStore.isLoggedIn = false;

@@ -51,8 +51,8 @@ export function resolveRepeatSourceDayTs(activity: Activity, sourceTodo?: Todo |
   return startOfDay(Date.now());
 }
 
-export function buildRepeatTaskDescription(title: string, sourceDayIso: string): string {
-  return `# ${title}\n>From ${sourceDayIso}`;
+export function buildRepeatTaskDescription(title: string): string {
+  return `# ${title}\n`;
 }
 
 /** 源 realPomo 完成格合计，上限 5；无 Todo 则 0 */
@@ -82,8 +82,7 @@ export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActi
     combineDateAndTime,
   } = input;
   const now = input.now ?? Date.now();
-  const sourceDayTs = input.sourceDayTs ?? resolveRepeatSourceDayTs(sourceActivity, sourceTodo, sourceSchedule);
-  const sourceDayIso = formatSourceDayIso(sourceDayTs);
+
   const title = sourceActivity.title;
 
   const newActivity: Activity = {
@@ -111,7 +110,7 @@ export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActi
   }
 
   const task = taskService.createTaskFromActivity(newActivity.id, title);
-  task.description = buildRepeatTaskDescription(title, sourceDayIso);
+  task.description = buildRepeatTaskDescription(title);
   newActivity.taskId = task.id;
   newActivity.lastModified = now;
 

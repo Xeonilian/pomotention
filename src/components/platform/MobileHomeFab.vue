@@ -273,7 +273,7 @@ const emit = defineEmits<{
   (e: "notify", message: string): void;
   (e: "update-active-id", id: number | null | undefined): void;
   (e: "pick-activity", activity: Activity): void;
-  (e: "delete-activity", id: number | null | undefined): void;
+  (e: "delete-activity", id: number | number[] | null | undefined): void;
   (e: "create-child-activity", id: number | null | undefined): void;
   (e: "increase-child-activity", id: number | null | undefined): void;
   (e: "quick-add-todo"): void;

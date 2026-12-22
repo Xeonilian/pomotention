@@ -181,14 +181,12 @@ import { isDayEnergyActivityTitle } from "@/core/dayEnergy";
 import {
   ACTIVITY_QUADRANT_DRAG_END_KEY,
   ACTIVITY_QUADRANT_SOLO_KEY,
-  ACTIVITY_QUADRANT_SORT_KEY,
   applyQuadrantToActivity,
   findQuadrantKeyFromPoint,
   filterActivitiesForQuadrantKey,
   isActivityQuadrantKey,
   syncQuadrantTagsFromPrimaryDue,
   type ActivityQuadrantKey,
-  type ActivitySectionSortKey,
   type QuadrantDragEndPayload,
 } from "@/core/activityQuadrant";
 import { NPopover } from "naive-ui";
@@ -198,7 +196,12 @@ import { storeToRefs } from "pinia";
 import { timestampToDatetime } from "@/core/utils";
 import { isActivityDone } from "@/services/activity/isActivityDone";
 import { useDevice } from "@/composables/platform/useDevice";
-import { bumpActivityVisibleRowEpoch, registerActivityNavigatorApi } from "@/composables/keyboard/useActivityKeyboardNavigator";
+import {
+  activityVisibleRowEpoch,
+  bumpActivityVisibleRowEpoch,
+  registerActivityNavigatorApi,
+  scrollActivityRowIntoSection,
+} from "@/composables/keyboard/useActivityKeyboardNavigator";
 import { registerActivityKeyboardCommandApi } from "@/composables/keyboard/useActivityKeyboardCommands";
 import { activityNavigatorInjectKey } from "@/components/ActivitySheet/activityNavigatorInject";
 
@@ -360,7 +363,7 @@ const sheetPrimaryActivityId = computed(() => {
 const emit = defineEmits<{
   (e: "pick-activity", activity: Activity): void; // 选择活动待办
   (e: "add-activity", activity: Activity): void; // 添加新活动
-  (e: "delete-activity", id: number | null | undefined): void; // 删除活动
+  (e: "delete-activity", id: number | number[] | null | undefined): void; // 删除活动（多选时为 id 数组）
   (e: "update-active-id", id: number | null | undefined): void; // 更新选中活动ID
   (e: "toggle-pomo-type", id: number | null | undefined): void; // 切换番茄钟类型
   (e: "create-child-activity", id: number | null | undefined): void; // 构建选中活动的子活动
@@ -380,10 +383,6 @@ const filterOptions = [
   { label: "预约活动", key: "schedule" },
   { label: "已删活动", key: "deleted" },
 ];
-
-/** 象限模式下列头 + 四列表格共用排序 */
-const quadrantSharedSortKey = ref<ActivitySectionSortKey>("rank");
-provide(ACTIVITY_QUADRANT_SORT_KEY, quadrantSharedSortKey);
 
 function handleQuadrantDragEnd(payload: QuadrantDragEndPayload) {
   if (!settingStore.settings.kanbanQuadrantMode) return;
@@ -425,10 +424,15 @@ watch(
 watch(
   () => [
     settingStore.settings.kanbanQuadrantMode,
+    settingStore.settings.activityListSort,
     settingStore.settings.kanbanSetting
       .map((section) => `${section.id}:${section.show}:${section.filterKey}:${section.search}`)
       .join("|"),
     Object.keys(settingStore.settings.collapsedActivityIds).join(","),
+    // rank 变化会改 sortedDisplaySheet 序，需重扫 DOM
+    Object.entries(settingStore.settings.activityRank)
+      .map(([id, rank]) => `${id}:${rank}`)
+      .join(","),
     activeActivities.value.map((activity) => `${activity.id}:${activity.status}:${activity.title}`).join(";"),
   ],
   () => {
@@ -448,6 +452,7 @@ onMounted(() => {
   unregisterNavigatorApi = registerActivityNavigatorApi({
     enter: enterNavigatorMode,
     move: moveNavigator,
+    moveRange: moveNavigatorRange,
     moveVisible: moveVisibleRowSelection,
     hasVisibleRows: () => collectVisibleActivityRowIds().length > 0,
     pickByDigit: pickNavigatorDigit,
@@ -513,30 +518,28 @@ const quadrantNeither = computed(() => filterActivitiesForQuadrantKey(quadrantPr
 const navigatorActive = ref(false);
 const navigatorCursor = ref(0);
 const navigatorFieldIndex = ref(0);
+/** Shift 区间多选锚点；null = 无多选 */
+const navigatorAnchorIndex = ref<number | null>(null);
 
+/** 与筛选/排序/折叠后的可见行一致（DOM 序 = 肉眼序）；epoch 驱动重算 */
 const keyboardRowCandidates = computed(() => {
+  void activityVisibleRowEpoch.value;
   const list: Activity[] = [];
   const seen = new Set<number>();
-
-  const appendItems = (items: Activity[]) => {
-    for (const item of items) {
-      if (isActivityDone(item, {
-        getTodoByActivityId: (id) => todoByActivityId.value.get(id),
-        getScheduleByActivityId: (id) => scheduleByActivityId.value.get(id),
-      })) continue;
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      list.push(item);
+  for (const id of collectVisibleActivityRowIds()) {
+    const item = activityById.value.get(id);
+    if (!item) continue;
+    if (
+      isActivityDone(item, {
+        getTodoByActivityId: (aid) => todoByActivityId.value.get(aid),
+        getScheduleByActivityId: (aid) => scheduleByActivityId.value.get(aid),
+      })
+    ) {
+      continue;
     }
-  };
-
-  if (settingStore.settings.kanbanQuadrantMode) {
-    appendItems(quadrantPreFiltered.value);
-    return list;
-  }
-
-  for (const section of sections.value) {
-    appendItems(filteredBySection(section));
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    list.push(item);
   }
   return list;
 });
@@ -544,8 +547,7 @@ const keyboardRowCandidates = computed(() => {
 const navigatorNumberById = computed<Record<number, number>>(() => {
   const out: Record<number, number> = {};
   const list = keyboardRowCandidates.value;
-  const length = Math.min(9, list.length);
-  for (let i = 0; i < length; i += 1) {
+  for (let i = 0; i < list.length; i += 1) {
     const item = list[i];
     if (!item) continue;
     out[item.id] = i + 1;
@@ -553,11 +555,29 @@ const navigatorNumberById = computed<Record<number, number>>(() => {
   return out;
 });
 
+const navigatorMultiSelectedIds = computed<ReadonlySet<number>>(() => {
+  const set = new Set<number>();
+  const anchor = navigatorAnchorIndex.value;
+  if (anchor == null) return set;
+  const list = keyboardRowCandidates.value;
+  const lo = Math.min(anchor, navigatorCursor.value);
+  const hi = Math.max(anchor, navigatorCursor.value);
+  for (let i = lo; i <= hi; i += 1) {
+    const item = list[i];
+    if (item) set.add(item.id);
+  }
+  return set;
+});
+
 const navigatorCurrentRowId = computed<number | null>(() => {
   const list = keyboardRowCandidates.value;
   const item = list[navigatorCursor.value];
   return item?.id ?? null;
 });
+
+function clearNavigatorMultiSelect() {
+  navigatorAnchorIndex.value = null;
+}
 
 const navigatorCurrentFieldKey = computed<"title" | "dueDate" | "place" | "duration" | "scheduleTime" | "pomoEstimate" | null>(() => {
   const rowActivityId = navigatorCurrentRowId.value;
@@ -579,6 +599,9 @@ function focusNavigatorIndex(nextIndex: number): boolean {
   const target = list[clamped];
   if (!target) return false;
   handleFocusRow(target.id);
+  nextTick(() => {
+    requestAnimationFrame(() => scrollActivityRowIntoSection(target.id));
+  });
   return true;
 }
 
@@ -608,15 +631,20 @@ function moveVisibleRowSelection(delta: 1 | -1): boolean {
   if (nextIndex >= ids.length) nextIndex = 0;
   const targetId = ids[nextIndex];
   if (targetId == null) return false;
+  clearNavigatorMultiSelect();
   navigatorActive.value = false;
   navigatorFieldIndex.value = 0;
   handleFocusRow(targetId);
+  nextTick(() => {
+    requestAnimationFrame(() => scrollActivityRowIntoSection(targetId));
+  });
   return true;
 }
 
 function enterNavigatorMode(): boolean {
   const list = keyboardRowCandidates.value;
   if (!list.length) return false;
+  clearNavigatorMultiSelect();
   navigatorActive.value = true;
   navigatorFieldIndex.value = 0;
   const selectedId = sheetPrimaryActivityId.value;
@@ -626,6 +654,7 @@ function enterNavigatorMode(): boolean {
 
 function moveNavigator(delta: 1 | -1): boolean {
   if (!navigatorActive.value) return false;
+  clearNavigatorMultiSelect();
   const list = keyboardRowCandidates.value;
   if (!list.length) return false;
   const last = list.length - 1;
@@ -635,8 +664,25 @@ function moveNavigator(delta: 1 | -1): boolean {
   return focusNavigatorIndex(next);
 }
 
+/** Shift+↑/↓：以首次扩展时的光标为锚，与当前光标之间连续多选（不环绕） */
+function moveNavigatorRange(delta: 1 | -1): boolean {
+  if (!navigatorActive.value) return false;
+  const list = keyboardRowCandidates.value;
+  if (!list.length) return false;
+  if (navigatorAnchorIndex.value == null) {
+    navigatorAnchorIndex.value = navigatorCursor.value;
+  }
+  const last = list.length - 1;
+  let next = navigatorCursor.value + delta;
+  if (next < 0) next = 0;
+  if (next > last) next = last;
+  if (next === navigatorCursor.value) return true;
+  return focusNavigatorIndex(next);
+}
+
 function pickNavigatorDigit(digit: number): boolean {
   if (!navigatorActive.value) return false;
+  clearNavigatorMultiSelect();
   const idx = digit - 1;
   const ok = focusNavigatorIndex(idx);
   if (ok) navigatorActive.value = false;
@@ -644,6 +690,7 @@ function pickNavigatorDigit(digit: number): boolean {
 }
 
 function exitNavigatorMode() {
+  clearNavigatorMultiSelect();
   navigatorActive.value = false;
 }
 
@@ -673,6 +720,7 @@ function moveNavigatorField(delta: 1 | -1): boolean {
 
 function activateNavigatorField(): boolean {
   if (!navigatorActive.value) return false;
+  clearNavigatorMultiSelect();
   const rowActivityId = sheetPrimaryActivityId.value;
   if (rowActivityId == null) return false;
   const activity = activityById.value.get(rowActivityId);
@@ -810,12 +858,15 @@ function keyboardEditField(field: "title" | "dueDate" | "place" | "duration" | "
 watch(keyboardRowCandidates, (list) => {
   if (!navigatorActive.value) return;
   if (!list.length) {
+    clearNavigatorMultiSelect();
     navigatorActive.value = false;
     return;
   }
-  if (navigatorCursor.value > list.length - 1) {
-    navigatorCursor.value = list.length - 1;
-  }
+  // 拖拽/排序后列表序变了：按当前选中 id 重绑光标，避免立刻 ↑↓ 仍走旧下标
+  clearNavigatorMultiSelect();
+  const selectedId = sheetPrimaryActivityId.value;
+  const idx = selectedId != null ? list.findIndex((item) => item.id === selectedId) : -1;
+  navigatorCursor.value = idx >= 0 ? idx : Math.min(navigatorCursor.value, list.length - 1);
 });
 
 provide(activityNavigatorInjectKey, {
@@ -823,6 +874,7 @@ provide(activityNavigatorInjectKey, {
   numberById: navigatorNumberById,
   currentRowId: navigatorCurrentRowId,
   currentFieldKey: navigatorCurrentFieldKey,
+  multiSelectedIds: navigatorMultiSelectedIds,
 });
 
 // 错误提示弹窗相关
@@ -1051,14 +1103,28 @@ function addTodoRow() {
   });
 }
 
-// 删除当前选中的活动
+// 删除当前选中的活动（ae 多选时整批）
 function deleteActiveRow() {
+  const multi = navigatorMultiSelectedIds.value;
+  if (navigatorAnchorIndex.value != null && multi.size > 1) {
+    emit("delete-activity", [...multi]);
+    clearNavigatorMultiSelect();
+    return;
+  }
   emit("delete-activity", activeId.value || selectedActivityId.value || null);
 }
 
-// 处理行聚焦事件
+// 处理行聚焦事件（含鼠标点行）：ae 下同步 navigatorCursor，避免 Esc 后 ↑↓ 仍从旧光标走
 function handleFocusRow(id: number) {
   emit("update-active-id", id);
+  if (!navigatorActive.value) return;
+  const idx = keyboardRowCandidates.value.findIndex((item) => item.id === id);
+  if (idx < 0) return;
+  // 先写 cursor 再 focus 的键盘路径：idx 已相等，不清多选；鼠标点到别行则清多选并跟光标
+  if (idx !== navigatorCursor.value) {
+    clearNavigatorMultiSelect();
+    navigatorCursor.value = idx;
+  }
 }
 
 function handleFocusSearch() {

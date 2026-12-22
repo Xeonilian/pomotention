@@ -16,6 +16,8 @@ export interface ChartSeries {
   smooth?: boolean;
   stack?: string;
   yAxisIndex?: number;
+  /** 全 0 时仍留一点可见占位（px） */
+  barMinHeight?: number;
 }
 
 /**
@@ -37,15 +39,23 @@ export function convertToChartData(dataByMetric: Map<MetricName, Map<DateString,
   const series: ChartSeries[] = config.metrics.map((metricConfig) => {
     const metricDef = METRIC_DEFINITIONS[metricConfig.name];
     const data = dataByMetric.get(metricConfig.name) || new Map();
+    const seriesType = metricConfig.chartType === "bar" || metricConfig.chartType === "line"
+      ? metricConfig.chartType
+      : config.type === "line"
+        ? "line"
+        : "bar";
 
     return {
-      name: metricDef.label,
-      type: config.type === "line" ? "line" : "bar",
+      name: metricConfig.label || metricDef?.label || String(metricConfig.name),
+      type: seriesType,
       data: xAxis.map((date) => data.get(date) || 0),
-      color: metricConfig.color || metricDef.defaultColor,
-      smooth: config.type === "line",
-      stack: config.stacked ? "total" : undefined,
+      color: metricConfig.color || metricDef?.defaultColor || "#909399",
+      smooth: seriesType === "line",
+      // 堆叠只作用于柱；折线（如时长）不进 stack，避免 dualY 被拉歪
+      stack: config.stacked && seriesType === "bar" ? "total" : undefined,
       yAxisIndex: metricConfig.yAxisIndex,
+      // 纯 bar 且全 0 时否则画布空白；给 2px 占位
+      barMinHeight: seriesType === "bar" ? 2 : undefined,
     };
   });
 
@@ -174,6 +184,53 @@ export function formatChartTooltipValue(value: unknown): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
+/** 当日小时小数（含分钟）→ HH:mm；无数据（≤0）显示 — */
+export function formatHourFloatAsHhMm(value: unknown): string {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "—";
+  let h = Math.floor(n);
+  let m = Math.round((n - h) * 60);
+  if (m === 60) {
+    h += 1;
+    m = 0;
+  }
+  h = ((h % 24) + 24) % 24;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function formatSeriesTooltipValue(metric: ChartConfig["metrics"][number] | undefined, value: unknown): string {
+  if (metric?.tooltipFormat === "hhmm") return formatHourFloatAsHhMm(value);
+  return formatChartTooltipValue(value);
+}
+
+/** 有 hhmm 等系列格式时用 axis formatter；否则走统一 valueFormatter */
+function buildTooltipValueOption(config: ChartConfig): Record<string, unknown> {
+  const needsSeriesFormat = config.metrics.some((m) => m.tooltipFormat === "hhmm");
+  if (!needsSeriesFormat) {
+    return { valueFormatter: (value: unknown) => formatChartTooltipValue(value) };
+  }
+  return {
+    formatter: (params: unknown) => {
+      const list = (Array.isArray(params) ? params : [params]) as Array<{
+        axisValueLabel?: string;
+        axisValue?: string;
+        marker?: string;
+        seriesName?: string;
+        seriesIndex?: number;
+        value?: unknown;
+      }>;
+      if (!list.length) return "";
+      const head = list[0]?.axisValueLabel ?? list[0]?.axisValue ?? "";
+      const lines = list.map((p) => {
+        const metric = config.metrics[p.seriesIndex ?? -1];
+        const text = formatSeriesTooltipValue(metric, p.value);
+        return `${p.marker ?? ""}${p.seriesName ?? ""} ${text}`;
+      });
+      return [head, ...lines].join("<br/>");
+    },
+  };
+}
+
 /**
  * 生成完整的 ECharts 配置
  */
@@ -194,7 +251,7 @@ export function generateEChartsOption(config: ChartConfig, dataByMetric: Map<Met
       axisPointer: {
         type: config.type === "bar" ? "shadow" : "line",
       },
-      valueFormatter: (value) => formatChartTooltipValue(value),
+      ...buildTooltipValueOption(config),
     },
     legend: {
       show: config.showLegend,
@@ -222,6 +279,8 @@ export function generateEChartsOption(config: ChartConfig, dataByMetric: Map<Met
     },
     series: chartData.series.map((s) => ({
       ...s,
+      // 横线图一律不画点圈，与宽度无关
+      ...(s.type === "line" ? { showSymbol: false } : {}),
       emphasis: {
         focus: "series",
       },

@@ -1,5 +1,5 @@
 // ensureRepeatActivities.ts — 打开 App / 跨天 / 规则写回：给命中规则的 P 补当日根 Activity
-// 幂等键 = projectId + 主到期日（collectDueRepeatInstances 判定）；不补历史漏日；不写 urgent tag
+// 幂等键 = projectId + 主到期日（含已删，当天删了不再补）；不补历史漏日；不写 urgent tag
 // 纯本地补条（不在此拉/推云）。启动顺序由 App：先 syncAll 下完再调用本函数。
 // 每条都挂 Task；S 再同步建 Schedule；T 的 Todo 仍靠 Convert
 

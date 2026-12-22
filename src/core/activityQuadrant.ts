@@ -10,8 +10,8 @@ type DataStore = ReturnType<typeof useDataStore>;
 
 export type ActivityQuadrantKey = "urgentImportant" | "importantOnly" | "urgentOnly" | "neither";
 
-/** 与 ActivitySection 排序下拉一致，象限模式四格共享同一排序态 */
-export type ActivitySectionSortKey = "rank" | "due" | "type" | "tag";
+/** 活动列表排序，写入 settings.activityListSort */
+export type ActivitySectionSortKey = "rank" | "due" | "type" | "tag" | "project";
 
 export type KanbanQuadrantUiLabels = Record<ActivityQuadrantKey, string>;
 
@@ -21,9 +21,6 @@ export const DEFAULT_KANBAN_QUADRANT_UI_LABELS: KanbanQuadrantUiLabels = {
   urgentOnly: "Urgent not Important",
   neither: "Later",
 };
-
-/** ActivitySheet provide → 象限下列头-only / list-only 的 ActivitySection 共用排序 */
-export const ACTIVITY_QUADRANT_SORT_KEY: InjectionKey<Ref<ActivitySectionSortKey>> = Symbol("activityQuadrantSort");
 
 const QUADRANT_KEYS: ActivityQuadrantKey[] = ["urgentImportant", "importantOnly", "urgentOnly", "neither"];
 

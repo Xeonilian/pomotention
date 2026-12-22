@@ -35,9 +35,7 @@
 |   <img src="/icons/FolderArrowUp20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 文件夹升一层（直至根）                         |
 | <img src="/icons/ArrowCollapseAll20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">  | 收起该文件夹整棵子树                           |
 |    <img src="/icons/CalendarLtr20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">    | 按月分组开 / 关（仅无子文件夹时）              |
-|     <img src="/icons/TagSearch20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">     | 绑定智能标签（并触发一次收纳）                 |
-|     <img src="/icons/TagReset20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 清除智能标签（不踢出已进堆条目）               |
-|      <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 文件夹行：周期规则 / 完成勾选                  |
+|      <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 文件夹行：周期规则 / 完成 / 智能标签（色态见下） |
 |      <img src="/icons/Delete20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 删除文件夹（软删子树；条目只移出不删）         |
 | <img src="/icons/TaskListSquareRtl20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 列表行：待办类型标记（可拖进 / 出文件夹）      |
 |   <img src="/icons/CalendarEmpty20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 列表行：预约类型标记（可拖进 / 出文件夹）      |
@@ -83,8 +81,8 @@
 - **改名**：电脑 **双击** 标题；手机 **连点两下**。
 - **改层级**：拖文件夹进 / 出另一个文件夹；或用 <img src="/icons/FolderArrowUp20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> **升一层**（直到根）。
 - **开合**：行左侧 chevron；可用 <img src="/icons/ArrowCollapseAll20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> **收起整棵子树**。
-- 行上操作钮（升层 / 按月 / 智能标签 / 删除等）**常显**，整理态也能点。
-- 行末数字 = 在 **当前筛选** 下，该文件夹（含子树）可见命中条数。
+- 行上操作钮顺序：命中数 → Attach → 按月 → 升层 / 收起子树 → 删除；**常显**，整理态也能点。
+- 行上数字 = 在 **当前筛选** 下，该文件夹（含子树）可见命中条数。
 
 ### 把条目放进 / 移出
 
@@ -94,10 +92,10 @@
 
 ### 智能标签与收纳
 
-- 文件夹可 **绑定一个智能标签**（<img src="/icons/TagSearch20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">）；同一标签全局最多绑一个文件夹。
+- 在文件夹行 <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> 面板 **题目右侧** 绑定 / 取消智能标签（三字母芯片，可关闭即清绑）。同一标签全局最多绑一个文件夹。
 - **仅当条目还没有文件夹归属** 时，智能才会写入：绑 tag 时会顺带对现有无归属条目做一次收纳；之后加 / 改标签也会按规则尝试归入。
 - 多个候选文件夹时：**树更深优先**。
-- **已有归属** 的条目：删标签也不会被自动踢出或换堆；清绑（<img src="/icons/TagReset20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">）只去掉智能标签，不拆已进堆的条目。
+- **已有归属** 的条目：删标签也不会被自动踢出或换堆；清绑只去掉智能标签，不拆已进堆的条目。
 - 拖文件夹改层级、拖条目进 / 出 **不会** 立刻重跑智能；深度变化只影响以后新归堆。
 
 ### 按月分组
@@ -115,22 +113,28 @@
 
 #### 入口（数据页）
 
-- 文件夹行操作区点 <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">（提示：周期规则）。
+- 文件夹行操作区点 <img src="/icons/Attach20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">（悬停有内容时显示：项目名 · 智能标签 · 频次；否则「周期规则」）。
+- **图标色态**（与活动行不同：这里灰 = **没有智能标签**，不是「未归属」）
+  - 浅灰：未绑智能标签
+  - 黑色：已绑智能标签，但 **没有**周期规则
+  - 橙色：有规则，但 **自动补条关闭**
+  - 蓝色：有规则，且自动补条开启
 - **尚无规则**时，面板先出现虚线按钮 **「+ 添加周期规则」**；点了才写入默认规则（今天起、每天），之后改动即存。
 - **已有规则**时直接编辑表单。
+- 面板题目左侧可勾 **完成**；题目右侧管智能标签（见上节）。
 
 #### 规则字段
 
-| 项        | 说明                                                                                |
-| --------- | ----------------------------------------------------------------------------------- |
-| 类型      | **Todo**（补待办）或 **Sche.**（补预约）                                            |
-| 名称      | 生成实例的展示名；空则用 Project 标题                                               |
-| Todo 侧   | 预估番茄（1–5）                                                                     |
-| Sche. 侧  | 时长（分钟）、开始时间 `HH:mm`、地点                                                |
-| Every     | 间隔 + 频次（day / week / month / year）；日 / 周可点选星期                         |
-| From / To | 起止日（`yyyy-mm-dd`）；To 空=不限                                                  |
-| 自动补条  | 开：命中日打开 App 时幂等补一条根 Activity（主到期=今天）；关：暂停补条，规则仍保留 |
-| Next      | 下一命中日预览（自动关或周规则未选星期时为空）                                      |
+| 项        | 说明                                                                                                      |
+| --------- | --------------------------------------------------------------------------------------------------------- |
+| 类型      | **Todo**（补待办）或 **Sche.**（补预约）                                                                  |
+| 名称      | 生成实例的展示名；空则用 Project 标题                                                                     |
+| Todo 侧   | 预估番茄（1–5）                                                                                           |
+| Sche. 侧  | 时长（分钟）、开始时间 `HH:mm`、地点                                                                      |
+| Every     | 间隔 + 频次（day / week / month / year）；日 / 周可点选星期                                               |
+| From / To | 起止日（`yyyy-mm-dd`）；To 空=不限                                                                        |
+| 自动补条  | 开：命中日打开 App 时补一条根 Activity（主到期=今天；当天已删也算已有，不再补）；关：暂停补条，规则仍保留 |
+| Next      | 下一命中日预览（自动关或周规则未选星期时为空）                                                            |
 
 - **不**补历史漏日；同一天同一 Project **不**重复造条。
 - 已完成（见下）的 Project：**不能**再添加或改规则；已有表单只读。

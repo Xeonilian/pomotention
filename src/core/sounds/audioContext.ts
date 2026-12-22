@@ -55,6 +55,10 @@ function installUserGestureResumeUnlock(): void {
     () => {
       resumeBlockedByAutoplayPolicy = false;
       void resumeAudioContextForPlayback();
+      // 帮助返回后无手势 play 可能被拒；首次点击再补起白噪音 / 保活轨
+      void import("./whiteNoiseApi").then((m) => {
+        m.resumeSharedAudioAfterForeground();
+      });
     },
     { capture: true, passive: true },
   );

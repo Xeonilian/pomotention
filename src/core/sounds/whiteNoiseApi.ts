@@ -128,13 +128,17 @@ function tryRestartWhiteNoiseIfNeeded(): void {
 }
 
 /**
- * 休眠/合盖唤醒后须先 await，再跑墙钟 reconcile；否则 finalize 里 playSound 时 AudioContext 仍 suspended，日志可能 play OK 但听不到。
+ * 休眠/合盖唤醒后须先 await，再跑墙钟 reconcile；否则 finalize 里 playSound 时 AudioContext 尚 suspended，日志可能 play OK 但听不到。
+ * 从帮助整页返回时往往尚无 AudioContext：仍须 tryRestart（HTML 白噪音不依赖 ctx）。
  */
 export async function resumeSharedAudioAfterForegroundAsync(): Promise<void> {
   resumeHtmlWhiteNoiseIfNeeded();
 
   const ctx = getAudioContext();
-  if (!ctx) return;
+  if (!ctx) {
+    tryRestartWhiteNoiseIfNeeded();
+    return;
+  }
 
   if (ctx.state === "running") {
     tryRestartWhiteNoiseIfNeeded();

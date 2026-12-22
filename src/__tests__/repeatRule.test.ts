@@ -3,8 +3,13 @@ import {
   parseRepeatRule,
   buildRepeatRuleJson,
   isRepeatOpen,
+  compareProjectsBySelectorOrder,
+  attachRuleIconColor,
+  projectAttachIconColor,
+  attachHoverTitle,
   isRepeatDueOn,
   nextRepeatDueOn,
+  nextRepeatDueForDisplay,
   collectDueRepeatInstances,
   localIsoToTs,
 } from "@/services/project/repeatRule";
@@ -148,6 +153,51 @@ describe("isRepeatOpen", () => {
   });
 });
 
+describe("attachHoverTitle", () => {
+  it("拼出已有的项目名、标签、频次；都没有才用 fallback", () => {
+    expect(
+      attachHoverTitle({
+        projectTitle: "读书",
+        tagName: "学习",
+        description: '{"start":"2026-11-01","freq":"weekly"}',
+        fallback: "归属项目 / 周期规则",
+      }),
+    ).toBe("读书 · 学习 · weekly");
+    expect(attachHoverTitle({ projectTitle: "读书", fallback: "归属项目 / 周期规则" })).toBe("读书");
+    expect(attachHoverTitle({ fallback: "归属项目 / 周期规则" })).toBe("归属项目 / 周期规则");
+  });
+});
+
+describe("attachRuleIconColor", () => {
+  it("无规则黑；auto 关橙；缺省或开着蓝", () => {
+    expect(attachRuleIconColor(undefined)).toBe("var(--color-text-primary)");
+    expect(attachRuleIconColor('{"start":"2026-11-01","freq":"daily","auto":false}')).toBe("var(--color-orange)");
+    expect(attachRuleIconColor('{"start":"2026-11-01","freq":"daily"}')).toBe("var(--color-blue)");
+  });
+});
+
+describe("projectAttachIconColor", () => {
+  it("无智能标签浅灰；有标签再套规则色", () => {
+    expect(projectAttachIconColor('{"start":"2026-11-01","freq":"daily"}', null)).toBe("var(--color-text-secondary)");
+    expect(projectAttachIconColor(undefined, 12)).toBe("var(--color-text-primary)");
+    expect(projectAttachIconColor('{"start":"2026-11-01","freq":"daily","auto":false}', 12)).toBe("var(--color-orange)");
+    expect(projectAttachIconColor('{"start":"2026-11-01","freq":"daily"}', 12)).toBe("var(--color-blue)");
+  });
+});
+
+describe("compareProjectsBySelectorOrder", () => {
+  const today = "2026-11-30";
+  const closed = { id: 1, description: '{"start":"2026-11-01","freq":"daily","until":"2026-11-29"}' };
+  const openLate = { id: 20, description: '{"start":"2026-11-01","freq":"daily"}' };
+  const openEarly = { id: 5, description: undefined };
+
+  it("open 在前；同为 open 时 id 小的在前（无规则也算 open）", () => {
+    expect(compareProjectsBySelectorOrder(closed, openLate, today)).toBeGreaterThan(0);
+    expect(compareProjectsBySelectorOrder(openLate, openEarly, today)).toBeGreaterThan(0);
+    expect(compareProjectsBySelectorOrder(openEarly, openLate, today)).toBeLessThan(0);
+  });
+});
+
 // 日期锚点：2026-11-30 周一；2026-11-29 周日；2026-12-07/14 周一；2026-12-02/09 周三
 describe("isRepeatDueOn", () => {
   it("daily：start 前不命中，start 当日命中，interval 2 隔天命中", () => {
@@ -263,7 +313,7 @@ describe("collectDueRepeatInstances", () => {
     expect(collectDueRepeatInstances(projects, acts, TODAY)).toEqual([]);
   });
 
-  it("子级 / 错 class / 已删实例都不算，仍收集", () => {
+  it("子级 / 错 class 不算；已删当日根仍占位，勿再补", () => {
     const projects = [mkProject(1, dailyJson)];
     const child = mkActivity({ id: 100, projectId: 1, dueDate: todayTs, parentId: 999 });
     expect(collectDueRepeatInstances(projects, [child], TODAY)).toHaveLength(1);
@@ -272,8 +322,9 @@ describe("collectDueRepeatInstances", () => {
     const sClass = mkActivity({ id: 101, projectId: 1, class: "S", dueRange: [todayTs, "30"] });
     expect(collectDueRepeatInstances(projects, [sClass], TODAY)).toHaveLength(1);
 
+    // 用户删掉今天那条 = 今天不做；已删仍算当日已有
     const deleted = mkActivity({ id: 102, projectId: 1, dueDate: todayTs, deleted: true });
-    expect(collectDueRepeatInstances(projects, [deleted], TODAY)).toHaveLength(1);
+    expect(collectDueRepeatInstances(projects, [deleted], TODAY)).toEqual([]);
   });
 
   it("kind S：已有当日根 S 则跳过；仅有 T 仍收集", () => {
@@ -313,6 +364,20 @@ describe("collectDueRepeatInstances", () => {
   it("status=done 跳过补条（规则可保留）", () => {
     const done = [mkProject(1, dailyJson, false, "done")];
     expect(collectDueRepeatInstances(done, [], TODAY)).toEqual([]);
+  });
+});
+
+describe("nextRepeatDueForDisplay", () => {
+  const daily: RepeatRule = { start: "2026-12-01", freq: "daily" };
+
+  it("今天已补过则从明天起；还没补则仍是今天", () => {
+    expect(nextRepeatDueForDisplay(daily, "2026-12-15", true)).toBe("2026-12-16");
+    expect(nextRepeatDueForDisplay(daily, "2026-12-15", false)).toBe("2026-12-15");
+  });
+
+  it("今天不是命中日：已补标记不改起点", () => {
+    const everyOther: RepeatRule = { start: "2026-12-14", freq: "daily", interval: 2 };
+    expect(nextRepeatDueForDisplay(everyOther, "2026-12-15", true)).toBe("2026-12-16");
   });
 });
 

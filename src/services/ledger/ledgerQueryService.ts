@@ -72,7 +72,10 @@ export interface LedgerTableRow {
 
 export interface LedgerAggregateResult {
   stats: LedgerSummaryStats;
+  /** 支出分类饼（兼容旧字段） */
   pie: { show: boolean; slices: LedgerPieSlice[] };
+  /** 收入分类饼 */
+  incomePie: { show: boolean; slices: LedgerPieSlice[] };
   trend: LedgerTrendBucket[];
   tableRows: LedgerTableRow[];
 }
@@ -239,14 +242,15 @@ export function buildLedgerStats(entries: readonly LedgerEntry[]): LedgerSummary
   };
 }
 
-/** 支出饼图：按 categoryTagIds[0]；<1% 并入 Others */
+/** 分类饼图：按 categoryTagIds[0]；<1% 并入 Others（默认支出） */
 export function buildLedgerPie(
   entries: readonly LedgerEntry[],
   getTagName: (tagId: number) => string | undefined,
+  direction: LedgerDirection = "expense",
 ): { show: boolean; slices: LedgerPieSlice[] } {
   const bucket = new Map<string, { value: number; tagId?: number }>();
   for (const entry of entries) {
-    if (entry.direction !== "expense") continue;
+    if (entry.direction !== direction) continue;
     const tagId = primaryCategoryTagId(entry);
     const name = tagId != null ? (getTagName(tagId) ?? `#${tagId}`) : UNCATEGORIZED;
     const prev = bucket.get(name) ?? { value: 0, tagId };
@@ -471,7 +475,8 @@ export function aggregateLedger(params: LedgerQueryParams, tableSort: LedgerTabl
       : filtered;
   return {
     stats: buildLedgerStats(filtered),
-    pie: buildLedgerPie(filtered, params.getTagName),
+    pie: buildLedgerPie(filtered, params.getTagName, "expense"),
+    incomePie: buildLedgerPie(filtered, params.getTagName, "income"),
     trend: buildLedgerTrend(trendEntries, params.rangeStart, params.rangeEnd, params.viewScale, lookup),
     tableRows: buildLedgerTableRows(filtered, params.getTagName, lookup, tableSort),
   };

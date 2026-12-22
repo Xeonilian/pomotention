@@ -6,7 +6,7 @@ import { PomodoroDurations, TimerStyleDefaults, ViewType } from "../core/constan
 import { getDefaultPriorityCategoryShowInRank } from "@/core/priorityCategories";
 import { ActivitySectionConfig } from "@/core/types/Activity";
 import { ACTIVITY_QUADRANT_PANEL_WIDTH_PX } from "@/core/constants";
-import type { KanbanQuadrantUiLabels } from "@/core/activityQuadrant";
+import type { ActivitySectionSortKey, KanbanQuadrantUiLabels } from "@/core/activityQuadrant";
 import { DEFAULT_KANBAN_QUADRANT_UI_LABELS } from "@/core/activityQuadrant";
 import { SoundType } from "@/core/sounds";
 import { AiProfile } from "@/core/types/AiProfile";
@@ -27,6 +27,8 @@ export interface GlobalSettings {
   style: typeof TimerStyleDefaults;
   miniModeRefactor: number;
   activityRank: Record<number, number>; // 活动排序：{activityId: rank}
+  /** 活动列表排序：手动 / 到期 / 类型 / 首标签 / 所属项目 */
+  activityListSort: ActivitySectionSortKey;
   collapsedActivityIds: Record<number, boolean>; // 收起的活动父项 ID：{activityId: true}
   /** 看板等活动行标签条：缺省显示，仅在为 false 时隐藏（按 activityId） */
   activityRowTagStripVisible: Record<number, boolean>;
@@ -102,6 +104,11 @@ export interface GlobalSettings {
   drinkDailyGoalMl: number;
   /** iOS「添加到主屏幕」横幅已关闭 */
   pwaIosInstallDismissed: boolean;
+  /**
+   * 本机当前正在使用的网页包指纹（index 内 /assets/ 路径拼接）。
+   * 仅本地；不同步云。打开页面时按当前文档刷新；手动更新成功后写成新包。
+   */
+  pwaActiveAssetFingerprint: string;
   /** 支持提示的首次使用日（ISO）；空串表示还没记过 */
   supportFirstUseDate: string;
   /** 支持提示的下次弹出日（ISO）；空串表示还没排期 */
@@ -114,6 +121,16 @@ export interface GlobalSettings {
   markdownReaderLineHeight: number;
   /** 阅读区最大宽度 rem；0 = 不限制 */
   markdownReaderMaxWidthRem: number;
+  /** Chart：显示全年番茄热图 */
+  chartShowYearHeatmap: boolean;
+  /** Chart：显示专注块（番茄/打扰/精力/奖赏） */
+  chartShowFocus: boolean;
+  /** Chart：显示生活记录块 */
+  chartShowLife: boolean;
+  /** Chart：显示收支块 */
+  chartShowLedger: boolean;
+  /** Chart：显示项目打卡（约 1/3 宽；关则月切换仍保留） */
+  chartShowProjects: boolean;
   // 以后新增全局设置项就在这里补充
 }
 
@@ -124,6 +141,7 @@ const defaultSettings: GlobalSettings = {
   style: TimerStyleDefaults,
   miniModeRefactor: 1,
   activityRank: {}, // 默认空对象
+  activityListSort: "rank",
   collapsedActivityIds: {}, // 默认全部展开
   activityRowTagStripVisible: {}, // 默认每行标签条展开显示
   kanbanSetting: [
@@ -178,12 +196,18 @@ const defaultSettings: GlobalSettings = {
   drinkCupMl: 250,
   drinkDailyGoalMl: 2000,
   pwaIosInstallDismissed: false,
+  pwaActiveAssetFingerprint: "",
   supportFirstUseDate: "",
   supportNextPromptDate: "",
   markdownReaderTheme: DEFAULT_MARKDOWN_READER_THEME,
   markdownReaderFontSize: 14,
   markdownReaderLineHeight: 1.6,
   markdownReaderMaxWidthRem: 0,
+  chartShowYearHeatmap: true,
+  chartShowFocus: true,
+  chartShowLife: true,
+  chartShowLedger: true,
+  chartShowProjects: true,
   ai: {
     activeId: 1,
     systemPrompt:
@@ -388,11 +412,13 @@ export const useSettingStore = defineStore("setting", () => {
 
   function resetSettings(keys?: SettingsKey | SettingsKey[]) {
     if (!keys) {
-      // 重置全部。横幅关闭和支持提示日期不是界面设置，留在原值
-      const { pwaIosInstallDismissed, supportFirstUseDate, supportNextPromptDate } = settings.value;
+      // 重置全部。横幅关闭、PWA 包指纹和支持提示日期不是界面设置，留在原值
+      const { pwaIosInstallDismissed, pwaActiveAssetFingerprint, supportFirstUseDate, supportNextPromptDate } =
+        settings.value;
       settings.value = {
         ...JSON.parse(JSON.stringify(defaultSettings)),
         pwaIosInstallDismissed,
+        pwaActiveAssetFingerprint,
         supportFirstUseDate,
         supportNextPromptDate,
       };

@@ -16,6 +16,7 @@ import { useDataStore } from "@/stores/useDataStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { isSupabaseEnabled } from "@/core/services/supabase";
 import { getSyncEntitlement } from "@/core/billing/entitlement";
+import { bootPhase } from "@/bootTiming";
 import { SettingsSyncService } from "./settingsSync";
 import { BaseSyncService } from "./baseSyncService";
 import { findActiveCountLeaks, shouldPullFirstByCursor, type ActiveCountRow } from "./completenessProbe";
@@ -404,6 +405,8 @@ async function runSyncTask(actionName: string, taskFn: () => Promise<{ success: 
   if (syncStore.isSyncing) return { success: true, skipped: true, errors: [] };
 
   // 同步权益：试用到期且未付费则拦，不报红字、不删本机数据
+  // bootPhase 仅冷启动未 finish 时生效，便于拆「同步云端数据」整块计时
+  bootPhase("sync-entitlement", "检查同步权益");
   const ent = await getSyncEntitlement();
   if (!ent.allowed) {
     syncStore.syncNeedsSubscription =
@@ -463,6 +466,7 @@ export async function syncAll() {
     }
 
     const lastSync = syncStore.lastSyncTimestamp;
+    bootPhase("sync-probe", "探测云端游标");
     const cloudMax = await probePlannerCloudMaxModified();
     const pullFirst = shouldPullFirstByCursor(lastSync, cloudMax);
     if (lastSync === 0) syncDebugLog("🔄 本地游标为 0，下载将走全量窗口");
@@ -473,6 +477,7 @@ export async function syncAll() {
 
     if (pullFirst) {
       // 1. 先下：未同步行只 fill 勾选/时间，不整行盖本地字
+      bootPhase("sync-download", "下载云端数据");
       downRes = await _internalDownload(lastSync);
       errors.push(...downRes.errors);
       if (downRes.errors.length === 0) {
@@ -483,10 +488,12 @@ export async function syncAll() {
       }
 
       // 2. 再上
+      bootPhase("sync-upload", "上传本地改动");
       upRes = await _internalUpload();
       errors.push(...upRes.errors);
     } else {
       // 1. 上传
+      bootPhase("sync-upload", "上传本地改动");
       upRes = await _internalUpload();
       errors.push(...upRes.errors);
       // 上传超时后这一轮不再下载，避免半截结果接着写内存
@@ -495,6 +502,7 @@ export async function syncAll() {
       }
 
       // 2. 下载
+      bootPhase("sync-download", "下载云端数据");
       downRes = await _internalDownload(lastSync);
       errors.push(...downRes.errors);
 
@@ -505,6 +513,7 @@ export async function syncAll() {
     }
 
     // 3. 清理 (不阻塞主流程，失败也不报错给用户)
+    bootPhase("sync-cleanup", "同步收尾");
     await _internalCleanup();
 
     // 4. 结算

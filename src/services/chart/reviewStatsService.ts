@@ -44,6 +44,41 @@ export interface ReviewResult {
   projects: ProjectReview[];
 }
 
+/** 月本打卡格：空心占位 / 空心非计划日 / 彩色空心计划日 / 彩色已做 */
+export type CheckinCell = "blank" | "off" | "miss" | "done";
+
+export interface MonthCheckinRow {
+  projectId: number;
+  title: string;
+  kind: "cyclic" | "plain";
+  freq?: RepeatFreq;
+  tagId?: number;
+  /** 周期起始日；此前格子为占位 */
+  startIso?: string;
+  /** 周期结束日；此后格子为占位 */
+  untilIso?: string | null;
+  /** 与 dayIsos 等长 */
+  cells: CheckinCell[];
+  /** 已做天数（按日去重） */
+  doneCount: number;
+  /** 有周期：窗内≤今天的应到日数；无周期：0 */
+  expectedCount: number;
+  /** 有周期：doneCount/expected；无周期：null */
+  completionRate: number | null;
+}
+
+export interface MonthCheckinResult {
+  dayIsos: string[];
+  rows: MonthCheckinRow[];
+}
+
+export interface ProjectYearDot {
+  iso: string;
+  done: boolean;
+  /** 周期命中日：未做时用项目色空心边框 */
+  scheduled: boolean;
+}
+
 export function computeReview(input: {
   activities: Activity[];
   todos: Todo[];
@@ -132,4 +167,219 @@ export function computeReview(input: {
     },
     projects,
   };
+}
+
+/** 月窗内每一天的 iso（含月末未来日，供 n×31） */
+function listDayIsosInRange(start: number, end: number): string[] {
+  const startIso = getDateKey(start);
+  const endIso = getDateKey(end);
+  const out: string[] = [];
+  for (let iso = startIso; iso <= endIso; iso = addDaysIso(iso, 1)) {
+    out.push(iso);
+  }
+  return out;
+}
+
+/** 一次扫描：activityId → 未删 Todo 列表 */
+function indexTodosByActivity(todos: Todo[]): Map<number, Todo[]> {
+  const map = new Map<number, Todo[]>();
+  for (const t of todos) {
+    if (t.deleted || t.activityId == null) continue;
+    const list = map.get(t.activityId);
+    if (list) list.push(t);
+    else map.set(t.activityId, [t]);
+  }
+  return map;
+}
+
+/** 一次扫描：projectId → 已完成根 Activity */
+function indexRootDoneByProject(activities: Activity[]): Map<number, Activity[]> {
+  const map = new Map<number, Activity[]>();
+  for (const a of activities) {
+    if (a.deleted || a.projectId == null || a.parentId != null || a.status !== "done") continue;
+    const list = map.get(a.projectId);
+    if (list) list.push(a);
+    else map.set(a.projectId, [a]);
+  }
+  return map;
+}
+
+/**
+ * 实到日：根 T/S 且 Activity done。
+ * - S：dueRange[0]（与 schedulesForAppDate 同源）
+ * - T：关联 Todo.id 所在日（与 todosForAppDate 同源；不用 Activity.dueDate）
+ */
+function doneActivityDaySet(
+  rootDone: Activity[],
+  todosByActivity: Map<number, Todo[]>,
+  startIso?: string,
+  endIso?: string,
+): Set<string> {
+  const set = new Set<string>();
+  const addIso = (ts: number) => {
+    const iso = getDateKey(ts);
+    if (startIso != null && iso < startIso) return;
+    if (endIso != null && iso > endIso) return;
+    set.add(iso);
+  };
+
+  for (const a of rootDone) {
+    if (a.class === "S") {
+      const due = getActivityPrimaryDueMs(a);
+      if (due != null) addIso(due);
+      continue;
+    }
+
+    if (a.class !== "T") continue;
+    const linked = todosByActivity.get(a.id);
+    let hitTodo = false;
+    if (linked) {
+      for (const t of linked) {
+        // 完成日落：优先 doneTime（历史导入常与创建日不同）
+        addIso(t.doneTime || t.id);
+        hitTodo = true;
+      }
+    }
+    // 无 Todo 时回退 Activity 主到期日，避免有 done 却不上点
+    if (!hitTodo) {
+      const due = getActivityPrimaryDueMs(a);
+      if (due != null) addIso(due);
+    }
+  }
+  return set;
+}
+
+/**
+ * 月本打卡：结案 Project 也上榜（历史月可回看）。
+ * 「做了」= 根 Activity done；T 按 Todo.id 日，S 按 dueRange[0]。
+ */
+export function computeMonthCheckin(input: {
+  activities: Activity[];
+  todos: Todo[];
+  projects: Project[];
+  range: DateRange;
+  todayIso?: string;
+}): MonthCheckinResult {
+  const { start, end } = getDateRangeBounds(input.range);
+  const todayIso = input.todayIso ?? getDateKey(Date.now());
+  const dayIsos = listDayIsosInRange(start, end);
+  const startIso = dayIsos[0]!;
+  const endIso = dayIsos[dayIsos.length - 1]!;
+
+  const rows: MonthCheckinRow[] = [];
+  const todosByActivity = indexTodosByActivity(input.todos);
+  const rootDoneByProject = indexRootDoneByProject(input.activities);
+
+  for (const p of input.projects) {
+    if (p.deleted) continue;
+    const rule = parseRepeatRule(p.description);
+    const doneDays = doneActivityDaySet(rootDoneByProject.get(p.id) ?? [], todosByActivity, startIso, endIso);
+
+    if (rule) {
+      // 未到起始月不上榜；无 until 只表示往后一直有效，不代表起始前也有
+      if (endIso < rule.start) continue;
+      if (rule.until != null && startIso > rule.until) continue;
+      const cells: CheckinCell[] = [];
+      let expectedCount = 0;
+      let doneCount = 0;
+
+      for (const iso of dayIsos) {
+        // 未开始 / 已过 until：空心占位
+        if (iso < rule.start || (rule.until != null && iso > rule.until)) {
+          cells.push("blank");
+          continue;
+        }
+        const scheduled = isRepeatDueOn(rule, iso);
+        if (doneDays.has(iso)) {
+          cells.push("done");
+          if (iso <= todayIso && scheduled) {
+            expectedCount++;
+            doneCount++;
+          } else if (iso <= todayIso && !scheduled) {
+            // 未安排日做了：涂色，不进应到分母
+          }
+          continue;
+        }
+        if (!scheduled) {
+          cells.push("off");
+          continue;
+        }
+        // 计划日未做：彩色空心；未来日不进应到
+        if (iso <= todayIso) expectedCount++;
+        cells.push("miss");
+      }
+
+      rows.push({
+        projectId: p.id,
+        title: rule.name ?? p.title,
+        kind: "cyclic",
+        freq: rule.freq,
+        tagId: p.tagId,
+        startIso: rule.start,
+        untilIso: rule.until,
+        cells,
+        doneCount,
+        expectedCount,
+        completionRate: expectedCount > 0 ? doneCount / expectedCount : null,
+      });
+      continue;
+    }
+
+    // 无周期：本月 0 次不上榜（未结束的空文件夹不占位；有周期的仍始终上）
+    if (doneDays.size === 0) continue;
+
+    const cells: CheckinCell[] = dayIsos.map((iso) => (doneDays.has(iso) ? "done" : "blank"));
+    const doneCount = dayIsos.filter((iso) => doneDays.has(iso) && iso <= todayIso).length;
+
+    rows.push({
+      projectId: p.id,
+      title: p.title,
+      kind: "plain",
+      tagId: p.tagId,
+      cells,
+      doneCount,
+      expectedCount: 0,
+      completionRate: null,
+    });
+  }
+
+  return { dayIsos, rows };
+}
+
+/**
+ * 单 Project 长线：根 Activity done；T 按 Todo.id 日，S 按 dueRange[0]。
+ * 点阵从项目开始到结束；无结束日则到今天。无规则时用最早 done 日当开始。
+ */
+export function computeProjectYearDots(input: {
+  activities: Activity[];
+  todos: Todo[];
+  project: Project;
+  todayIso?: string;
+}): ProjectYearDot[] {
+  const todayIso = input.todayIso ?? getDateKey(Date.now());
+  const rule = parseRepeatRule(input.project.description);
+  const todosByActivity = indexTodosByActivity(input.todos);
+  const rootDone = indexRootDoneByProject(input.activities).get(input.project.id) ?? [];
+  const doneDays = doneActivityDaySet(rootDone, todosByActivity);
+
+  let startIso = rule?.start;
+  if (!startIso) {
+    const firstDone = [...doneDays].sort()[0];
+    startIso = firstDone;
+  }
+  if (!startIso) return [];
+
+  // 有 until 跟到结束日（可含未来）；没有则到今天
+  const endIso = rule?.until != null ? rule.until : todayIso;
+  if (endIso < startIso) return [];
+
+  const dots: ProjectYearDot[] = [];
+  for (let iso = startIso; iso <= endIso; iso = addDaysIso(iso, 1)) {
+    dots.push({
+      iso,
+      done: doneDays.has(iso),
+      scheduled: rule != null && isRepeatDueOn(rule, iso),
+    });
+  }
+  return dots;
 }

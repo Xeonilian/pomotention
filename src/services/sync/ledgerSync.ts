@@ -20,13 +20,19 @@ export class LedgerSyncService extends BaseSyncService<LedgerEntry, CloudLedgerI
 
   /**
    * legacy sourceActivityId=0（无 FK）不上传；ledger-stub 日桶行照常上传；
-   * 父 activity 本机不存在 → 一律不进上传批次（云端 FK 必拒，删除态也不能撞）；
+   * 父 activity 本机不存在 → 不进上传批次（云端 FK 必拒）；
+   * 已删且父缺失：本地标 synced，避免永久占 unsynced；
    * 父行还在（含软删墓碑）时删除态照传：uploadAll 先传 activity 再传 ledger，FK 安全
    */
   protected isUploadable(local: LedgerEntry): boolean {
     if (local.sourceActivityId === 0) return false;
     const activity = this.getActivityMap().get(local.sourceActivityId);
     if (!activity) {
+      // 墓碑已无父可挂：认完结，别反复占「未同步」
+      if (local.deleted) {
+        local.synced = true;
+        return false;
+      }
       console.warn(
         `[LedgerSync] skip orphaned ledger id=${local.id}, sourceActivityId=${local.sourceActivityId} not found`,
       );

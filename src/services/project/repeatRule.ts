@@ -135,6 +135,47 @@ export function isRepeatOpen(rule: RepeatRule | null, dayIso: string): boolean {
   return rule.until == null || rule.until >= dayIso;
 }
 
+/**
+ * Attach 规则色：无规则黑；有规则但自动补条关 → 橙；有规则且开着 → 蓝。
+ * 活动行：未归属另判浅灰；数据页 Project 行：无智能标签另判浅灰。
+ */
+export function attachRuleIconColor(description?: string | null): string {
+  const rule = parseRepeatRule(description);
+  if (!rule) return "var(--color-text-primary)";
+  if (rule.auto === false) return "var(--color-orange)";
+  return "var(--color-blue)";
+}
+
+/** 数据页 Project 行 Attach：无智能标签浅灰，有标签再套规则色 */
+export function projectAttachIconColor(description?: string | null, tagId?: number | null): string {
+  if (tagId == null) return "var(--color-text-secondary)";
+  return attachRuleIconColor(description);
+}
+
+/** Attach 悬停：有则拼项目名、智能标签、频次；都没有才用 fallback */
+export function attachHoverTitle(input: {
+  projectTitle?: string | null;
+  tagName?: string | null;
+  description?: string | null;
+  fallback: string;
+}): string {
+  const freq = parseRepeatRule(input.description)?.freq;
+  const parts = [input.projectTitle?.trim(), input.tagName?.trim(), freq].filter((s): s is string => !!s);
+  return parts.length ? parts.join(" · ") : input.fallback;
+}
+
+/** 选择器与活动「按项目」排序：open 在前，同组按 id（构建时间） */
+export function compareProjectsBySelectorOrder(
+  a: { id: number; description?: string | null },
+  b: { id: number; description?: string | null },
+  today: string,
+): number {
+  const aOpen = isRepeatOpen(parseRepeatRule(a.description), today) ? 0 : 1;
+  const bOpen = isRepeatOpen(parseRepeatRule(b.description), today) ? 0 : 1;
+  if (aOpen !== bOpen) return aOpen - bOpen;
+  return a.id - b.id;
+}
+
 /** 本地日历日 → 当日零点时间戳（勿用 toISOString/new Date(iso)：UTC 会串日） */
 export function localIsoToTs(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
@@ -281,9 +322,31 @@ export function nextRepeatDueOn(rule: RepeatRule, fromIso: string): string | nul
   return null;
 }
 
+/** 弹窗 Next：今天已有实例则从明天起找，否则从今天起（含今天） */
+export function nextRepeatDueForDisplay(rule: RepeatRule, todayIso: string, todayAlreadyFilled: boolean): string | null {
+  const from = todayAlreadyFilled && isRepeatDueOn(rule, todayIso) ? addDaysIso(todayIso, 1) : todayIso;
+  return nextRepeatDueOn(rule, from);
+}
+
+/** 该日已有根实例（含已删：删掉 = 这天不再补）。T 看 dueDate，S 看 dueRange[0]。 */
+export function hasRepeatInstanceOn(
+  activities: readonly Activity[],
+  projectId: number,
+  kind: RepeatKind,
+  dayIso: string,
+): boolean {
+  return activities.some((a) => {
+    if (a.projectId !== projectId || a.parentId != null || a.class !== kind) return false;
+    if (kind === "T") return a.dueDate != null && getDateKey(a.dueDate) === dayIso;
+    const start = a.dueRange?.[0];
+    return start != null && start !== 0 && getDateKey(start) === dayIso;
+  });
+}
+
 /**
  * 命中 todayIso 且当日还没有实例的 P。
- * 幂等键 = projectId + 主到期日：未删根 + class 匹配 kind + 主到期日=当日。
+ * 幂等键 = projectId + 主到期日：根 + class 匹配 kind + 主到期日=当日。
+ * 含已删：用户当天删掉 = 今天不做，勿再补；以后命中日仍可建。
  * T 看 dueDate；S 看 dueRange[0]；子项不算；不补历史漏日。
  */
 export function collectDueRepeatInstances(projects: Project[], activities: Activity[], todayIso: string): DueRepeatInstance[] {
@@ -294,13 +357,8 @@ export function collectDueRepeatInstances(projects: Project[], activities: Activ
     // auto === false：暂停自动补条（规则仍在，回顾应到照算）
     if (!rule || rule.auto === false || !isRepeatDueOn(rule, todayIso)) continue;
     const kind = repeatKindOf(rule);
-    const exists = activities.some((a) => {
-      if (a.deleted || a.projectId !== p.id || a.parentId != null || a.class !== kind) return false;
-      if (kind === "T") return a.dueDate != null && getDateKey(a.dueDate) === todayIso;
-      const start = a.dueRange?.[0];
-      return start != null && start !== 0 && getDateKey(start) === todayIso;
-    });
-    if (!exists) out.push({ projectId: p.id, title: rule.name ?? p.title });
+    if (hasRepeatInstanceOn(activities, p.id, kind, todayIso)) continue;
+    out.push({ projectId: p.id, title: rule.name ?? p.title });
   }
   return out;
 }

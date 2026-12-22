@@ -5,7 +5,7 @@ import type { Todo } from "@/core/types/Todo";
 import type { Task, InterruptionRecord } from "@/core/types/Task";
 import type { Project } from "@/core/types/Project";
 import type { DateRange } from "@/core/types/ChartConfig";
-import { computeReview } from "@/services/chart/reviewStatsService";
+import { computeReview, computeMonthCheckin, computeProjectYearDots } from "@/services/chart/reviewStatsService";
 import { localIsoToTs } from "@/services/project/repeatRule";
 
 // 固定窗口：2026-11-23(周一) ~ 2026-11-30(周日=今天)，end 含整日
@@ -184,5 +184,141 @@ describe("规则 P：应到/实到/缺勤", () => {
     });
     const { projects } = run({ projects: [doneP] });
     expect(projects).toEqual([]);
+  });
+});
+
+describe("月本打卡 computeMonthCheckin", () => {
+  it("有周期：T 按 Todo.id 日、S 按 dueRange；结案也上榜；不用 Activity.dueDate", () => {
+    const p = proj({
+      id: 1,
+      title: "健身",
+      status: "done",
+      description: '{"start":"2026-11-20","freq":"daily"}',
+    });
+    // dueDate 故意错开到 20，落日应跟 Todo.id=23
+    const a23 = act({ id: 10, projectId: 1, dueDate: ts("2026-11-20"), status: "done" });
+    const a25 = act({
+      id: 11,
+      projectId: 1,
+      class: "S",
+      dueRange: [ts("2026-11-25"), "30"],
+      status: "done",
+    });
+    const todos = [todo({ id: ts("2026-11-23"), activityId: 10, status: "done" })];
+    const result = computeMonthCheckin({
+      activities: [a23, a25],
+      todos,
+      projects: [p],
+      range: RANGE,
+      todayIso: TODAY,
+    });
+    expect(result.dayIsos[0]).toBe("2026-11-23");
+    expect(result.rows).toHaveLength(1);
+    const row = result.rows[0];
+    expect(row.kind).toBe("cyclic");
+    expect(row.cells[0]).toBe("done"); // 23 T via todo.id
+    expect(row.cells[1]).toBe("miss"); // 24
+    expect(row.cells[2]).toBe("done"); // 25 S
+    expect(row.doneCount).toBe(2);
+    expect(row.expectedCount).toBe(8);
+    expect(row.completionRate).toBeCloseTo(2 / 8);
+  });
+
+  it("有周期：起始前的月份不上榜；无 until 也不回溯", () => {
+    const p = proj({
+      id: 4,
+      title: "健身",
+      description: '{"start":"2026-11-15","freq":"daily"}',
+    });
+    const oct: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-10-01"),
+      endDate: localIsoToTs("2026-10-31") + DAY_MS - 1,
+    };
+    const octResult = computeMonthCheckin({
+      activities: [],
+      todos: [],
+      projects: [p],
+      range: oct,
+      todayIso: TODAY,
+    });
+    expect(octResult.rows).toHaveLength(0);
+
+    const nov: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-11-01"),
+      endDate: localIsoToTs("2026-11-30") + DAY_MS - 1,
+    };
+    const novResult = computeMonthCheckin({
+      activities: [],
+      todos: [],
+      projects: [p],
+      range: nov,
+      todayIso: TODAY,
+    });
+    expect(novResult.rows).toHaveLength(1);
+    expect(novResult.rows[0].projectId).toBe(4);
+    // 11-01 ~ 11-14 未开始：淡圈占位；11-15 起每天计划
+    expect(novResult.rows[0].cells[0]).toBe("blank");
+    expect(novResult.rows[0].cells[14]).toBe("miss");
+  });
+
+  it("无周期：本月有 done 才上榜；空文件夹不上", () => {
+    const plain = proj({ id: 2, title: "写书" });
+    const empty = proj({ id: 3, title: "空项目" });
+    const activities = [
+      act({ id: 20, projectId: 2, dueDate: ts("2026-11-20"), status: "done" }),
+      act({ id: 21, projectId: 2, dueDate: ts("2026-11-20"), status: "done" }),
+      act({ id: 22, projectId: 3, dueDate: ts("2026-11-24"), status: "ongoing" }),
+    ];
+    const todos = [
+      todo({ id: ts("2026-11-24"), activityId: 20, status: "done" }),
+      todo({ id: ts("2026-11-26"), activityId: 21, status: "done" }),
+    ];
+    const result = computeMonthCheckin({
+      activities,
+      todos,
+      projects: [plain, empty],
+      range: RANGE,
+      todayIso: TODAY,
+    });
+    expect(result.rows.map((r) => r.projectId)).toEqual([2]);
+    expect(result.rows[0].kind).toBe("plain");
+    expect(result.rows[0].cells[1]).toBe("done"); // 24
+    expect(result.rows[0].cells[0]).toBe("blank");
+    expect(result.rows[0].doneCount).toBe(2);
+    expect(result.rows[0].completionRate).toBeNull();
+  });
+});
+
+describe("长线 computeProjectYearDots", () => {
+  it("T 按 Todo.id、S 按 dueRange；ongoing 无点", () => {
+    const p = proj({ id: 1, title: "健身", description: '{"start":"2026-01-01","freq":"weekly","weekdays":[1]}' });
+    const activities = [
+      act({ id: 30, projectId: 1, dueDate: ts("2026-11-20"), status: "done" }),
+      act({
+        id: 31,
+        projectId: 1,
+        class: "S",
+        dueRange: [ts("2026-11-25"), "60"],
+        status: "done",
+      }),
+      act({ id: 32, projectId: 1, dueDate: ts("2026-11-24"), status: "ongoing" }),
+    ];
+    const todos = [
+      todo({ id: ts("2026-11-23"), activityId: 30, status: "done" }),
+      todo({ id: ts("2026-11-24"), activityId: 32, status: "ongoing" }),
+    ];
+    const dots = computeProjectYearDots({
+      activities,
+      todos,
+      project: p,
+      todayIso: TODAY,
+    });
+    expect(dots[0]?.iso).toBe("2026-01-01");
+    expect(dots[dots.length - 1]?.iso).toBe(TODAY);
+    expect(dots.find((d) => d.iso === "2026-11-23")?.done).toBe(true);
+    expect(dots.find((d) => d.iso === "2026-11-24")?.done).toBe(false);
+    expect(dots.find((d) => d.iso === "2026-11-25")?.done).toBe(true);
   });
 });

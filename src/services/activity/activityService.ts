@@ -45,36 +45,23 @@ export function handleAddActivity(
   }
 }
 
-/**
- * 安全地删除一个活动及其所有子孙。
- * 在删除前会校验，如果任何子孙活动正在进行中 (status非空 或 taskId有值)，
- * 则中断删除并返回 false。成功删除则返回 true。
- */
-export function handleDeleteActivity(
-  activityList: Activity[],
-  todoList: Todo[],
-  scheduleList: Schedule[],
-  taskList: Task[],
-  idToDelete: number,
-  deps: {
-    activityById: Map<number, Activity>;
-    childrenByParentId?: Map<number, Activity[]>;
-  },
-  ledgerList?: LedgerEntry[],
-): boolean {
-  // 递归获取所有将要被删除的 activity 的 id（含自身）
+type ActivityDeleteDeps = {
+  activityById: Map<number, Activity>;
+  childrenByParentId?: Map<number, Activity[]>;
+};
+
+/** 收集自身 + 全部子孙 id（含已删） */
+function collectActivityTreeIds(idToDelete: number, deps: ActivityDeleteDeps, activityList: Activity[]): Set<number> {
   const idsToDelete = new Set<number>();
   function collectAllDescendantIds(currentId: number): void {
     idsToDelete.add(currentId);
 
     if (deps.childrenByParentId) {
-      // 使用上层传入的 children map，效率更高
       const children = deps.childrenByParentId.get(currentId) ?? [];
       for (const child of children) {
         collectAllDescendantIds(child.id);
       }
     } else {
-      // 退化到全表扫描（保持旧行为）
       for (const activity of activityList) {
         if (activity.parentId === currentId) {
           collectAllDescendantIds(activity.id);
@@ -83,8 +70,15 @@ export function handleDeleteActivity(
     }
   }
   collectAllDescendantIds(idToDelete);
+  return idsToDelete;
+}
 
-  // 安全校验：子孙中是否有进行中
+/** 对已收集的树 id 做进行中校验（不含根自身） */
+function assertNoBlockingDescendants(
+  idToDelete: number,
+  idsToDelete: Set<number>,
+  deps: ActivityDeleteDeps,
+): boolean {
   for (const id of idsToDelete) {
     if (id === idToDelete) continue;
     const activity = deps.activityById.get(id);
@@ -99,6 +93,41 @@ export function handleDeleteActivity(
       return false;
     }
   }
+  return true;
+}
+
+/**
+ * 预检：子孙中是否有进行中（status 非空或已有 taskId）而挡住删除。
+ * 批量删前先全部 can，再动手，避免半成功。
+ */
+export function canDeleteActivity(
+  idToDelete: number,
+  deps: ActivityDeleteDeps,
+  activityList: Activity[],
+): boolean {
+  return assertNoBlockingDescendants(
+    idToDelete,
+    collectActivityTreeIds(idToDelete, deps, activityList),
+    deps,
+  );
+}
+
+/**
+ * 安全地删除一个活动及其所有子孙。
+ * 在删除前会校验，如果任何子孙活动正在进行中 (status非空 或 taskId有值)，
+ * 则中断删除并返回 false。成功删除则返回 true。
+ */
+export function handleDeleteActivity(
+  activityList: Activity[],
+  todoList: Todo[],
+  scheduleList: Schedule[],
+  taskList: Task[],
+  idToDelete: number,
+  deps: ActivityDeleteDeps,
+  ledgerList?: LedgerEntry[],
+): boolean {
+  const idsToDelete = collectActivityTreeIds(idToDelete, deps, activityList);
+  if (!assertNoBlockingDescendants(idToDelete, idsToDelete, deps)) return false;
 
   // 收集需要删除的关联数据 ID
   const todoIdsToDelete = new Set<number>();

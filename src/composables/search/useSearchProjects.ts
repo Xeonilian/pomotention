@@ -73,10 +73,6 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
   const editingProjectId = ref<number | null>(null);
   const editingTitle = ref("");
 
-  const bindTagProjectId = ref<number | null>(null);
-  const tagPickerShow = ref(false);
-  const tagSearchTerm = ref("");
-
   const projectById = computed(() => {
     const m = new Map<number, Project>();
     for (const p of allProjects.value) m.set(p.id, p);
@@ -340,13 +336,6 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
     monthGroupIds.value = next;
   }
 
-  function openBindTag(id: number) {
-    bindTagProjectId.value = id;
-    tagSearchTerm.value = "";
-    tagPickerShow.value = true;
-    selectedProjectId.value = id;
-  }
-
   const notification = useNotification();
   const gatherBusy = ref(false);
 
@@ -366,15 +355,11 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
   }
 
   /**
-   * 选 tag：先关选择器 →「正在归入」→ 批量收纳 → 完成提示（中间无需再点）
+   * 弹窗里选中智能标签：写入绑定 →「正在归入」→ 批量收纳 → 完成提示
    */
-  async function onBindTagSelected(tagId: number) {
-    const pid = bindTagProjectId.value;
-    if (pid == null || gatherBusy.value) return;
+  async function onBindTagSelected(projectId: number, tagId: number) {
+    if (gatherBusy.value) return;
 
-    // 1. 先收起选择器，让出一帧再提示
-    tagPickerShow.value = false;
-    bindTagProjectId.value = null;
     await nextTick();
     await paintFrame();
 
@@ -390,14 +375,14 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
     try {
       // 同一 tag 全局最多绑一个：清掉其它占用
       for (const p of allProjects.value) {
-        if (p.tagId === tagId && p.id !== pid) {
+        if (p.tagId === tagId && p.id !== projectId) {
           projectStore.updateProjectById(p.id, { tagId: undefined });
         }
       }
-      projectStore.updateProjectById(pid, { tagId });
+      projectStore.updateProjectById(projectId, { tagId });
       const n = runSmartGatherOnce();
       const next = new Set(expandedIds.value);
-      next.add(pid);
+      next.add(projectId);
       expandedIds.value = next;
 
       loading.destroy();
@@ -414,11 +399,6 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
     } finally {
       gatherBusy.value = false;
     }
-  }
-
-  function clearProjectTag(id: number) {
-    // 清绑不踢出已归入的条目（契约：智能不改已有 projectId）
-    projectStore.updateProjectById(id, { tagId: undefined });
   }
 
   function ensureExpanded(id: number) {
@@ -498,9 +478,6 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
     exportableActivities,
     editingProjectId,
     editingTitle,
-    bindTagProjectId,
-    tagPickerShow,
-    tagSearchTerm,
     selectProject,
     toggleExpand,
     createRootProject,
@@ -512,10 +489,7 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
     commitRename,
     cancelRename,
     toggleMonthGroup,
-    openBindTag,
     onBindTagSelected,
-    gatherBusy,
-    clearProjectTag,
     depthOf,
     isDragging,
     dragSource,

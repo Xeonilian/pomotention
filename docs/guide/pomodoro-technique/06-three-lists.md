@@ -143,7 +143,7 @@ flowchart LR
 
 ### 方式 4：数据趋势
 
-- 历史趋势与预估准确度等（见 [数据趋势](../reference/chart.md)）
+- 按月热力、项目打卡与番茄等趋势（见 [数据趋势](../reference/chart.md)）
 
 ---
 

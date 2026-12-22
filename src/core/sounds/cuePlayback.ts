@@ -9,6 +9,15 @@ import { loadCueBlobUrl } from "./prefetch";
 
 /** 桌面 Web Audio 提示音输出增益；与 HTML 白噪音同时播时需压低，避免听感上「提示:白噪音≈5:1」 */
 const CUE_WEB_AUDIO_GAIN = 0.42;
+/** middle 叠播白噪音时偏弱，单独抬高；开始/结束仍用 CUE_WEB_AUDIO_GAIN */
+const CUE_MIDDLE_WEB_AUDIO_GAIN = 1;
+
+function cueWebAudioGain(type: SoundType): number {
+  if (type === SoundType.WORK_MIDDLE || type === SoundType.PHASE_BREAK) {
+    return CUE_MIDDLE_WEB_AUDIO_GAIN;
+  }
+  return CUE_WEB_AUDIO_GAIN;
+}
 
 const soundCache = new Map<SoundType, HTMLAudioElement>();
 
@@ -84,7 +93,7 @@ export async function tryPlayCueWebAudio(type: SoundType): Promise<boolean> {
     duckHtmlWhiteNoiseForCuePlayback(buf.duration * 1000 + 180);
     const src = ctx.createBufferSource();
     const g = ctx.createGain();
-    g.gain.value = CUE_WEB_AUDIO_GAIN;
+    g.gain.value = cueWebAudioGain(type);
     src.buffer = buf;
     src.connect(g).connect(ctx.destination);
     src.start(0);

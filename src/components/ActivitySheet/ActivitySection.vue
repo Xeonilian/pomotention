@@ -124,7 +124,6 @@
 
 <script setup lang="ts">
 import { computed, inject, nextTick, provide, ref, h } from "vue";
-import type { Ref } from "vue";
 import { NInput, NIcon, NDropdown, NButton } from "naive-ui";
 import type { DropdownOption } from "naive-ui";
 import {
@@ -138,18 +137,21 @@ import {
   CalendarClock24Regular,
   ApprovalsApp24Regular,
   Tag16Regular,
+  Attach20Regular,
 } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { useDataStore } from "@/stores/useDataStore";
+import { useProjectStore } from "@/stores/useProjectStore";
 import { storeToRefs } from "pinia";
 import { isActivityDone } from "@/services/activity/isActivityDone";
+import { compareProjectsBySelectorOrder, todayLocalIso } from "@/services/project/repeatRule";
 import { useActivityTagEditor } from "@/composables/activity/useActivityTagEditor";
 import { useActivityDrag } from "@/composables/activity/useActivityDrag";
+import { scrollActivityRowIntoSection } from "@/composables/keyboard/useActivityKeyboardNavigator";
 import {
   ACTIVITY_QUADRANT_DRAG_END_KEY,
-  ACTIVITY_QUADRANT_SORT_KEY,
   ACTIVITY_QUADRANT_SOLO_KEY,
   type ActivitySectionSortKey,
 } from "@/core/activityQuadrant";
@@ -207,6 +209,7 @@ function onExitQuadrantSoloClick() {
 }
 const tagStore = useTagStore();
 const dataStore = useDataStore();
+const projectStore = useProjectStore();
 const { todoByActivityId, scheduleByActivityId } = storeToRefs(dataStore);
 const tagEditor = useActivityTagEditor();
 
@@ -227,24 +230,17 @@ function blurSearchInput() {
   else inst.inputElRef?.blur?.();
 }
 
-/** 列表排序：手动顺序 | 到期 | 类型 | 首标签（仅视图，不写 settings）；象限模式与 inject 共享 */
-const quadrantSharedSort = inject<Ref<ActivitySectionSortKey> | null>(ACTIVITY_QUADRANT_SORT_KEY, null);
-const localSortKey = ref<ActivitySectionSortKey>("rank");
+const ACTIVITY_LIST_SORT_KEYS: ActivitySectionSortKey[] = ["rank", "due", "type", "tag", "project"];
 
+/** 列表排序写入 settings，刷新后保持；各列与象限共用这一项 */
 function sortKeyForCompare(): ActivitySectionSortKey {
-  if ((props.listOnly || props.headerOnly) && settingStore.settings.kanbanQuadrantMode && quadrantSharedSort) {
-    return quadrantSharedSort.value;
-  }
-  return localSortKey.value;
+  const raw = settingStore.settings.activityListSort;
+  return ACTIVITY_LIST_SORT_KEYS.includes(raw) ? raw : "rank";
 }
 
 function onSortSelect(key: string) {
-  const k = key as ActivitySectionSortKey;
-  if ((props.listOnly || props.headerOnly) && settingStore.settings.kanbanQuadrantMode && quadrantSharedSort) {
-    quadrantSharedSort.value = k;
-  } else {
-    localSortKey.value = k;
-  }
+  if (!ACTIVITY_LIST_SORT_KEYS.includes(key as ActivitySectionSortKey)) return;
+  settingStore.settings.activityListSort = key as ActivitySectionSortKey;
 }
 
 const sortOptions = computed<DropdownOption[]>(() => [
@@ -268,6 +264,11 @@ const sortOptions = computed<DropdownOption[]>(() => [
     key: "tag",
     icon: () => h(NIcon, null, { default: () => h(Tag16Regular) }),
   },
+  {
+    label: "所属项目",
+    key: "project",
+    icon: () => h(NIcon, null, { default: () => h(Attach20Regular) }),
+  },
 ]);
 
 const currentFilterLabel = computed(() => {
@@ -277,22 +278,10 @@ const currentFilterLabel = computed(() => {
 
 // ======================== 列表区：移动端标题滚入可视、行标签条显隐 ========================
 /** 移动端标题聚焦：只滚列表容器，避免 WebKit 去滚外层出现大块空区 */
-function alignRowInListScroller(rowId: number) {
-  const root = sectionScrollEl.value;
-  if (!root) return;
-  const row = root.querySelector(`[data-row-id="${rowId}"]`);
-  if (!(row instanceof HTMLElement)) return;
-  const pad = 10;
-  const cr = row.getBoundingClientRect();
-  const sr = root.getBoundingClientRect();
-  if (cr.top < sr.top + pad) root.scrollTop += cr.top - sr.top - pad;
-  else if (cr.bottom > sr.bottom - pad) root.scrollTop += cr.bottom - sr.bottom + pad;
-}
-
 function afterTitleFocusScroll(rowId: number) {
   if (!isMobile.value) return;
   nextTick(() => {
-    requestAnimationFrame(() => alignRowInListScroller(rowId));
+    requestAnimationFrame(() => scrollActivityRowIntoSection(rowId));
   });
 }
 
@@ -327,6 +316,7 @@ function firstTagSortLabel(act: Activity): string {
 }
 
 const sortedDisplaySheet = computed(() => {
+  const today = todayLocalIso();
   const activities = props.displaySheet.filter((activity: Activity) => !activityIsDone(activity)).slice();
 
   const activityMap = new Map<number, Activity[]>();
@@ -375,6 +365,24 @@ const sortedDisplaySheet = computed(() => {
       const c = na.localeCompare(nb, "zh-CN");
       if (c !== 0) return c;
       return tieBreak(a, b);
+    }
+    if (mode === "project") {
+      return compareByProject(a, b);
+    }
+    return tieBreak(a, b);
+  }
+
+  /** 与选择器同一序：open 在前、同组按项目 id；无归属或项目已删的排在最后 */
+  function compareByProject(a: Activity, b: Activity): number {
+    const byId = projectStore.projectById;
+    const pa = a.projectId != null ? byId.get(a.projectId) : undefined;
+    const pb = b.projectId != null ? byId.get(b.projectId) : undefined;
+    const aMissing = !pa || pa.deleted;
+    const bMissing = !pb || pb.deleted;
+    if (aMissing !== bMissing) return aMissing ? 1 : -1;
+    if (!aMissing && !bMissing) {
+      const c = compareProjectsBySelectorOrder(pa, pb, today);
+      if (c !== 0) return c;
     }
     return tieBreak(a, b);
   }
