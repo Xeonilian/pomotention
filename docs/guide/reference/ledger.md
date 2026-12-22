@@ -64,6 +64,8 @@
 
 ## 收支统计
 
+仪表盘打开「收支状况」时，也可看 **当前选中月** 的饼图与汇总，见 [数据趋势](./chart.md#收支状况)。计划表里的统计弹窗仍按下面步骤：
+
 1. 在计划表顶栏点击 <img src="/icons/Wallet20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;background:rgb(255, 255, 255);border-radius: 6px;">（标题「收支统计」）。
 2. 弹窗内可见：笔数、支出、收入、结余；支出分类饼图；收支趋势；明细表。
 3. 明细表头可切换排序：

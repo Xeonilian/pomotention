@@ -38,6 +38,7 @@ description: 各区域主要按钮与控件的集中速查；细节仍以对应�
 | <img src="/icons/CalligraphyPen20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 切换任务追踪                                                    |
 |   <img src="/icons/BookLetter20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">   | 切换活动清单                                                    |
 |     <img src="/icons/Timer24Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 打开 / 关闭番茄钟悬浮层                                         |
+| <img src="/icons/SquareMultiple20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 仅仪表盘页：打开「仪表盘布局」，开关番茄累积 / 项目进展 / 收支 / 工作执行 / 生活习惯 |
 |      <img src="/icons/Pin24Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">       | 计时器置顶迷你模式（桌面端）                                    |
 | <img src="/icons/DatabasePerson20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> | 数据库导入 / 导出（全量 JSON）                                  |
 |     <img src="/icons/Person20Filled.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;">      | 未登录：登录 / 注册                                             |
