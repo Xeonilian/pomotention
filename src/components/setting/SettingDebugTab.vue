@@ -119,7 +119,7 @@
 
         <n-collapse-item title="启动过程" name="boot">
           <p class="audio-dbg-hint">
-            最近一次启动的关键阶段耗时（sessionStorage）。启动屏「正在：…」与这里同源；用于对照手机
+            最近一次启动的关键阶段耗时（sessionStorage）。启动屏只显示粗阶段，细步骤仍记在这里；用于对照手机
             <code>192.168</code>
             进不了主页时卡在哪一段。
           </p>
