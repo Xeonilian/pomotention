@@ -1,11 +1,9 @@
 <template>
   <div class="act-preview">
-    <!-- 番茄 / 精力 / 奖赏 / 打扰：与月表明细同口径；无数据不占位 -->
-    <div v-if="hasStats" class="act-preview__stats">
-      <span v-if="pomoText" class="act-preview__stat" title="番茄">🍅 {{ pomoText }}</span>
-      <span v-if="energyText" class="act-preview__stat" title="精力">⚡ {{ energyText }}</span>
-      <span v-if="rewardText" class="act-preview__stat" title="奖赏">😀 {{ rewardText }}</span>
-      <span v-if="interruptText" class="act-preview__stat" title="打扰">💭 {{ interruptText }}</span>
+    <!-- 番茄：预估 / 实际；无数据不占位 -->
+    <div v-if="hasPomo" class="act-preview__stats">
+      <span class="act-preview__stat" title="预估番茄">🍅 预估 {{ pomoEstText }}</span>
+      <span class="act-preview__stat" title="实际番茄">实际 {{ pomoRealText }}</span>
     </div>
 
     <div v-if="combinedRecords.length" class="act-preview__timeline">
@@ -59,7 +57,16 @@ const linkedTasks = computed<Task[]>(() =>
   dataStore.taskList.filter((t) => !t.deleted && t.sourceId === props.activityId),
 );
 
-const pomoCount = computed(() => {
+const pomoEst = computed(() => {
+  let n = 0;
+  for (const todo of dataStore.todoList) {
+    if (todo.deleted || todo.activityId !== props.activityId || todo.pomoType !== "🍅") continue;
+    n += (todo.estPomo ?? []).reduce((a, b) => a + (Number(b) || 0), 0);
+  }
+  return n;
+});
+
+const pomoReal = computed(() => {
   let n = 0;
   for (const todo of dataStore.todoList) {
     if (todo.deleted || todo.activityId !== props.activityId || todo.pomoType !== "🍅") continue;
@@ -68,26 +75,13 @@ const pomoCount = computed(() => {
   return n;
 });
 
-const energyAvg = computed(() => avgRecords(linkedTasks.value.flatMap((t) => t.energyRecords ?? [])));
-const rewardAvg = computed(() => avgRecords(linkedTasks.value.flatMap((t) => t.rewardRecords ?? [])));
-const interruptCount = computed(() => linkedTasks.value.reduce((n, t) => n + (t.interruptionRecords?.length ?? 0), 0));
-
-function avgRecords(records: { value: number }[]): number {
-  if (!records.length) return 0;
-  return records.reduce((s, r) => s + r.value, 0) / records.length;
+function countText(n: number): string {
+  return n > 0 ? String(n) : "0";
 }
 
-function cellNum(n: number, kind: "avg" | "count"): string {
-  if (!(n > 0)) return "";
-  if (kind === "avg") return n.toFixed(1).replace(/\.0$/, "");
-  return String(n);
-}
-
-const pomoText = computed(() => cellNum(pomoCount.value, "count"));
-const energyText = computed(() => cellNum(energyAvg.value, "avg"));
-const rewardText = computed(() => cellNum(rewardAvg.value, "avg"));
-const interruptText = computed(() => cellNum(interruptCount.value, "count"));
-const hasStats = computed(() => Boolean(pomoText.value || energyText.value || rewardText.value || interruptText.value));
+const pomoEstText = computed(() => countText(pomoEst.value));
+const pomoRealText = computed(() => countText(pomoReal.value));
+const hasPomo = computed(() => pomoEst.value > 0 || pomoReal.value > 0);
 
 type CombinedRecord =
   | (EnergyRecord & { type: "energy" })

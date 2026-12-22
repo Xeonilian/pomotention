@@ -60,6 +60,7 @@ import {
   calcFortnightCellSize,
   chartCanvasSize,
   chartCanvasSizeFortnight,
+  layoutInsets,
   FORTNIGHT_DAYS,
   fortnightColToMonth,
   pomodoroByDayForYear,
@@ -76,6 +77,8 @@ const props = defineProps<{
   selectedMonth: number;
   /** 当前选中年（与月一起由 Chart 驱动） */
   selectedYear: number;
+  /** 顶栏只有热图、没有旁挂收支时再矮 30px */
+  soloShorter?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -175,6 +178,12 @@ function bindChartClicks() {
   });
 }
 
+/** 把格子收到目标高度以内（桌面单独热图少 30px） */
+function fitCellToMaxHeight(cell: number, maxH: number, days: number, top: number): number {
+  const byH = Math.floor((maxH - top - 6) / days);
+  return Math.max(8, Math.min(cell, byH));
+}
+
 function paint(forceData = false) {
   if (!wrapRef.value) return;
   const mobile = isMobile.value;
@@ -198,7 +207,12 @@ function paint(forceData = false) {
 
   if (narrow) {
     cs = calcFortnightCellSize(currentYear.value, measureW);
-    const size = chartCanvasSizeFortnight(cs, currentYear.value);
+    let size = chartCanvasSizeFortnight(cs, currentYear.value);
+    // 单独热图：格子缩小，画布矮 30px
+    if (props.soloShorter && !mobile) {
+      cs = fitCellToMaxHeight(cs, size.height - 15, FORTNIGHT_DAYS, 16);
+      size = chartCanvasSizeFortnight(cs, currentYear.value);
+    }
     width = size.width;
     height = size.height;
     uiScale.value = 1;
@@ -206,9 +220,13 @@ function paint(forceData = false) {
   } else {
     const measureH = Math.max(rect.height, mobile ? 72 : 160);
     cs = calcCellSize(mobile, currentYear.value, measureW, measureH);
+    let size = chartCanvasSize(cs, currentYear.value, mobile);
+    if (props.soloShorter && !mobile) {
+      cs = fitCellToMaxHeight(cs, size.height - 15, 7, layoutInsets(false).top);
+      size = chartCanvasSize(cs, currentYear.value, mobile);
+    }
     uiScale.value = mobile ? 1 : Math.max(0.5, Math.min(1, cs / HEATMAP_MAX_CELL));
     const data = yearHeatmapData(currentYear.value, byDay);
-    const size = chartCanvasSize(cs, currentYear.value, mobile);
     width = size.width;
     height = size.height;
     option = buildCalendarHeatmapOption(currentYear.value, cs, mobile, data, selMonth) as Record<string, unknown>;
@@ -293,6 +311,10 @@ onUnmounted(() => {
 });
 
 watch(currentYear, () => schedulePaint());
+watch(
+  () => props.soloShorter,
+  () => schedulePaint(),
+);
 watch(
   () => [props.selectedMonth, props.selectedYear] as const,
   ([, y]) => {

@@ -33,18 +33,14 @@
         v-for="d in dots"
         :key="d.iso"
         class="long-dot"
-        :class="{ 'is-done': d.done }"
-        :style="d.done ? { backgroundColor: color } : undefined"
+        :class="{ 'is-done': d.done, 'is-month': inSelectedMonth(d.iso), 'is-due': d.scheduled }"
+        :style="dotStyle(d)"
         :title="d.iso"
       />
     </div>
 
     <div class="long-detail">
-      <ProjectMonthDetailTable
-        :rows="detailRows"
-        :selected-activity-id="selectedActivityId"
-        @select="emit('select-row', $event)"
-      />
+      <ProjectMonthDetailTable :rows="detailRows" :selected-activity-id="selectedActivityId" @select="emit('select-row', $event)" />
     </div>
   </div>
 </template>
@@ -84,6 +80,9 @@ const props = defineProps<{
   /** 起始 ISO */
   startIso?: string;
   untilIso?: string | null;
+  /** 当前选中月，点阵里用空心圆标范围 */
+  monthStartIso?: string;
+  monthEndIso?: string;
   freq?: RepeatFreq;
   status?: string;
   /** 本月已做次数 */
@@ -113,9 +112,20 @@ const metaParts = computed(() => {
 const dotsRef = ref<HTMLElement | null>(null);
 const capHeight = ref<string | null>(null);
 /** 无结束且超过 365 天：高度定在第 365 点，其余滚动 */
-const dotsCapped = computed(
-  () => props.showYearDots && props.untilIso == null && props.dots.length > 365,
-);
+const dotsCapped = computed(() => props.showYearDots && props.untilIso == null && props.dots.length > 365);
+
+function inSelectedMonth(iso: string): boolean {
+  const start = props.monthStartIso;
+  const end = props.monthEndIso;
+  return start != null && end != null && iso >= start && iso <= end;
+}
+
+/** 做了实心项目色；周期安排日未做：同色空心边框 */
+function dotStyle(d: ProjectYearDot): Record<string, string> | undefined {
+  if (d.done) return { backgroundColor: props.color, borderColor: props.color };
+  if (d.scheduled) return { backgroundColor: "transparent", borderColor: props.color };
+  return undefined;
+}
 
 function measureCap() {
   const el = dotsRef.value;
@@ -257,12 +267,20 @@ onBeforeUnmount(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--color-background-dark);
+  background: transparent;
+  border: 1.5px solid var(--color-background-dark);
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .long-dot.is-done {
   background: var(--color-blue);
+  border-color: var(--color-blue);
+}
+
+/* 当月未安排：仍用灰空心，安排日走项目色边框 */
+.long-dot.is-month:not(.is-due):not(.is-done) {
+  border-color: var(--color-text-secondary);
 }
 
 .long-detail {
@@ -272,5 +290,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  margin-bottom: 10px;
 }
 </style>

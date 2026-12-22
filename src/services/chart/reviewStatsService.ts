@@ -13,6 +13,7 @@ import { getActivityPrimaryDueMs } from "@/core/activityQuadrant";
 import { collectPomodoroData, collectTaskRecordData } from "./chartDataService";
 import { parseRepeatRule, isRepeatDueOn, addDaysIso, type RepeatFreq } from "@/services/project/repeatRule";
 
+
 export interface ReviewOverview {
   /** 完成数 / 分母（未删非 cancelled，主到期入窗） */
   doneCount: number;
@@ -75,6 +76,8 @@ export interface MonthCheckinResult {
 export interface ProjectYearDot {
   iso: string;
   done: boolean;
+  /** 周期命中日：未做时用项目色空心边框 */
+  scheduled: boolean;
 }
 
 export function computeReview(input: {
@@ -373,7 +376,11 @@ export function computeProjectYearDots(input: {
 
   const dots: ProjectYearDot[] = [];
   for (let iso = startIso; iso <= endIso; iso = addDaysIso(iso, 1)) {
-    dots.push({ iso, done: doneDays.has(iso) });
+    dots.push({
+      iso,
+      done: doneDays.has(iso),
+      scheduled: rule != null && isRepeatDueOn(rule, iso),
+    });
   }
   return dots;
 }

@@ -22,8 +22,8 @@
               v-for="idx in line"
               :key="dayIsos[idx]"
               class="checkin-dot"
-              :class="[`is-${row.cells[idx]}`, { 'is-bound': isBoundDay(row, dayIsos[idx]!) }]"
-              :style="dotStyle(row, row.cells[idx]!, dayIsos[idx]!)"
+              :class="`is-${row.cells[idx]}`"
+              :style="dotStyle(row, row.cells[idx]!)"
               :title="dotTitle(row, idx)"
             />
           </div>
@@ -124,21 +124,11 @@ function colorFor(row: MonthCheckinRow): string {
   return tagToDotColorCss(tagStore.getTag(row.tagId));
 }
 
-function isBoundDay(row: MonthCheckinRow, iso: string): boolean {
-  return iso === row.startIso || (row.untilIso != null && iso === row.untilIso);
-}
-
-function boundBorder(): string {
-  return "var(--color-red)";
-}
-
-function dotStyle(row: MonthCheckinRow, cell: CheckinCell, iso: string) {
-  const bound = isBoundDay(row, iso);
-  if (cell === "done") {
-    const fill = colorFor(row);
-    return { backgroundColor: fill, borderColor: bound ? boundBorder() : fill };
-  }
-  if (bound) return { borderColor: boundBorder() };
+function dotStyle(row: MonthCheckinRow, cell: CheckinCell) {
+  const c = colorFor(row);
+  if (cell === "done") return { backgroundColor: c, borderColor: c };
+  // 周期安排日：用完成实心同色做空心边框
+  if (cell === "miss") return { backgroundColor: "transparent", borderColor: c };
   return undefined;
 }
 
@@ -151,10 +141,7 @@ function cellLabel(cell: CheckinCell): string {
 
 function dotTitle(row: MonthCheckinRow, idx: number): string {
   const iso = props.dayIsos[idx]!;
-  const parts = [iso, cellLabel(row.cells[idx]!)];
-  if (iso === row.startIso) parts.push("开始");
-  if (row.untilIso != null && iso === row.untilIso) parts.push("结束");
-  return parts.join(" · ");
+  return `${iso} · ${cellLabel(row.cells[idx]!)}`;
 }
 </script>
 
@@ -302,16 +289,11 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 }
 
 .checkin-dot.is-miss {
-  border-color: var(--color-background-dark-dark);
-  background: var(--color-background-dark);
+  background: transparent;
 }
 
 .checkin-dot.is-done {
   border-style: solid;
-}
-
-.checkin-dot.is-bound {
-  border-color: var(--color-red);
 }
 
 .checkin-stats {
