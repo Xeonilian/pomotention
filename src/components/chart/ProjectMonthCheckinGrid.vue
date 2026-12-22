@@ -1,5 +1,5 @@
 <template>
-  <div class="checkin-grid">
+  <div class="checkin-grid" :class="{ 'is-mobile': isMobile }">
     <div v-if="!rows.length" class="checkin-empty">本月暂无项目进度</div>
 
     <div v-else class="checkin-scroll">
@@ -11,7 +11,8 @@
         :class="{ 'is-selected': row.projectId === selectedId }"
         @click="emit('select', row.projectId)"
       >
-        <span class="checkin-freq-cell">
+        <!-- 手机列表不显示周期字母；次数保留，百分比省略 -->
+        <span v-if="!isMobile" class="checkin-freq-cell">
           <n-tag v-if="freqLetter(row)" size="tiny" :bordered="false" class="checkin-meta-tag">
             {{ freqLetter(row) }}
           </n-tag>
@@ -30,7 +31,7 @@
         </div>
         <span class="checkin-stats" :title="statsTitle(row)">
           <span class="stat-count">{{ row.doneCount }}</span>
-          <span class="stat-pct">{{ pctText(row) }}</span>
+          <span v-if="!isMobile" class="stat-pct">{{ pctText(row) }}</span>
         </span>
         <span class="checkin-name-cell">
           <span class="checkin-name" :title="row.title">{{ row.title }}</span>
@@ -152,6 +153,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   --checkin-dot-gap: 2px;
   --checkin-dots-w: calc(31 * var(--checkin-dot) + 30 * var(--checkin-dot-gap));
   --checkin-stats-w: 8ch;
+  --checkin-count-w: 2.5ch;
   --checkin-freq-w: 1.25rem;
   --checkin-name-min: 5.5em;
   display: flex;
@@ -215,6 +217,16 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 .checkin-row.is-selected {
   background: rgba(32, 128, 240, 0.08);
+}
+
+/* 手机：点阵 + 次数 + 题目 */
+.checkin-grid.is-mobile .checkin-row {
+  grid-template-columns: var(--checkin-dots-w) var(--checkin-count-w) minmax(0, 1fr);
+}
+
+.checkin-grid.is-mobile .checkin-stats {
+  width: var(--checkin-count-w);
+  grid-template-columns: 1fr;
 }
 
 .checkin-freq-cell {

@@ -77,7 +77,7 @@ const props = defineProps<{
   selectedMonth: number;
   /** 当前选中年（与月一起由 Chart 驱动） */
   selectedYear: number;
-  /** 顶栏只有热图、没有旁挂收支时再矮 30px */
+  /** 顶栏只有热图、没有旁挂收支时再矮 15px */
   soloShorter?: boolean;
 }>();
 
@@ -178,7 +178,7 @@ function bindChartClicks() {
   });
 }
 
-/** 把格子收到目标高度以内（桌面单独热图少 30px） */
+/** 把格子收到目标高度以内（桌面单独热图少 15px） */
 function fitCellToMaxHeight(cell: number, maxH: number, days: number, top: number): number {
   const byH = Math.floor((maxH - top - 6) / days);
   return Math.max(8, Math.min(cell, byH));
@@ -208,7 +208,7 @@ function paint(forceData = false) {
   if (narrow) {
     cs = calcFortnightCellSize(currentYear.value, measureW);
     let size = chartCanvasSizeFortnight(cs, currentYear.value);
-    // 单独热图：格子缩小，画布矮 30px
+    // 单独热图：格子缩小，画布矮 15px
     if (props.soloShorter && !mobile) {
       cs = fitCellToMaxHeight(cs, size.height - 15, FORTNIGHT_DAYS, 16);
       size = chartCanvasSizeFortnight(cs, currentYear.value);

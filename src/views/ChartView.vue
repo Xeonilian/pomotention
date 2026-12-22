@@ -64,9 +64,9 @@
             :month-start-iso="monthStartIso"
             :month-end-iso="monthEndIso"
             :freq="selectedLong.freq"
-            :status="selectedLong.status"
             :month-done-count="selectedLong.monthDoneCount"
-            :total-done-count="selectedLong.totalDoneCount"
+            :expected-count="selectedLong.expectedCount"
+            :completion-rate="selectedLong.completionRate"
             :detail-rows="selectedLong.detailRows"
             :selected-activity-id="previewActivityId"
             @close="onCloseProject"
@@ -331,7 +331,7 @@ const heatmapMonth = computed(() => {
   return new Date(start).getMonth();
 });
 
-/** 当前选中月起止，给年点阵标空心范围；切月只换标记 */
+/** 当前选中月起止，年点阵当月未做用灰实心；切月只换标记 */
 const monthStartIso = computed(() => getDateKey(getDateRangeBounds(monthRange.value).start));
 const monthEndIso = computed(() => getDateKey(getDateRangeBounds(monthRange.value).end));
 
@@ -534,9 +534,6 @@ const selectedLong = computed(() => {
   const rule = parseRepeatRule(project.description);
   const freq = rule?.freq;
   const showYearDots = freq !== "monthly" && freq !== "yearly";
-  const totalDoneCount = dataStore.activityList.filter(
-    (a) => !a.deleted && a.projectId === id && a.parentId == null && a.status === "done",
-  ).length;
   return {
     title: row?.title ?? project.title,
     color,
@@ -546,9 +543,9 @@ const selectedLong = computed(() => {
     startIso: rule?.start,
     untilIso: rule?.until ?? undefined,
     freq,
-    status: project.status ?? "",
     monthDoneCount: row?.doneCount ?? 0,
-    totalDoneCount,
+    expectedCount: row?.expectedCount ?? 0,
+    completionRate: row?.completionRate ?? null,
     detailRows: buildProjectMonthActivityDetail({
       projectId: id,
       activities: dataStore.activityList,
@@ -562,8 +559,8 @@ const selectedLong = computed(() => {
 
 <style scoped>
 .chart-container {
-  --chart-board-right-w: 510px; /* 底栏趋势 / 底栏 L 列宽：1080 − 510 − 8 */
-  --chart-projects-max: 5800px; /* 项目列上限 */
+  --chart-board-right-w: 510px; /* 底栏趋势 / 底栏 L 列宽 */
+  --chart-projects-max: 562px; /* 项目列上限：1080 − 510 − 8 */
   --chart-metric-row-max-h: 64px;
   --chart-metric-row-min-h: 40px;
   --chart-rail-max: 1080px;
@@ -878,5 +875,68 @@ const selectedLong = computed(() => {
   .col-charts :deep(.chart-el) {
     min-height: 44px;
   }
+}
+
+/* 手机：热图与收支上下叠；项目/趋势锁屏宽，明细表内部横滑 */
+.chart-container.is-mobile {
+  width: auto;
+  max-width: 100%;
+  /* 明细展开会改变高度；预留滚动条槽，避免内容宽度跟着跳 */
+  scrollbar-gutter: stable;
+}
+
+.chart-container.is-mobile.top-with-ledger .chart-top {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.chart-container.is-mobile .ledger-slot {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 4px;
+}
+
+.chart-container.is-mobile .col-ledger {
+  align-items: center;
+}
+
+.chart-container.is-mobile :deep(.ledger-charts-row) {
+  margin-inline: auto;
+}
+
+.chart-container.is-mobile .col-projects {
+  /* 与热图/趋势一样留左右空隙；width 100% 时不能再叠加 margin */
+  margin-left: 12px;
+  margin-right: 8px;
+  width: auto;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.chart-container.is-mobile :deep(.checkin-grid) {
+  --checkin-name-min: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.chart-container.is-mobile :deep(.checkin-row) {
+  max-width: 100%;
+}
+
+.chart-container.is-mobile .col-charts {
+  overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chart-container.is-mobile .col-charts :deep(.detail-table-wrap),
+.chart-container.is-mobile .col-charts :deep(.n-data-table) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 </style>

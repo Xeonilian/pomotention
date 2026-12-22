@@ -13,7 +13,6 @@ import { getActivityPrimaryDueMs } from "@/core/activityQuadrant";
 import { collectPomodoroData, collectTaskRecordData } from "./chartDataService";
 import { parseRepeatRule, isRepeatDueOn, addDaysIso, type RepeatFreq } from "@/services/project/repeatRule";
 
-
 export interface ReviewOverview {
   /** 完成数 / 分母（未删非 cancelled，主到期入窗） */
   doneCount: number;
@@ -45,7 +44,7 @@ export interface ReviewResult {
   projects: ProjectReview[];
 }
 
-/** 月本打卡格：空心占位 / 空心非计划日 / 灰实心计划日 / 彩色已做 */
+/** 月本打卡格：空心占位 / 空心非计划日 / 彩色空心计划日 / 彩色已做 */
 export type CheckinCell = "blank" | "off" | "miss" | "done";
 
 export interface MonthCheckinRow {
@@ -54,9 +53,9 @@ export interface MonthCheckinRow {
   kind: "cyclic" | "plain";
   freq?: RepeatFreq;
   tagId?: number;
-  /** 周期起始日；红圈标记 */
+  /** 周期起始日；此前格子为占位 */
   startIso?: string;
-  /** 周期结束日；红圈标记 */
+  /** 周期结束日；此后格子为占位 */
   untilIso?: string | null;
   /** 与 dayIsos 等长 */
   cells: CheckinCell[];
@@ -305,7 +304,7 @@ export function computeMonthCheckin(input: {
           cells.push("off");
           continue;
         }
-        // 计划日未做：灰实心；未来日不进应到
+        // 计划日未做：彩色空心；未来日不进应到
         if (iso <= todayIso) expectedCount++;
         cells.push("miss");
       }

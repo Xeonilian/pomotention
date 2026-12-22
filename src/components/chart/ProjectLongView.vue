@@ -18,7 +18,8 @@
       </button>
     </div>
 
-    <div v-if="metaParts.length" class="long-meta">
+    <div v-if="freqLabel || metaParts.length" class="long-meta">
+      <n-tag v-if="freqLabel" size="tiny" :bordered="false" class="long-freq-tag">{{ freqLabel }}</n-tag>
       <span v-for="(part, i) in metaParts" :key="i" class="long-meta-item">{{ part }}</span>
     </div>
 
@@ -47,27 +48,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { NIcon } from "naive-ui";
+import { NIcon, NTag } from "naive-ui";
 import { Dismiss20Regular } from "@vicons/fluent";
 import type { ProjectYearDot } from "@/services/chart/reviewStatsService";
 import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivityDetail";
 import type { RepeatFreq } from "@/services/project/repeatRule";
 import ProjectMonthDetailTable from "@/components/chart/ProjectMonthDetailTable.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
-
-const FREQ_LABEL: Record<RepeatFreq, string> = {
-  daily: "每日",
-  weekly: "每周",
-  monthly: "每月",
-  yearly: "每年",
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  "": "进行中",
-  ongoing: "进行中",
-  done: "已完成",
-  cancelled: "已取消",
-};
 
 const props = defineProps<{
   title: string;
@@ -80,15 +67,16 @@ const props = defineProps<{
   /** 起始 ISO */
   startIso?: string;
   untilIso?: string | null;
-  /** 当前选中月，点阵里用空心圆标范围 */
+  /** 当前选中月起止；当月未做用灰实心 */
   monthStartIso?: string;
   monthEndIso?: string;
   freq?: RepeatFreq;
-  status?: string;
   /** 本月已做次数 */
   monthDoneCount: number;
-  /** 累计完成次数（根活动 done） */
-  totalDoneCount: number;
+  /** 本月应到次数；无周期为 0 */
+  expectedCount: number;
+  /** 有周期：done/expected；无周期：null */
+  completionRate: number | null;
   detailRows: ProjectMonthDetailRow[];
   selectedActivityId?: number | null;
 }>();
@@ -98,14 +86,15 @@ const emit = defineEmits<{
   "select-row": [row: ProjectMonthDetailRow];
 }>();
 
+const freqLabel = computed(() => props.freq ?? "");
+
+/** 无说明文字：起止日期、完成/应到、百分比 */
 const metaParts = computed(() => {
   const parts: string[] = [];
-  if (props.startIso) parts.push(`起始 ${props.startIso}`);
-  if (props.untilIso) parts.push(`至 ${props.untilIso}`);
-  if (props.freq) parts.push(FREQ_LABEL[props.freq] ?? props.freq);
-  parts.push(STATUS_LABEL[props.status ?? ""] ?? "进行中");
-  parts.push(`本月 ${props.monthDoneCount} 次`);
-  parts.push(`累计 ${props.totalDoneCount} 次`);
+  if (props.startIso) parts.push(props.startIso);
+  if (props.untilIso) parts.push(props.untilIso);
+  if (props.expectedCount > 0) parts.push(`${props.monthDoneCount}/${props.expectedCount}`);
+  if (props.completionRate != null) parts.push(`${Math.round(props.completionRate * 100)}%`);
   return parts;
 });
 
@@ -120,9 +109,10 @@ function inSelectedMonth(iso: string): boolean {
   return start != null && end != null && iso >= start && iso <= end;
 }
 
-/** 做了实心项目色；周期安排日未做：同色空心边框 */
+/** 做了实心项目色；当月未做灰实心；月外安排日未做：同色空心边框 */
 function dotStyle(d: ProjectYearDot): Record<string, string> | undefined {
   if (d.done) return { backgroundColor: props.color, borderColor: props.color };
+  if (inSelectedMonth(d.iso)) return undefined;
   if (d.scheduled) return { backgroundColor: "transparent", borderColor: props.color };
   return undefined;
 }
@@ -231,21 +221,22 @@ onBeforeUnmount(() => {
 .long-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  align-items: center;
+  gap: 0.5em;
   font-size: 12px;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
-.long-meta-item::before {
-  content: "·";
-  margin-right: 10px;
-  opacity: 0.45;
-}
-
-.long-meta-item:first-child::before {
-  content: none;
+.long-freq-tag {
+  flex-shrink: 0;
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 10px;
+  line-height: 1.2;
+  height: auto;
+  min-width: 0;
+  padding: 0 3px;
   margin: 0;
 }
 
@@ -278,9 +269,10 @@ onBeforeUnmount(() => {
   border-color: var(--color-blue);
 }
 
-/* 当月未安排：仍用灰空心，安排日走项目色边框 */
-.long-dot.is-month:not(.is-due):not(.is-done) {
-  border-color: var(--color-text-secondary);
+/* 当月未做：灰实心 */
+.long-dot.is-month:not(.is-done) {
+  background: var(--color-background-dark);
+  border-color: var(--color-background-dark);
 }
 
 .long-detail {
