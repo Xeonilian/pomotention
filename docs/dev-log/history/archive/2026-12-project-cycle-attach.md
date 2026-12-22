@@ -1,6 +1,6 @@
 # 归档 · Project 周期 Attach / done·S / 窗口回顾（2026-12）
 
-> 自 [`current.md`](../../current.md) 移出。用户可见发版见 CHANGELOG（待记）。PR：[#155](https://github.com/Xeonilian/pomotention/pull/155) squash → `main`。同批另合 Mobile 横屏 [#154](https://github.com/Xeonilian/pomotention/pull/154)（见文末）。
+> 自 [`current.md`](../../current.md) 移出。用户可见发版见 CHANGELOG / `v0.7.4`。PR：[#155](https://github.com/Xeonilian/pomotention/pull/155) squash → `main`。同批另合 Mobile 横屏 [#154](https://github.com/Xeonilian/pomotention/pull/154)（见文末）。Chart 月尺度见 [`2026-12-chart-month-board.md`](./2026-12-chart-month-board.md)。
 
 ## 快照（归档时）
 
