@@ -178,15 +178,38 @@ function listDayIsosInRange(start: number, end: number): string[] {
   return out;
 }
 
+/** 一次扫描：activityId → 未删 Todo 列表 */
+function indexTodosByActivity(todos: Todo[]): Map<number, Todo[]> {
+  const map = new Map<number, Todo[]>();
+  for (const t of todos) {
+    if (t.deleted || t.activityId == null) continue;
+    const list = map.get(t.activityId);
+    if (list) list.push(t);
+    else map.set(t.activityId, [t]);
+  }
+  return map;
+}
+
+/** 一次扫描：projectId → 已完成根 Activity */
+function indexRootDoneByProject(activities: Activity[]): Map<number, Activity[]> {
+  const map = new Map<number, Activity[]>();
+  for (const a of activities) {
+    if (a.deleted || a.projectId == null || a.parentId != null || a.status !== "done") continue;
+    const list = map.get(a.projectId);
+    if (list) list.push(a);
+    else map.set(a.projectId, [a]);
+  }
+  return map;
+}
+
 /**
  * 实到日：根 T/S 且 Activity done。
  * - S：dueRange[0]（与 schedulesForAppDate 同源）
  * - T：关联 Todo.id 所在日（与 todosForAppDate 同源；不用 Activity.dueDate）
  */
 function doneActivityDaySet(
-  activities: Activity[],
-  todos: Todo[],
-  projectId: number,
+  rootDone: Activity[],
+  todosByActivity: Map<number, Todo[]>,
   startIso?: string,
   endIso?: string,
 ): Set<string> {
@@ -198,11 +221,7 @@ function doneActivityDaySet(
     set.add(iso);
   };
 
-  for (const a of activities) {
-    if (a.deleted || a.projectId !== projectId) continue;
-    if (a.parentId != null) continue;
-    if (a.status !== "done") continue;
-
+  for (const a of rootDone) {
     if (a.class === "S") {
       const due = getActivityPrimaryDueMs(a);
       if (due != null) addIso(due);
@@ -210,12 +229,14 @@ function doneActivityDaySet(
     }
 
     if (a.class !== "T") continue;
+    const linked = todosByActivity.get(a.id);
     let hitTodo = false;
-    for (const t of todos) {
-      if (t.deleted || t.activityId !== a.id) continue;
-      // 完成日落：优先 doneTime（历史导入常与创建日不同）
-      addIso(t.doneTime || t.id);
-      hitTodo = true;
+    if (linked) {
+      for (const t of linked) {
+        // 完成日落：优先 doneTime（历史导入常与创建日不同）
+        addIso(t.doneTime || t.id);
+        hitTodo = true;
+      }
     }
     // 无 Todo 时回退 Activity 主到期日，避免有 done 却不上点
     if (!hitTodo) {
@@ -244,11 +265,13 @@ export function computeMonthCheckin(input: {
   const endIso = dayIsos[dayIsos.length - 1]!;
 
   const rows: MonthCheckinRow[] = [];
+  const todosByActivity = indexTodosByActivity(input.todos);
+  const rootDoneByProject = indexRootDoneByProject(input.activities);
 
   for (const p of input.projects) {
     if (p.deleted) continue;
     const rule = parseRepeatRule(p.description);
-    const doneDays = doneActivityDaySet(input.activities, input.todos, p.id, startIso, endIso);
+    const doneDays = doneActivityDaySet(rootDoneByProject.get(p.id) ?? [], todosByActivity, startIso, endIso);
 
     if (rule) {
       // 未到起始月不上榜；无 until 只表示往后一直有效，不代表起始前也有
@@ -333,7 +356,9 @@ export function computeProjectYearDots(input: {
 }): ProjectYearDot[] {
   const todayIso = input.todayIso ?? getDateKey(Date.now());
   const rule = parseRepeatRule(input.project.description);
-  const doneDays = doneActivityDaySet(input.activities, input.todos, input.project.id);
+  const todosByActivity = indexTodosByActivity(input.todos);
+  const rootDone = indexRootDoneByProject(input.activities).get(input.project.id) ?? [];
+  const doneDays = doneActivityDaySet(rootDone, todosByActivity);
 
   let startIso = rule?.start;
   if (!startIso) {

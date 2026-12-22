@@ -28,18 +28,34 @@ function fmtDate(ts: number): string {
   return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function activityDayTs(a: Activity, todos: readonly Todo[]): number | null {
-  if (a.class === "S") return getActivityPrimaryDueMs(a);
-  if (a.class !== "T") return getActivityPrimaryDueMs(a);
+function indexTodosByActivity(todos: readonly Todo[]): Map<number, Todo[]> {
+  const map = new Map<number, Todo[]>();
   for (const t of todos) {
-    if (t.deleted || t.activityId !== a.id) continue;
-    return t.doneTime || t.id;
+    if (t.deleted || t.activityId == null) continue;
+    const list = map.get(t.activityId);
+    if (list) list.push(t);
+    else map.set(t.activityId, [t]);
   }
-  return getActivityPrimaryDueMs(a);
+  return map;
 }
 
-function tasksForActivity(activityId: number, tasks: readonly Task[]): Task[] {
-  return tasks.filter((t) => !t.deleted && t.sourceId === activityId);
+function indexTasksByActivity(tasks: readonly Task[]): Map<number, Task[]> {
+  const map = new Map<number, Task[]>();
+  for (const t of tasks) {
+    if (t.deleted || t.sourceId == null) continue;
+    const list = map.get(t.sourceId);
+    if (list) list.push(t);
+    else map.set(t.sourceId, [t]);
+  }
+  return map;
+}
+
+function activityDayTs(a: Activity, todosByActivity: Map<number, Todo[]>): number | null {
+  if (a.class === "S") return getActivityPrimaryDueMs(a);
+  if (a.class !== "T") return getActivityPrimaryDueMs(a);
+  const linked = todosByActivity.get(a.id);
+  if (linked?.length) return linked[0]!.doneTime || linked[0]!.id;
+  return getActivityPrimaryDueMs(a);
 }
 
 /** 本月该项目下的事情明细（日期 | T/S | 🍅⚡😀💭 | 标题） */
@@ -55,20 +71,22 @@ export function buildProjectMonthActivityDetail(input: {
   const endIso = getDateKey(end);
 
   const rows: ProjectMonthDetailRow[] = [];
+  const todosByActivity = indexTodosByActivity(input.todos);
+  const tasksByActivity = indexTasksByActivity(input.tasks);
   for (const a of input.activities) {
     if (a.deleted || a.projectId !== input.projectId) continue;
-    const ts = activityDayTs(a, input.todos);
+    const ts = activityDayTs(a, todosByActivity);
     if (ts == null) continue;
     const iso = getDateKey(ts);
     if (iso < startIso || iso > endIso) continue;
 
     let pomo = 0;
-    for (const t of input.todos) {
-      if (t.deleted || t.activityId !== a.id || t.pomoType !== "🍅") continue;
+    for (const t of todosByActivity.get(a.id) ?? []) {
+      if (t.pomoType !== "🍅") continue;
       pomo += countCompletedPomos(t);
     }
 
-    const linked = tasksForActivity(a.id, input.tasks);
+    const linked = tasksByActivity.get(a.id) ?? [];
     let energySum = 0;
     let energyN = 0;
     let rewardSum = 0;

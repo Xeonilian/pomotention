@@ -197,7 +197,8 @@ import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useTagStore } from "@/stores/useTagStore";
-import { computeMonthCheckin, computeProjectYearDots, type MonthCheckinResult } from "@/services/chart/reviewStatsService";
+import { computeProjectYearDots, type MonthCheckinResult } from "@/services/chart/reviewStatsService";
+import { useMonthCheckinCache } from "@/composables/chart/useMonthCheckinCache";
 import { useDevice } from "@/composables/platform/useDevice";
 import { buildMonthLifeChartSeries } from "@/services/chart/monthLifeChartSeries";
 import { buildMonthInterruptChartSeries } from "@/services/chart/monthInterruptChartSeries";
@@ -460,17 +461,9 @@ const activitySeries = computed<CustomMetricSeries[]>(() => [
 
 /**
  * 项目打卡：只等本机已加载，不因同步中/报错清空（否则会先有结果再闪「暂无」又重算）。
- * 显隐不依赖 showP。
+ * 显隐不依赖 showP。邻月空闲预计算，切月优先走缓存。
  */
-const checkin = computed<MonthCheckinResult | null>(() => {
-  if (!dataStore.isDataLoaded) return null;
-  return computeMonthCheckin({
-    activities: dataStore.activityList,
-    todos: dataStore.todoList,
-    projects: projectStore.allProjects,
-    range: monthRange.value,
-  });
-});
+const { checkin } = useMonthCheckinCache(monthOffset);
 
 /** 切月后若选中项目当月未上榜（无周期 0 次），仍保留一行以便选中态 */
 const checkinRows = computed(() => {
@@ -509,6 +502,22 @@ function onSelectProject(projectId: number) {
   clearActivityPreview();
 }
 
+/** 年点阵不随切月变，单独算，避免选中项目时切月重扫全程 */
+const selectedYearDots = computed(() => {
+  const id = selectedProjectId.value;
+  if (id == null || !showP.value) return [];
+  const project = projectStore.allProjects.find((p) => p.id === id);
+  if (!project) return [];
+  const rule = parseRepeatRule(project.description);
+  const freq = rule?.freq;
+  if (freq === "monthly" || freq === "yearly") return [];
+  return computeProjectYearDots({
+    activities: dataStore.activityList,
+    todos: dataStore.todoList,
+    project,
+  });
+});
+
 const selectedLong = computed(() => {
   const id = selectedProjectId.value;
   if (id == null || !showP.value) return null;
@@ -526,13 +535,7 @@ const selectedLong = computed(() => {
   return {
     title: row?.title ?? project.title,
     color,
-    dots: showYearDots
-      ? computeProjectYearDots({
-          activities: dataStore.activityList,
-          todos: dataStore.todoList,
-          project,
-        })
-      : [],
+    dots: selectedYearDots.value,
     showYearDots,
     tagId: project.tagId,
     startIso: rule?.start,
