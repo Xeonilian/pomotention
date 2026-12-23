@@ -465,7 +465,6 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   overflow-x: auto;
   overflow-y: hidden;
   align-items: flex-start;
-  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
 

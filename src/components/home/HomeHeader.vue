@@ -346,7 +346,6 @@ function cancelEdit() {
   max-width: min(46vw, 168px);
   overflow-x: auto;
   overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
   touch-action: pan-x;
   overscroll-behavior-x: contain;
   scrollbar-width: none;

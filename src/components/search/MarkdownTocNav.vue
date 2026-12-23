@@ -142,7 +142,6 @@ watch(collapsed, (v) => {
   max-height: min(20vh, 9rem);
   overflow-x: hidden;
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
   /* 手机系统条几乎看不见，单独加一截可辨认的细条 */
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--color-text-secondary, #666) 55%, transparent) transparent;
