@@ -46,11 +46,15 @@
 
       <div v-if="showP || showL || showTrends" class="month-board">
         <div v-if="showP" class="col col-projects" v-memo="[checkin, selectedProjectId, previewActivityId]">
+          <!-- 手机进入单项目细节后只留 LongView，按 X 再回到列表 -->
           <ProjectMonthCheckinGrid
+            v-if="!(isMobile && selectedProjectId != null)"
             :day-isos="checkin?.dayIsos ?? emptyDayIsos"
             :rows="checkinRows"
             :selected-id="selectedProjectId"
             @select="onSelectProject"
+            @done="onProjectDone"
+            @until="onProjectUntil"
           />
           <ProjectLongView
             v-if="selectedProjectId != null && selectedLong"
@@ -79,7 +83,13 @@
           <ChartLedgerBlock :date-range="monthRange" show-entries />
         </section>
 
-        <div v-if="showChartsCol" class="col col-charts">
+        <div
+          v-if="showChartsCol"
+          ref="chartsColRef"
+          class="col col-charts"
+          :class="{ 'is-preview': previewActivityId != null }"
+          :style="detailChartH != null ? { '--detail-metric-chart-h': `${detailChartH}px` } : undefined"
+        >
           <ChartActivityPreview v-if="previewActivityId != null" :activity-id="previewActivityId" />
           <template v-else>
             <!-- 有趋势 + 有 P 无 H：L 叠趋势上（无明细） -->
@@ -92,7 +102,7 @@
               :class="{ 'is-detail': detailKind != null && isFocusDetail }"
             >
               <ChartMetricRow
-                v-if="showMetric('pomodoro')"
+                v-show="showMetric('pomodoro')"
                 metric="pomodoro"
                 kind="pomo"
                 icon="🍅"
@@ -101,7 +111,7 @@
                 @icon-click="toggleDetail('pomodoro')"
               />
               <ChartMetricRow
-                v-if="showMetric('interrupt')"
+                v-show="showMetric('interrupt')"
                 icon="💭"
                 :date-range="monthRange"
                 :custom-primary="interruptPrimary"
@@ -112,7 +122,7 @@
                 @icon-click="toggleDetail('interrupt')"
               />
               <ChartMetricRow
-                v-if="showMetric('reward')"
+                v-show="showMetric('reward')"
                 metric="reward"
                 kind="avg-month"
                 icon="😀"
@@ -121,7 +131,7 @@
                 @icon-click="toggleDetail('reward')"
               />
               <ChartMetricRow
-                v-if="showMetric('energy')"
+                v-show="showMetric('energy')"
                 metric="energy"
                 kind="avg-month"
                 icon="⚡"
@@ -138,7 +148,7 @@
               :class="{ 'is-detail': detailKind != null && isLifeDetail }"
             >
               <ChartMetricRow
-                v-if="showMetric('drink')"
+                v-show="showMetric('drink')"
                 icon="💧"
                 :date-range="monthRange"
                 :custom-primary="drinkPrimary"
@@ -148,7 +158,7 @@
                 @icon-click="toggleDetail('drink')"
               />
               <ChartMetricRow
-                v-if="showMetric('eat')"
+                v-show="showMetric('eat')"
                 icon="🍚"
                 :date-range="monthRange"
                 :custom-primary="eatPrimary"
@@ -158,7 +168,7 @@
                 @icon-click="toggleDetail('eat')"
               />
               <ChartMetricRow
-                v-if="showMetric('sleep')"
+                v-show="showMetric('sleep')"
                 icon="😴"
                 :date-range="monthRange"
                 :custom-primary="sleepPrimary"
@@ -168,7 +178,7 @@
                 @icon-click="toggleDetail('sleep')"
               />
               <ChartMetricRow
-                v-if="showMetric('activity')"
+                v-show="showMetric('activity')"
                 icon="🚪"
                 :date-range="monthRange"
                 :custom-primary="activityPrimary"
@@ -206,7 +216,7 @@ import { buildMonthInterruptChartSeries } from "@/services/chart/monthInterruptC
 import { buildMonthMetricDetailTable, type ChartMetricDetailKind } from "@/services/chart/monthMetricDetailRows";
 import { buildProjectMonthActivityDetail } from "@/services/chart/projectMonthActivityDetail";
 import { tagToDotColorCss } from "@/services/chart/tagDotPalette";
-import { parseRepeatRule } from "@/services/project/repeatRule";
+import { buildRepeatRuleJson, localIsoToTs, parseRepeatRule, todayLocalIso } from "@/services/project/repeatRule";
 import { METRICS, METRIC_DEFINITIONS } from "@/core/types/Metrics";
 import ChartMetricRow from "@/components/chart/ChartMetricRow.vue";
 import type { CustomMetricSeries } from "@/components/chart/ChartMetricRow.vue";
@@ -258,17 +268,32 @@ const monthOffset = ref(0);
 const selectedProjectId = ref<number | null>(null);
 /** 展开某指标本月明细；再点同一 icon 收起 */
 const detailKind = ref<ChartMetricDetailKind | null>(null);
+const chartsColRef = ref<HTMLElement | null>(null);
+/** 进明细前 canvas 高度；其它行藏起后不能让剩下那张图重新分高 */
+const detailChartH = ref<number | null>(null);
 
 const FOCUS_KINDS = new Set<ChartMetricDetailKind>(["pomodoro", "interrupt", "reward", "energy"]);
 const LIFE_KINDS = new Set<ChartMetricDetailKind>(["drink", "eat", "sleep", "activity"]);
 const isFocusDetail = computed(() => detailKind.value != null && FOCUS_KINDS.has(detailKind.value));
 const isLifeDetail = computed(() => detailKind.value != null && LIFE_KINDS.has(detailKind.value));
 
-function toggleDetail(kind: ChartMetricDetailKind) {
-  detailKind.value = detailKind.value === kind ? null : kind;
+function clearDetail() {
+  detailKind.value = null;
+  detailChartH.value = null;
 }
 
-/** 展开明细：只留当前行，其余 7 行都隐藏 */
+function toggleDetail(kind: ChartMetricDetailKind) {
+  if (detailKind.value === kind) {
+    clearDetail();
+    return;
+  }
+  // 量的是图本身，不是整行：手机上行可能比 canvas 高
+  const chartEl = chartsColRef.value?.querySelector<HTMLElement>(".chart-el");
+  detailChartH.value = chartEl && chartEl.offsetHeight > 0 ? chartEl.offsetHeight : null;
+  detailKind.value = kind;
+}
+
+/** 展开明细：只显示当前行；其余行隐藏但保持挂载，避免回来时重建图 */
 function showMetric(kind: ChartMetricDetailKind): boolean {
   return detailKind.value == null || detailKind.value === kind;
 }
@@ -288,11 +313,11 @@ function onSelectActivityRow(row: ProjectMonthDetailRow) {
     return;
   }
   previewActivityId.value = row.activityId;
-  detailKind.value = null;
+  clearDetail();
 }
 
 watch(monthOffset, () => {
-  detailKind.value = null;
+  clearDetail();
   // 切月保留项目选中，只收起活动预览（按当月重算明细）
   clearActivityPreview();
 });
@@ -308,7 +333,7 @@ watch(
 );
 
 watch(showTrends, (on) => {
-  if (!on) detailKind.value = null;
+  if (!on) clearDetail();
 });
 
 const monthRange = computed<DateRange>(() =>
@@ -507,6 +532,31 @@ function onSelectProject(projectId: number) {
   clearActivityPreview();
 }
 
+/** 与 Project 菜单勾选同一套：有规则写 until=今天并停 auto；无规则写 dueDate=当天 */
+function onProjectDone(projectId: number) {
+  const p = projectStore.allProjects.find((x) => x.id === projectId);
+  if (!p || p.status === "done") return;
+  const today = todayLocalIso();
+  const rule = parseRepeatRule(p.description);
+  if (rule) {
+    rule.until = today;
+    rule.auto = false;
+    projectStore.updateProjectById(p.id, { status: "done", description: buildRepeatRuleJson(rule) });
+    return;
+  }
+  projectStore.updateProjectById(p.id, { status: "done", dueDate: localIsoToTs(today) });
+}
+
+/** 有计划行：确认/改完成日（规则 until） */
+function onProjectUntil(projectId: number, iso: string) {
+  const p = projectStore.allProjects.find((x) => x.id === projectId);
+  if (!p) return;
+  const rule = parseRepeatRule(p.description);
+  if (!rule) return;
+  rule.until = iso;
+  projectStore.updateProjectById(p.id, { description: buildRepeatRuleJson(rule) });
+}
+
 /** 年点阵不随切月变，单独算，避免选中项目时切月重扫全程 */
 const selectedYearDots = computed(() => {
   const id = selectedProjectId.value;
@@ -647,7 +697,7 @@ const selectedLong = computed(() => {
 
 .month-label {
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.5px;
   min-width: 5.5em;
@@ -656,7 +706,7 @@ const selectedLong = computed(() => {
 }
 
 .month-nav.is-mobile .month-label {
-  font-size: 12px;
+  font-size: 16px;
 }
 
 .month-board {
@@ -777,16 +827,17 @@ const selectedLong = computed(() => {
   min-height: 0;
 }
 
-/* 展开明细时行不再均分拔高 */
+/* 展开明细：行不再均分拔高；canvas 保持进明细前的高度 */
 .chart-section--dense.is-detail :deep(.metric-row) {
   flex: 0 0 auto;
   max-height: none;
-  min-height: 48px;
+  min-height: 0;
 }
 
-.chart-section--dense.is-detail :deep(.metric-chart) {
-  height: 48px;
-  min-height: 48px;
+.chart-section--dense.is-detail :deep(.metric-chart),
+.chart-section--dense.is-detail :deep(.chart-el) {
+  height: var(--detail-metric-chart-h, 100%);
+  min-height: var(--detail-metric-chart-h, 0);
 }
 
 .col-charts :deep(.detail-table-wrap) {
@@ -875,6 +926,12 @@ const selectedLong = computed(() => {
   .col-charts :deep(.chart-el) {
     min-height: 44px;
   }
+
+  .chart-section--dense.is-detail :deep(.metric-chart),
+  .chart-section--dense.is-detail :deep(.chart-el) {
+    height: var(--detail-metric-chart-h, 44px);
+    min-height: var(--detail-metric-chart-h, 44px);
+  }
 }
 
 /* 手机：热图与收支上下叠；项目/趋势锁屏宽，明细表内部横滑 */
@@ -892,20 +949,21 @@ const selectedLong = computed(() => {
   gap: 8px;
 }
 
+/* 手机 H|L 上下叠，热图不再给右侧收支让位 */
+.chart-container.is-mobile .heatmap-block {
+  justify-content: center;
+}
+
 .chart-container.is-mobile .ledger-slot {
   display: flex;
-  justify-content: center;
+  justify-content: stretch;
   width: 100%;
   max-width: 100%;
   margin-top: 4px;
 }
 
 .chart-container.is-mobile .col-ledger {
-  align-items: center;
-}
-
-.chart-container.is-mobile :deep(.ledger-charts-row) {
-  margin-inline: auto;
+  align-items: stretch;
 }
 
 .chart-container.is-mobile .col-projects {
@@ -914,7 +972,8 @@ const selectedLong = computed(() => {
   margin-right: 8px;
   width: auto;
   max-width: 100%;
-  overflow-x: hidden;
+  /* 只写 overflow-x 会把 y 算成 auto，项目列会再出一条竖滚 */
+  overflow: visible;
 }
 
 .chart-container.is-mobile :deep(.checkin-grid) {
@@ -933,10 +992,31 @@ const selectedLong = computed(() => {
   min-width: 0;
 }
 
+/* 手机看 task 细节：与项目列同样留左边 */
+.chart-container.is-mobile .col-charts.is-preview {
+  margin-left: 12px;
+  margin-right: 8px;
+  width: auto;
+}
+
 .chart-container.is-mobile .col-charts :deep(.detail-table-wrap),
 .chart-container.is-mobile .col-charts :deep(.n-data-table) {
   width: 100%;
   max-width: 100%;
   min-width: 0;
+}
+
+/* 手机趋势明细：与项目表、task 预览同一套左右边 */
+.chart-container.is-mobile .col-charts :deep(.detail-table-wrap) {
+  margin-left: 12px;
+  margin-right: 8px;
+  width: auto;
+  max-width: none;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.chart-container.is-mobile .col-charts :deep(.detail-table-wrap)::-webkit-scrollbar {
+  display: none;
 }
 </style>

@@ -84,8 +84,23 @@ export function buildCategoryStackBarOption(slices: { name: string; value: numbe
   };
 }
 
-/** 紧凑分类圈图（支出/收入各一张） */
-export function buildCategoryDonutOption(slices: { name: string; value: number }[], emptyColor = "#e4e7ec"): EChartsOption {
+/** tooltip 固定在图中央，避免手机上贴边/出屏 */
+function tooltipCenterPosition(
+  _point: number[],
+  _params: unknown,
+  _dom: unknown,
+  _rect: unknown,
+  size: { contentSize: number[]; viewSize: number[] },
+): number[] {
+  return [(size.viewSize[0] - size.contentSize[0]) / 2, (size.viewSize[1] - size.contentSize[1]) / 2];
+}
+
+/** 紧凑分类圈图（支出/收入各一张）；centerTooltip 时与账本圈图同样居中 */
+export function buildCategoryDonutOption(
+  slices: { name: string; value: number }[],
+  emptyColor = "#e4e7ec",
+  centerTooltip = false,
+): EChartsOption {
   const total = slices.reduce((s, x) => s + x.value, 0);
   if (total <= 0) {
     return {
@@ -106,20 +121,30 @@ export function buildCategoryDonutOption(slices: { name: string; value: number }
   }
   return {
     title: { show: false },
-    tooltip: {
-      trigger: "item",
-      appendTo: "body",
-      confine: false,
-      formatter: (p: unknown) => {
-        const item = p as { name?: string; value?: number; percent?: number };
-        return `${item.name ?? ""} ${Math.round(Number(item.value ?? 0))} (${Number(item.percent ?? 0).toFixed(0)}%)`;
-      },
-    },
+    tooltip: centerTooltip
+      ? {
+          trigger: "item",
+          confine: true,
+          position: tooltipCenterPosition,
+          formatter: (p: unknown) => {
+            const item = p as { name?: string; value?: number; percent?: number };
+            return `${item.name ?? ""} ${Math.round(Number(item.value ?? 0))} (${Number(item.percent ?? 0).toFixed(0)}%)`;
+          },
+        }
+      : {
+          trigger: "item",
+          appendTo: "body",
+          confine: false,
+          formatter: (p: unknown) => {
+            const item = p as { name?: string; value?: number; percent?: number };
+            return `${item.name ?? ""} ${Math.round(Number(item.value ?? 0))} (${Number(item.percent ?? 0).toFixed(0)}%)`;
+          },
+        },
     series: [
       {
         type: "pie",
         // 细环；外径留白，hover 放大不被裁切
-        radius: ["72%", "88%"],
+        radius: ["62%", "90%"],
         label: { show: false },
         labelLine: { show: false },
         data: slices.map((s) => ({ name: s.name, value: s.value })),

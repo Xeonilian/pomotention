@@ -11,13 +11,12 @@ import { getDateRangeBounds } from "@/core/types/ChartConfig";
 export interface ChartSeries {
   name: string;
   type: "line" | "bar";
-  data: number[];
+  /** 全无有效值时用 null，避免画出占位线/柱 */
+  data: Array<number | null>;
   color?: string;
   smooth?: boolean;
   stack?: string;
   yAxisIndex?: number;
-  /** 全 0 时仍留一点可见占位（px） */
-  barMinHeight?: number;
 }
 
 /**
@@ -44,18 +43,19 @@ export function convertToChartData(dataByMetric: Map<MetricName, Map<DateString,
       : config.type === "line"
         ? "line"
         : "bar";
+    const values = xAxis.map((date) => data.get(date) || 0);
+    // 全无数据：不画占位；一旦有值则保留 0，折线不断开
+    const plotted = seriesHasPlottableValue(values) ? values : values.map(() => null);
 
     return {
       name: metricConfig.label || metricDef?.label || String(metricConfig.name),
       type: seriesType,
-      data: xAxis.map((date) => data.get(date) || 0),
+      data: plotted,
       color: metricConfig.color || metricDef?.defaultColor || "#909399",
       smooth: seriesType === "line",
       // 堆叠只作用于柱；折线（如时长）不进 stack，避免 dualY 被拉歪
       stack: config.stacked && seriesType === "bar" ? "total" : undefined,
       yAxisIndex: metricConfig.yAxisIndex,
-      // 纯 bar 且全 0 时否则画布空白；给 2px 占位
-      barMinHeight: seriesType === "bar" ? 2 : undefined,
     };
   });
 
@@ -98,6 +98,11 @@ function generateContinuousDateRange(dateRange: DateRange, timeGranularity: Time
   }
 
   return dates;
+}
+
+/** 序列是否有可画的非 0 值 */
+function seriesHasPlottableValue(values: number[]): boolean {
+  return values.some((v) => Number.isFinite(v) && v !== 0);
 }
 
 /**

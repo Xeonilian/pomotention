@@ -55,18 +55,6 @@ function fmtHm(ts: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function dash(v: string | number | null | undefined): string {
-  if (v == null || v === "") return "—";
-  return String(v);
-}
-
-function taskContext(task: Task): { activity: string; project: string } {
-  return {
-    activity: task.activityTitle?.trim() || "—",
-    project: task.projectName?.trim() || "—",
-  };
-}
-
 export function buildMonthMetricDetailTable(input: {
   kind: ChartMetricDetailKind;
   range: DateRange;
@@ -81,10 +69,10 @@ export function buildMonthMetricDetailTable(input: {
     const columns: MetricDetailColumn[] = [
       { key: "date", label: "日期" },
       { key: "time", label: "时间" },
-      { key: "title", label: "任务" },
-      { key: "project", label: "项目" },
       { key: "count", label: "🍅" },
-      { key: "est", label: "估计" },
+      { key: "est", label: "预估" },
+      { key: "project", label: "项目" },
+      { key: "title", label: "任务" },
     ];
     const rows: MetricDetailRow[] = [];
     for (const todo of input.todos) {
@@ -100,10 +88,10 @@ export function buildMonthMetricDetailTable(input: {
         cells: {
           date: fmtDate(when),
           time: fmtHm(when),
-          title: dash(todo.activityTitle),
-          project: dash(todo.projectName),
+          title: todo.activityTitle?.trim() || "",
+          project: todo.projectName?.trim() || "",
           count: String(completed),
-          est: est > 0 ? String(est) : "—",
+          est: est > 0 ? String(est) : "",
         },
       });
     }
@@ -117,14 +105,11 @@ export function buildMonthMetricDetailTable(input: {
       { key: "time", label: "时间" },
       { key: "type", label: "类型" },
       { key: "mins", label: "分钟" },
-      { key: "what", label: "内容" },
       { key: "activity", label: "当时任务" },
-      { key: "project", label: "项目" },
-      { key: "src", label: "来源" },
+      { key: "what", label: "内容" },
     ];
     const rows: MetricDetailRow[] = [];
     for (const task of input.tasks) {
-      const ctx = taskContext(task);
       for (const r of task.interruptionRecords ?? []) {
         const ts = recordTs(r.recordedAt, r.id);
         if (!inRange(ts, start, end)) continue;
@@ -134,12 +119,10 @@ export function buildMonthMetricDetailTable(input: {
           cells: {
             date: fmtDate(ts),
             time: fmtHm(ts),
-            type: r.interruptionType === "E" ? "外部" : "内部",
-            mins: typeof r.durationMinutes === "number" && r.durationMinutes > 0 ? String(r.durationMinutes) : "—",
-            what: dash(r.description),
-            activity: ctx.activity,
-            project: ctx.project,
-            src: r.activityType === "T" ? "Todo" : r.activityType === "S" ? "日程" : "—",
+            type: r.interruptionType,
+            mins: typeof r.durationMinutes === "number" && r.durationMinutes > 0 ? String(r.durationMinutes) : "",
+            activity: task.activityTitle?.trim() || "",
+            what: r.description?.trim() || "",
           },
         });
       }
@@ -154,13 +137,11 @@ export function buildMonthMetricDetailTable(input: {
       { key: "date", label: "日期" },
       { key: "time", label: "时间" },
       { key: "value", label: label },
-      { key: "note", label: "备注" },
       { key: "activity", label: "当时任务" },
-      { key: "project", label: "项目" },
+      { key: "note", label: "备注" },
     ];
     const rows: MetricDetailRow[] = [];
     for (const task of input.tasks) {
-      const ctx = taskContext(task);
       const list = kind === "energy" ? task.energyRecords : task.rewardRecords;
       for (const r of list ?? []) {
         const ts = recordTs(r.recordedAt, r.id);
@@ -172,9 +153,8 @@ export function buildMonthMetricDetailTable(input: {
             date: fmtDate(ts),
             time: fmtHm(ts),
             value: String(r.value),
-            note: dash(r.description),
-            activity: ctx.activity,
-            project: ctx.project,
+            activity: task.activityTitle?.trim() || "",
+            note: r.description?.trim() || "",
           },
         });
       }
@@ -206,8 +186,8 @@ export function buildMonthMetricDetailTable(input: {
       { key: "startTime", label: "入睡" },
       { key: "endTime", label: "醒来" },
       { key: "hours", label: "时长h" },
-      { key: "energy", label: "醒来精力" },
-      { key: "note", label: "备注" },
+      { key: "energy", label: "精力" },
+      { key: "note", label: "梦" },
     ],
     toilet: [
       { key: "date", label: "日期" },
@@ -239,8 +219,8 @@ export function buildMonthMetricDetailTable(input: {
             date: fmtDate(ts),
             time: fmtHm(ts),
             kind: drinkKindLabel(drinkKindOf(r)),
-            ml: typeof r.amountMl === "number" ? String(r.amountMl) : "—",
-            note: dash(r.description),
+            ml: typeof r.amountMl === "number" ? String(r.amountMl) : "",
+            note: r.description?.trim() || "",
           },
         });
       } else if (lifeKind === "eat") {
@@ -251,39 +231,39 @@ export function buildMonthMetricDetailTable(input: {
             date: fmtDate(ts),
             time: fmtHm(ts),
             course: eatCourseLabel(r.eatCourse),
-            hunger: r.hunger != null ? String(r.hunger) : "—",
-            satiety: r.satiety != null ? String(r.satiety) : "—",
-            note: dash(r.description),
+            hunger: r.hunger != null ? String(r.hunger) : "",
+            satiety: r.satiety != null ? String(r.satiety) : "",
+            note: r.description?.trim() || "",
           },
         });
       } else if (lifeKind === "sleep") {
         const endAt = typeof r.endAt === "number" ? r.endAt : null;
-        const hours = endAt != null && endAt > ts ? ((endAt - ts) / 3_600_000).toFixed(1) : "—";
+        const hours = endAt != null && endAt > ts ? ((endAt - ts) / 3_600_000).toFixed(1) : "";
         rows.push({
           id: `sleep-${task.id}-${r.id}`,
           sortAt: ts,
           cells: {
             date: fmtDate(ts),
             startTime: fmtHm(ts),
-            endTime: endAt != null ? fmtHm(endAt) : "—",
+            endTime: endAt != null ? fmtHm(endAt) : "",
             hours,
-            energy: r.energy != null ? String(r.energy) : "—",
-            note: dash(r.description),
+            energy: r.energy != null ? String(r.energy) : "",
+            note: r.description?.trim() || "",
           },
         });
       } else {
         const endAt = typeof r.endAt === "number" ? r.endAt : null;
-        const mins = endAt != null && endAt > ts ? String(Math.max(1, Math.round((endAt - ts) / 60_000))) : "—";
+        const mins = endAt != null && endAt > ts ? String(Math.max(1, Math.round((endAt - ts) / 60_000))) : "";
         rows.push({
           id: `act-${task.id}-${r.id}`,
           sortAt: ts,
           cells: {
             date: fmtDate(ts),
             startTime: fmtHm(ts),
-            endTime: endAt != null ? fmtHm(endAt) : "—",
+            endTime: endAt != null ? fmtHm(endAt) : "",
             mins,
-            energy: r.energy != null ? String(r.energy) : "—",
-            note: dash(r.description),
+            energy: r.energy != null ? String(r.energy) : "",
+            note: r.description?.trim() || "",
           },
         });
       }

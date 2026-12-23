@@ -362,7 +362,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 
 .month-label {
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.5px;
   color: #24292f;
@@ -375,7 +375,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   letter-spacing: 0.12em;
   min-width: 0;
   /* 随图缩放，但不低于 --hm-nav-scale 下限 */
-  font-size: calc(15px * var(--hm-nav-scale, 1));
+  font-size: calc(18px * var(--hm-nav-scale, 1));
 }
 
 .chart-wrapper {
@@ -440,7 +440,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  min-height: 22px;
+  min-height: 28px;
   margin-right: 8px;
 }
 
@@ -452,7 +452,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 }
 
 .month-label.is-mobile-bar {
-  font-size: 12px;
+  font-size: 16px;
 }
 
 .custom-legend.is-mobile-bar {

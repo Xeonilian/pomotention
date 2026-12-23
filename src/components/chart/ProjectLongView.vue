@@ -1,5 +1,5 @@
 <template>
-  <div class="long-view">
+  <div class="long-view" :class="{ 'is-mobile': isMobile }">
     <div class="long-header">
       <div class="long-title-row">
         <span class="long-title" :title="title">{{ title }}</span>
@@ -8,7 +8,7 @@
           class="long-tag"
           :tag-ids="[tagId]"
           :is-closeable="false"
-          :display-length="3"
+          :display-length="isMobile ? null : 3"
           size="tiny"
           title="智能标签"
         />
@@ -55,6 +55,7 @@ import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivit
 import type { RepeatFreq } from "@/services/project/repeatRule";
 import ProjectMonthDetailTable from "@/components/chart/ProjectMonthDetailTable.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
+import { useDevice } from "@/composables/platform/useDevice";
 
 const props = defineProps<{
   title: string;
@@ -98,10 +99,12 @@ const metaParts = computed(() => {
   return parts;
 });
 
+const { isMobile } = useDevice();
 const dotsRef = ref<HTMLElement | null>(null);
 const capHeight = ref<string | null>(null);
-/** 无结束且超过 365 天：高度定在第 365 点，其余滚动 */
-const dotsCapped = computed(() => props.showYearDots && props.untilIso == null && props.dots.length > 365);
+/** 桌面 365；手机半年 183。无结束且超过上限：高度定在上限点，其余滚动 */
+const dotCap = computed(() => (isMobile.value ? 183 : 365));
+const dotsCapped = computed(() => props.showYearDots && props.untilIso == null && props.dots.length > dotCap.value);
 
 function inSelectedMonth(iso: string): boolean {
   const start = props.monthStartIso;
@@ -123,7 +126,7 @@ function measureCap() {
     capHeight.value = null;
     return;
   }
-  const mark = el.children[364] as HTMLElement | undefined;
+  const mark = el.children[dotCap.value - 1] as HTMLElement | undefined;
   if (!mark) {
     capHeight.value = null;
     return;
@@ -132,7 +135,7 @@ function measureCap() {
 }
 
 watch(
-  () => [props.dots.length, props.untilIso, props.showYearDots] as const,
+  () => [props.dots.length, props.untilIso, props.showYearDots, dotCap.value] as const,
   async () => {
     await nextTick();
     measureCap();
@@ -254,6 +257,15 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
+/* 手机封顶后仍可滑，条隐藏 */
+.long-view.is-mobile .long-dots.is-capped {
+  scrollbar-width: none;
+}
+
+.long-view.is-mobile .long-dots.is-capped::-webkit-scrollbar {
+  display: none;
+}
+
 .long-dot {
   width: 8px;
   height: 8px;
@@ -283,5 +295,14 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   margin-bottom: 10px;
+}
+
+/* 窄屏底栏随内容增高，明细跟页滚，避免 overflow 裁掉表体 */
+@media (max-width: 900px) {
+  .long-detail {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
 }
 </style>

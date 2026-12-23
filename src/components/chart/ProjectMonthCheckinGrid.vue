@@ -3,20 +3,63 @@
     <div v-if="!rows.length" class="checkin-empty">本月暂无项目进度</div>
 
     <div v-else class="checkin-scroll">
-      <button
+      <div
         v-for="row in visibleRows"
         :key="row.projectId"
-        type="button"
         class="checkin-row"
-        :class="{ 'is-selected': row.projectId === selectedId }"
+        :class="{ 'is-selected': row.projectId === selectedId, 'is-plain': row.kind !== 'cyclic' }"
+        role="button"
+        tabindex="0"
         @click="emit('select', row.projectId)"
+        @keydown.enter.prevent="emit('select', row.projectId)"
       >
-        <!-- 手机列表不显示周期字母；次数保留，百分比省略 -->
-        <span v-if="!isMobile" class="checkin-freq-cell">
-          <n-tag v-if="freqLetter(row)" size="tiny" :bordered="false" class="checkin-meta-tag">
-            {{ freqLetter(row) }}
-          </n-tag>
-        </span>
+        <!-- 手机：上行勾选+标题+右侧信息，下行点阵 -->
+        <div v-if="isMobile" class="checkin-head">
+          <n-checkbox
+            class="checkin-done"
+            :checked="isDone(row)"
+            :disabled="isDone(row)"
+            title="完成"
+            @click.stop
+            @update:checked="(v) => onDoneChecked(row, v)"
+          />
+          <span class="checkin-name" :title="row.title">{{ row.title }}</span>
+          <span v-if="row.kind === 'cyclic'" class="checkin-plan-meta">
+            <span class="checkin-freq">{{ freqLetter(row) }}</span>
+            <span class="checkin-date">{{ row.startIso ?? "" }}</span>
+            <span class="checkin-date checkin-until" @click.stop>
+              <input
+                v-if="editingUntilId === row.projectId"
+                :ref="bindUntilInput"
+                v-model="untilDraft"
+                class="checkin-until-input"
+                maxlength="10"
+                @blur="commitUntil(row)"
+                @keydown.enter.prevent="commitUntil(row)"
+                @keydown.esc.prevent="cancelUntil"
+              />
+              <button
+                v-else-if="row.untilIso"
+                type="button"
+                class="checkin-until-btn"
+                title="完成日期"
+                @click="startUntilEdit(row)"
+              >
+                {{ row.untilIso }}
+              </button>
+            </span>
+            <span class="checkin-ratio">{{ row.doneCount }}/{{ row.expectedCount }}</span>
+            <span class="checkin-pct">{{ pctText(row) }}</span>
+          </span>
+          <span v-else class="checkin-plain-count">{{ row.doneCount }}</span>
+        </div>
+        <template v-else>
+          <span class="checkin-freq-cell">
+            <n-tag v-if="freqLetter(row)" size="tiny" :bordered="false" class="checkin-meta-tag">
+              {{ freqLetter(row) }}
+            </n-tag>
+          </span>
+        </template>
         <div class="checkin-dots">
           <div v-for="(line, li) in dotLines" :key="li" class="checkin-dot-line">
             <span
@@ -29,29 +72,31 @@
             />
           </div>
         </div>
-        <span class="checkin-stats" :title="statsTitle(row)">
-          <span class="stat-count">{{ row.doneCount }}</span>
-          <span v-if="!isMobile" class="stat-pct">{{ pctText(row) }}</span>
-        </span>
-        <span class="checkin-name-cell">
-          <span class="checkin-name" :title="row.title">{{ row.title }}</span>
-        </span>
-      </button>
+        <template v-if="!isMobile">
+          <span class="checkin-stats" :title="statsTitle(row)">
+            <span class="stat-count">{{ row.doneCount }}</span>
+            <span class="stat-pct">{{ pctText(row) }}</span>
+          </span>
+          <span class="checkin-name-cell">
+            <span class="checkin-name" :title="row.title">{{ row.title }}</span>
+          </span>
+        </template>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import { NTag } from "naive-ui";
+import { computed, nextTick, ref } from "vue";
+import { NCheckbox, NTag } from "naive-ui";
 import type { CheckinCell, MonthCheckinRow } from "@/services/chart/reviewStatsService";
 import type { RepeatFreq } from "@/services/project/repeatRule";
 import { useTagStore } from "@/stores/useTagStore";
+import { useProjectStore } from "@/stores/useProjectStore";
 import { useDevice } from "@/composables/platform/useDevice";
 import { tagToDotColorCss } from "@/services/chart/tagDotPalette";
 
-/** 点阵折行：首行最多 15，余下第二行（31 日 → 16） */
-const DOTS_ROW1 = 15;
+const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** daily → weekly → 其它周期 → 无周期 */
 const FREQ_ORDER: Record<RepeatFreq, number> = {
@@ -81,10 +126,51 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [projectId: number];
+  done: [projectId: number];
+  until: [projectId: number, iso: string];
 }>();
 
 const tagStore = useTagStore();
+const projectStore = useProjectStore();
 const { isMobile } = useDevice();
+const editingUntilId = ref<number | null>(null);
+const untilDraft = ref("");
+const untilInputRef = ref<HTMLInputElement | null>(null);
+
+function bindUntilInput(el: unknown) {
+  untilInputRef.value = el instanceof HTMLInputElement ? el : null;
+}
+
+function isDone(row: MonthCheckinRow): boolean {
+  return projectStore.allProjects.find((p) => p.id === row.projectId)?.status === "done";
+}
+
+function onDoneChecked(row: MonthCheckinRow, checked: boolean) {
+  if (!checked || isDone(row)) return;
+  emit("done", row.projectId);
+}
+
+async function startUntilEdit(row: MonthCheckinRow) {
+  if (!row.untilIso) return;
+  editingUntilId.value = row.projectId;
+  untilDraft.value = row.untilIso;
+  await nextTick();
+  untilInputRef.value?.focus();
+  untilInputRef.value?.select();
+}
+
+function cancelUntil() {
+  editingUntilId.value = null;
+  untilDraft.value = "";
+}
+
+function commitUntil(row: MonthCheckinRow) {
+  if (editingUntilId.value !== row.projectId) return;
+  const v = untilDraft.value.trim();
+  editingUntilId.value = null;
+  if (!DATE_ISO_RE.test(v) || v === row.untilIso) return;
+  emit("until", row.projectId, v);
+}
 
 /** daily / weekly / … / 无周期；选中时只留当前行 */
 const visibleRows = computed(() => {
@@ -98,10 +184,8 @@ const visibleRows = computed(() => {
 
 const dotLines = computed(() => {
   const n = props.dayIsos.length;
-  const all = Array.from({ length: n }, (_, i) => i);
-  // 电脑一排；手机才 15 + 余下
-  if (!isMobile.value || n <= DOTS_ROW1) return [all];
-  return [all.slice(0, DOTS_ROW1), all.slice(DOTS_ROW1)];
+  // 电脑、手机都一排；手机靠缩小圈宽塞进一行
+  return [Array.from({ length: n }, (_, i) => i)];
 });
 
 /** 仅有周期才显示百分比；无周期留空占位以对齐 */
@@ -170,8 +254,6 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 @media (max-width: 900px) {
   .checkin-grid {
-    --checkin-dot: 12px;
-    --checkin-dots-w: calc(15 * var(--checkin-dot) + 14 * var(--checkin-dot-gap));
     padding: 6px 0;
   }
 }
@@ -190,6 +272,16 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* 手机跟页滚，不在列表里再出竖条 */
+.checkin-grid.is-mobile .checkin-scroll {
+  overflow: visible;
+  scrollbar-width: none;
+}
+
+.checkin-grid.is-mobile .checkin-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .checkin-row {
@@ -219,14 +311,100 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   background: rgba(32, 128, 240, 0.08);
 }
 
-/* 手机：点阵 + 次数 + 题目 */
-.checkin-grid.is-mobile .checkin-row {
-  grid-template-columns: var(--checkin-dots-w) var(--checkin-count-w) minmax(0, 1fr);
+/* 手机：一行勾选+题目+右侧信息，一行整月圈 */
+.checkin-grid.is-mobile {
+  --checkin-dot-gap: 1px;
+  --checkin-dots-w: 100%;
 }
 
-.checkin-grid.is-mobile .checkin-stats {
-  width: var(--checkin-count-w);
-  grid-template-columns: 1fr;
+.checkin-grid.is-mobile .checkin-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.checkin-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.checkin-done {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.checkin-grid.is-mobile .checkin-name {
+  flex: 1 1 auto;
+  font-size: 14px;
+}
+
+.checkin-plan-meta {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1.1em 10ch 10ch 4.5ch 3.5ch;
+  column-gap: 4px;
+  align-items: center;
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.checkin-freq,
+.checkin-date,
+.checkin-ratio,
+.checkin-pct,
+.checkin-plain-count {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.checkin-plain-count {
+  flex-shrink: 0;
+  min-width: 2.5ch;
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.checkin-until-btn,
+.checkin-until-input {
+  width: 10ch;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: right;
+}
+
+.checkin-until-btn {
+  cursor: pointer;
+}
+
+.checkin-until-input {
+  outline: 1px solid var(--color-text-secondary);
+}
+
+.checkin-grid.is-mobile .checkin-dots {
+  width: 100%;
+}
+
+.checkin-grid.is-mobile .checkin-dot-line {
+  width: 100%;
+}
+
+.checkin-grid.is-mobile .checkin-dot {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  aspect-ratio: 1;
 }
 
 .checkin-freq-cell {
