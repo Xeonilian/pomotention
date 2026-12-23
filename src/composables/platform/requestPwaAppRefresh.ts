@@ -11,6 +11,10 @@ const REFRESH_STAGING = "pomotention-refresh-staging";
 const CACHE_FIRST_NAV_FLAG = "/__pomo_cache_first_nav";
 
 const REQUIRED_SHELL = ["/", "/index.html"] as const;
+/** 探测线上入口 HTML：带此参数时 SW 必须走网络，勿回 Cache 旧壳 */
+const PWA_PROBE_PARAM = "pwa_probe";
+/** 入口脚本执行前拍下的壳指纹；之后路由懒加载会往 DOM 塞更多 /assets/，不能再拿整页去比 */
+let bootAssetFingerprint = "";
 const OPTIONAL_SHELL = [
   "/manifest.webmanifest",
   "/icon-128.png",
@@ -43,20 +47,28 @@ function assetFingerprint(html: string, origin: string): string {
   return extractAssetPaths(html, origin).slice().sort().join("|");
 }
 
-/** 当前正在跑的页面里的 /assets/ 指纹 */
+/** 当前文档里的 /assets/ 指纹；只应在入口脚本刚执行、懒加载尚未灌入时调用 */
 export function readDocumentAssetFingerprint(): string {
   if (typeof document === "undefined" || typeof window === "undefined") return "";
   return assetFingerprint(document.documentElement.outerHTML, window.location.origin);
 }
 
-/** 打开页时：小本本跟当前文档对齐（避免下拉已换页但本本仍旧） */
-export function syncPwaActiveAssetFingerprintFromDocument(): void {
+/** 主程序入口尽早调用：此时 DOM 仍接近 index.html，只有入口 js/css */
+export function capturePwaBootAssetFingerprint(): void {
   const fp = readDocumentAssetFingerprint();
-  if (!fp) return;
-  const settingStore = useSettingStore();
-  if (settingStore.settings.pwaActiveAssetFingerprint !== fp) {
-    settingStore.settings.pwaActiveAssetFingerprint = fp;
-  }
+  if (fp) bootAssetFingerprint = fp;
+}
+
+/** Pinia 就绪后把启动指纹写入小本本（仅本地） */
+export function persistPwaBootAssetFingerprint(): void {
+  if (!bootAssetFingerprint) capturePwaBootAssetFingerprint();
+  if (!bootAssetFingerprint) return;
+  rememberPwaActiveAssetFingerprint(bootAssetFingerprint);
+}
+
+/** 兼容旧名：不再读运行后的整页 DOM */
+export function syncPwaActiveAssetFingerprintFromDocument(): void {
+  persistPwaBootAssetFingerprint();
 }
 
 function rememberPwaActiveAssetFingerprint(fp: string): void {
@@ -64,19 +76,31 @@ function rememberPwaActiveAssetFingerprint(fp: string): void {
   useSettingStore().settings.pwaActiveAssetFingerprint = fp;
 }
 
+function remoteIndexProbeUrl(origin: string): string {
+  return `${origin}/?${PWA_PROBE_PARAM}=${Date.now()}`;
+}
+
+/** 向网络要当前入口 HTML（绕过 SW Cache / `/index.html` 308） */
+async function fetchRemoteIndexHtml(timeoutMs: number): Promise<string> {
+  const origin = window.location.origin;
+  const remote = await fetchNoStore(remoteIndexProbeUrl(origin), timeoutMs);
+  if (!isRefreshOk(remote, "/")) {
+    throw new Error(`index not ok (${remote.status})`);
+  }
+  return remote.text();
+}
+
 /**
- * 线上 index 与「本机正在使用」指纹是否一致（settings 小本本，不看 Cache 里可能已偷偷换掉的 index）。
+ * 线上入口指纹与「本次打开正在用」的启动指纹是否一致。
  * 探测失败 → false（继续完整拉新，不误报「已是最新」）。
  */
 async function probeAlreadyUpToDate(): Promise<boolean> {
   try {
-    syncPwaActiveAssetFingerprintFromDocument();
-    const activeFp = useSettingStore().settings.pwaActiveAssetFingerprint;
+    persistPwaBootAssetFingerprint();
+    const activeFp = bootAssetFingerprint || useSettingStore().settings.pwaActiveAssetFingerprint;
     if (!activeFp) return false;
     const origin = window.location.origin;
-    const remote = await fetchNoStore(`${origin}/index.html`, 15_000);
-    if (!isRefreshOk(remote, "/index.html")) return false;
-    const remoteFp = assetFingerprint(await remote.text(), origin);
+    const remoteFp = assetFingerprint(await fetchRemoteIndexHtml(15_000), origin);
     if (!remoteFp) return false;
     return activeFp === remoteFp;
   } catch {
@@ -138,17 +162,15 @@ async function refreshViaCaches(): Promise<PwaAppRefreshResult> {
     const staging = await caches.open(REFRESH_STAGING);
     const origin = window.location.origin;
 
-    const indexRes = await fetchNoStore(`${origin}/index.html`, REFRESH_FILE_TIMEOUT_MS);
-    if (!isRefreshOk(indexRes, "/index.html")) {
-      throw new Error(`index not ok (${indexRes.status})`);
-    }
-    const indexText = await indexRes.text();
+    const indexText = await fetchRemoteIndexHtml(REFRESH_FILE_TIMEOUT_MS);
     const remoteFp = assetFingerprint(indexText, origin);
     // 已过 probe：按「本机正在用」判定需更新，勿再用 Cache 指纹短路
-    await staging.put("/index.html", new Response(indexText, { headers: { "content-type": "text/html" } }));
+    const indexHtml = new Response(indexText, { headers: { "content-type": "text/html" } });
+    await staging.put("/index.html", indexHtml.clone());
+    await staging.put("/", indexHtml);
 
     for (const path of REQUIRED_SHELL) {
-      if (path === "/index.html") continue;
+      if (path === "/index.html" || path === "/") continue;
       const res = await fetchNoStore(`${origin}${path}`, REFRESH_FILE_TIMEOUT_MS);
       if (!isRefreshOk(res, path)) {
         throw new Error(`shell ${path} not ok (${res.status})`);
@@ -250,9 +272,7 @@ function refreshViaSwMessage(worker: ServiceWorker): Promise<PwaAppRefreshResult
 async function rememberFingerprintFromRemoteIndex(): Promise<void> {
   try {
     const origin = window.location.origin;
-    const remote = await fetchNoStore(`${origin}/index.html`, 15_000);
-    if (!isRefreshOk(remote, "/index.html")) return;
-    const fp = assetFingerprint(await remote.text(), origin);
+    const fp = assetFingerprint(await fetchRemoteIndexHtml(15_000), origin);
     if (fp) rememberPwaActiveAssetFingerprint(fp);
   } catch {
     /* 重启后仍会按文档再对齐 */

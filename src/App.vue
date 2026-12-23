@@ -32,7 +32,7 @@ import { bootMark, bootPhase, finishBootTimeline } from "@/bootTiming";
 import { clearBootRecoveryFlags } from "@/composables/platform/chunkReloadGuard";
 import { beginBootNonAudioPhase } from "@/core/platform/bootFetchQueue";
 import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
-import { syncPwaActiveAssetFingerprintFromDocument } from "@/composables/platform/requestPwaAppRefresh";
+import { persistPwaBootAssetFingerprint } from "@/composables/platform/requestPwaAppRefresh";
 
 const BOOT_SKIP_SYNC_EVENT = "pwa-boot-skip-sync";
 
@@ -138,8 +138,8 @@ onMounted(async () => {
     });
     bootMark("app-after-paint");
 
-    // PWA：小本本对齐当前文档指纹（仅本机；供设置「更新」判断是否真有新包）
-    syncPwaActiveAssetFingerprintFromDocument();
+    // PWA：小本本写入启动时入口指纹（仅本机；勿用懒加载后的整页 DOM）
+    persistPwaBootAssetFingerprint();
 
     // 音频不在启动预取：先非音频壳 → shell-ready 后 SW；音效/白噪音用到再拉
     // 1. 初始化本地数据

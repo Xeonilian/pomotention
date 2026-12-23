@@ -508,6 +508,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // 设置「更新」探测线上入口：必须走网络，禁止 Cache 旧壳冒充
+  if (url.searchParams.has("pwa_probe")) {
+    event.respondWith(
+      fetch(request, { cache: "no-store", credentials: "same-origin" }).catch(
+        () => new Response("", { status: 503, statusText: "Offline" }),
+      ),
+    );
+    return;
+  }
+
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
