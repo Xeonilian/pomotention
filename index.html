@@ -279,6 +279,8 @@
         }
 
         function hardReload() {
+          // SW 未接管时不跳，避免掉进浏览器连接错误页
+          if (!("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return;
           markUpdating();
           setStatus("Updating…");
           var url = window.location.href.split("#")[0];

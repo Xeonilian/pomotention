@@ -95,7 +95,7 @@
 - **数据页详情**：主操作入口——元信息旁的批注工具：
   - <img src="/icons/Note20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> **Note**：进入 note 编辑（无 note 时会先建一块空的）。
   - <img src="/icons/Highlight20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> **高亮笔**：出现色块 r / g / b，以及白底斜杠 **擦除**。
-    - 选色后：电脑划选松开即可上色；手机 **长按再拖** 划选，松手上色。
+    - 选色后：电脑和手机都是按下并拖出选区，松手上色。未开笔时仍可划选复制。
     - 选擦除：点已有高亮即可去掉标记（原笔黄与后批色均可）。
   - 再点同一按钮退出模式。
 - 数据页 **不开放** 全文 textarea；首页也不做后批划选（v1）。

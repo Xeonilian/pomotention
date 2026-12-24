@@ -106,6 +106,9 @@ function pathHitsOverlay(path: EventTarget[]): boolean {
       n.closest(".n-base-select-menu") ||
       n.closest(".freq-popselect-grid") ||
       n.closest(".tag-picker-panel") ||
+      n.closest(".n-color-picker") ||
+      n.closest(".n-color-picker-panel") ||
+      n.closest(".project-color-dot-wrap") ||
       n.closest(".project-attach-trigger")
     );
   });

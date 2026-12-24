@@ -426,7 +426,6 @@ onUnmounted(() => {
   width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
   touch-action: pan-x;
   overscroll-behavior-x: contain;
   /* overlay：不占顶栏高度（盖掉全局 6px 经典条） */

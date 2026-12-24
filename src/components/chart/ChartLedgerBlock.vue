@@ -1,5 +1,5 @@
 <template>
-  <div class="ledger-block">
+  <div class="ledger-block" :class="{ 'is-mobile': isMobile }">
     <div class="ledger-charts-row">
       <div class="ledger-pies">
         <div ref="expensePieRef" class="ledger-pie" title="支出分类"></div>
@@ -16,14 +16,25 @@
         <div class="ledger-stat" title="结余">
           <span class="ledger-stat__value" :class="netClass" :style="valueStyle(netText)">{{ netText }}</span>
         </div>
-        <div class="ledger-stat" title="笔数">
+        <!-- 手机全显示：点笔数展开/收起明细 -->
+        <button
+          v-if="canToggleEntries"
+          type="button"
+          class="ledger-stat ledger-stat--count"
+          :class="{ 'is-open': entriesOpen }"
+          title="笔数"
+          @click="toggleEntries"
+        >
+          <span class="ledger-stat__value" :style="valueStyle(String(stats.entryCount))">{{ stats.entryCount }}</span>
+        </button>
+        <div v-else class="ledger-stat" title="笔数">
           <span class="ledger-stat__value" :style="valueStyle(String(stats.entryCount))">{{ stats.entryCount }}</span>
         </div>
       </div>
     </div>
 
-    <!-- 仅无 P 布局时展示明细（与按月统计表同构，只读） -->
-    <div v-if="showEntries" class="ledger-table-wrap">
+    <!-- 只读明细：列与排序跟账本统计表；无删改追加 -->
+    <div v-if="tableVisible" class="ledger-table-wrap">
       <table class="ledger-table">
         <colgroup>
           <col class="ledger-table__col-date" />
@@ -33,10 +44,43 @@
         </colgroup>
         <thead>
           <tr>
-            <th class="ledger-table__col-date">日期</th>
-            <th class="ledger-table__col-tags">分类</th>
+            <th class="ledger-table__col-date">
+              <button
+                type="button"
+                class="ledger-table__sort-head"
+                :class="{ 'is-active': tableSort === 'time' }"
+                title="按时序排序"
+                @click="tableSort = 'time'"
+              >
+                日期
+                <n-icon :size="12"><ArrowSortDownLines24Regular /></n-icon>
+              </button>
+            </th>
+            <th class="ledger-table__col-tags">
+              <button
+                type="button"
+                class="ledger-table__sort-head"
+                :class="{ 'is-active': tableSort === 'tag' }"
+                title="按分类排序"
+                @click="tableSort = 'tag'"
+              >
+                分类
+                <n-icon :size="12"><TextSortAscending16Regular /></n-icon>
+              </button>
+            </th>
             <th>备注</th>
-            <th class="ledger-table__col-amount">金额</th>
+            <th class="ledger-table__col-amount">
+              <button
+                type="button"
+                class="ledger-table__sort-head ledger-table__sort-head--amount"
+                :class="{ 'is-active': tableSort === 'amount' }"
+                title="按金额从多到少"
+                @click="tableSort = 'amount'"
+              >
+                金额
+                <n-icon :size="12"><ArrowSortDown24Filled /></n-icon>
+              </button>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -61,6 +105,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted, shallowRef, toValue, nextTick } from "vue";
+import { NIcon } from "naive-ui";
+import { ArrowSortDown24Filled, ArrowSortDownLines24Regular, TextSortAscending16Regular } from "@vicons/fluent";
 import * as echarts from "echarts/core";
 import { PieChart } from "echarts/charts";
 import { TooltipComponent } from "echarts/components";
@@ -71,7 +117,8 @@ import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { useDataStore } from "@/stores/useDataStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { storeToRefs } from "pinia";
-import { aggregateLedger, formatLedgerMoney, type LedgerTableRow } from "@/services/ledger/ledgerQueryService";
+import { useDevice } from "@/composables/platform/useDevice";
+import { aggregateLedger, formatLedgerMoney, type LedgerTableRow, type LedgerTableSort } from "@/services/ledger/ledgerQueryService";
 import { buildCategoryDonutOption } from "@/services/chart/miniChartOption";
 
 /** Chart 收支：整数，不带小数 */
@@ -104,14 +151,26 @@ echarts.use([PieChart, TooltipComponent, CanvasRenderer]);
 const props = withDefaults(
   defineProps<{
     dateRange: DateRange;
-    /** 无 P 时才展开每笔明细 */
+    /** 布局要求常驻明细（关趋势或无项目） */
     showEntries?: boolean;
   }>(),
   { showEntries: false },
 );
 
+const { isMobile } = useDevice();
 const dataStore = useDataStore();
 const tagStore = useTagStore();
+/** 手机全显示：点笔数展开明细 */
+const entriesOpen = ref(false);
+const tableSort = ref<LedgerTableSort>("time");
+const canToggleEntries = computed(() => isMobile.value && !props.showEntries);
+const tableVisible = computed(() => props.showEntries || (isMobile.value && entriesOpen.value));
+
+function toggleEntries() {
+  if (!canToggleEntries.value) return;
+  entriesOpen.value = !entriesOpen.value;
+}
+
 const { ledgerList, filterTagIds, filterStarredOnly, todoById, todoByActivityId, scheduleById, scheduleByActivityId } =
   storeToRefs(dataStore);
 
@@ -135,7 +194,7 @@ const aggregate = computed(() => {
       hasStarredTaskForActivity: (id) => dataStore.hasStarredTaskForActivity(id),
       getTagName: (id) => tagStore.getTag(id)?.name,
     },
-    "time",
+    tableSort.value,
   );
 });
 
@@ -158,8 +217,8 @@ const netClass = computed(() => {
   return "";
 });
 
-const expensePieOption = computed(() => buildCategoryDonutOption(aggregate.value.pie.slices));
-const incomePieOption = computed(() => buildCategoryDonutOption(aggregate.value.incomePie.slices));
+const expensePieOption = computed(() => buildCategoryDonutOption(aggregate.value.pie.slices, "#e4e7ec", isMobile.value));
+const incomePieOption = computed(() => buildCategoryDonutOption(aggregate.value.incomePie.slices, "#e4e7ec", isMobile.value));
 
 const expensePieRef = ref<HTMLElement>();
 const incomePieRef = ref<HTMLElement>();
@@ -218,6 +277,17 @@ watch(
   },
   { deep: true },
 );
+
+watch(
+  () => props.dateRange,
+  () => {
+    entriesOpen.value = false;
+  },
+);
+
+watch([() => props.showEntries, isMobile], () => {
+  if (props.showEntries || !isMobile.value) entriesOpen.value = false;
+});
 </script>
 
 <style scoped>
@@ -252,9 +322,9 @@ watch(
   width: 3.75rem;
   min-width: 3.75rem;
   max-width: 3.75rem;
-  height: 100px;
+  height: 120px;
   margin-left: 0;
-  margin-top: 8px;
+  margin-top: 0;
   box-sizing: border-box;
   flex: 0 0 auto;
 }
@@ -267,10 +337,21 @@ watch(
   min-width: 0;
   min-height: 0;
   height: 100%;
+  border: none;
   border-radius: 8px;
   background: var(--color-background-light-light, #f6f8fa);
   box-sizing: border-box;
   cursor: default;
+  font: inherit;
+  color: inherit;
+}
+
+.ledger-stat--count {
+  cursor: pointer;
+}
+
+.ledger-stat--count.is-open {
+  background: var(--color-background-light-light);
 }
 
 .ledger-stat__value {
@@ -301,17 +382,19 @@ watch(
 .ledger-pies {
   display: flex;
   flex-direction: row;
-  gap: 4px;
+  gap: 24px;
   flex: 0 0 auto;
   width: max-content;
-  height: 100px;
+  height: 120px;
   margin-top: 0;
 }
 
 .ledger-pie {
-  width: 100px;
-  height: 100px;
+  /* 画布大于圈，点击放大后边缘仍画得下 */
+  width: 120px;
+  height: 120px;
   flex: 0 0 auto;
+  overflow: visible;
 }
 
 .ledger-table-wrap {
@@ -319,6 +402,8 @@ watch(
   max-height: min(420px, 50vh);
   overflow: auto;
   scrollbar-gutter: stable;
+  border: 1px solid var(--n-border-color, var(--color-border, #eaeef2));
+  border-radius: 8px;
 }
 
 .ledger-table {
@@ -326,43 +411,74 @@ watch(
   border-collapse: collapse;
   table-layout: fixed;
   font-size: 12px;
-  line-height: 1.35;
 }
 
 .ledger-table th,
 .ledger-table td {
-  padding: 4px 6px;
-  border-bottom: 1px solid var(--color-border, #eaeef2);
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--n-border-color, var(--color-border, #eaeef2));
   text-align: left;
   vertical-align: middle;
-  overflow: visible;
-  white-space: nowrap;
 }
 
 .ledger-table th {
   color: var(--color-text-secondary, #666);
-  font-weight: 600;
+  font-weight: 500;
   position: sticky;
   top: 0;
   background: var(--color-background, #fff);
   z-index: 1;
 }
 
+.ledger-table__sort-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ledger-table__sort-head.is-active {
+  color: var(--n-primary-color, #2080f0);
+}
+
+.ledger-table__sort-head--amount {
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.ledger-table__sort-head :deep(.n-icon) {
+  display: flex;
+}
+
 .ledger-table__col-date {
-  width: 3.25rem;
+  width: 3.5rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .ledger-table__col-tags {
   width: 28%;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ledger-table__col-amount {
-  width: 5.75rem;
+  width: 5.5rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .ledger-table th.ledger-table__col-amount,
@@ -372,11 +488,40 @@ watch(
 
 .ledger-table__memo {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ledger-table__empty {
   text-align: center;
   color: var(--color-text-secondary, #999);
   padding: 12px 6px;
+}
+
+/* 手机：左右留边；统计靠右顶对齐；两圈占剩余宽并居中 */
+.ledger-block.is-mobile {
+  padding-left: 12px;
+  padding-right: 8px;
+}
+
+.ledger-block.is-mobile .ledger-charts-row {
+  width: 100%;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ledger-block.is-mobile .ledger-pies {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  justify-content: center;
+  /* 画布加大后收一点两圈间距，窄屏仍能并排 */
+  gap: 2px;
+}
+
+.ledger-block.is-mobile .ledger-stats {
+  margin-top: 0;
 }
 </style>

@@ -1,4 +1,5 @@
 import { markPwaUpdating } from "@/composables/platform/chunkReloadGuard";
+import { waitForServiceWorkerController } from "@/composables/platform/requestPwaAppRefresh";
 
 /** 避免重复弹出「下载失败」 */
 let installFailPromptShown = false;
@@ -34,16 +35,25 @@ declare global {
 function markUpdatingAndReload() {
   try {
     if (sessionStorage.getItem("sw-act-reload")) return;
-    sessionStorage.setItem("sw-act-reload", "1");
   } catch {
     /* 隐私模式等 */
   }
-  markPwaUpdating();
-  try {
-    window.location.replace(window.location.href);
-  } catch {
-    window.location.reload();
-  }
+  void (async () => {
+    // SW 交接未完成时不跳，避免导航绕过 SW 掉进浏览器连接错误页
+    if (!(await waitForServiceWorkerController())) return;
+    try {
+      if (sessionStorage.getItem("sw-act-reload")) return;
+      sessionStorage.setItem("sw-act-reload", "1");
+    } catch {
+      /* 隐私模式等 */
+    }
+    markPwaUpdating();
+    try {
+      window.location.replace(window.location.href);
+    } catch {
+      window.location.reload();
+    }
+  })();
 }
 
 function applyWaitingWorker(reg: ServiceWorkerRegistration) {

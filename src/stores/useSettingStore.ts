@@ -105,8 +105,8 @@ export interface GlobalSettings {
   /** iOS「添加到主屏幕」横幅已关闭 */
   pwaIosInstallDismissed: boolean;
   /**
-   * 本机当前正在使用的网页包指纹（index 内 /assets/ 路径拼接）。
-   * 仅本地；不同步云。打开页面时按当前文档刷新；手动更新成功后写成新包。
+   * 本机当前正在使用的网页包指纹（入口 index 内 /assets/ 路径拼接）。
+   * 仅本地；不同步云。打开页面时按启动壳写入；手动更新成功后写成新包。
    */
   pwaActiveAssetFingerprint: string;
   /** 支持提示的首次使用日（ISO）；空串表示还没记过 */

@@ -508,13 +508,30 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // 设置「更新」探测线上入口：必须走网络，禁止 Cache 旧壳冒充
+  if (url.searchParams.has("pwa_probe")) {
+    event.respondWith(
+      fetch(request, { cache: "no-store", credentials: "same-origin" }).catch(
+        () => new Response("", { status: 503, statusText: "Offline" }),
+      ),
+    );
+    return;
+  }
+
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
-        if (await consumeCacheFirstNavFlag()) {
-          return navigateAfterManualRefresh(request);
+        try {
+          if (await consumeCacheFirstNavFlag()) {
+            return navigateAfterManualRefresh(request);
+          }
+          return navigateShellFirst(request);
+        } catch (err) {
+          console.warn("[SW] navigate failed, fallback to shell:", err);
+          const cached = await matchAppShellHtml();
+          if (cached) return cached;
+          return navigateOfflineFallbackHtml();
         }
-        return navigateShellFirst(request);
       })(),
     );
     return;

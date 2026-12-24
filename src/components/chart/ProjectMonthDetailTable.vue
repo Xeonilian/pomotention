@@ -1,5 +1,5 @@
 <template>
-  <div class="project-detail-wrap">
+  <div class="project-detail-wrap" :class="{ 'is-fill': fillHeight, 'is-mobile': isMobile }">
     <n-empty v-if="!rows.length" description="本月暂无记录" size="small" class="project-detail-empty" />
     <n-data-table
       v-else
@@ -11,16 +11,19 @@
       :data="sortedRows"
       :row-key="rowKey"
       :row-props="rowProps"
-      flex-height
+      :flex-height="fillHeight"
+      :max-height="fillHeight ? undefined : detailMaxHeight"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, h, ref } from "vue";
-import { NDataTable, NEmpty, NTag } from "naive-ui";
+import { computed, h, onBeforeUnmount, onMounted, ref } from "vue";
+import { NDataTable, NEmpty, NIcon, NTag } from "naive-ui";
+import { ArrowSortDown24Filled, ArrowSortUp24Filled } from "@vicons/fluent";
 import type { DataTableColumns } from "naive-ui";
 import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivityDetail";
+import { useDevice } from "@/composables/platform/useDevice";
 
 type SortKey = "date" | "pomo" | "energy" | "reward" | "interrupt";
 
@@ -32,6 +35,31 @@ const props = defineProps<{
 const emit = defineEmits<{
   select: [row: ProjectMonthDetailRow];
 }>();
+
+/** 与 ChartView 底栏堆叠同一断点：父级高度不定时 flex-height 会把表体压成 0 */
+const { isMobile } = useDevice();
+const STACK_MQ = "(max-width: 900px)";
+const stacked = ref(typeof window !== "undefined" && window.matchMedia(STACK_MQ).matches);
+const fillHeight = computed(() => !stacked.value);
+/** 堆叠时按内容展开，超出再内部滚动 */
+const detailMaxHeight = 280;
+
+let stackMq: MediaQueryList | null = null;
+
+function onStackMqChange() {
+  stacked.value = stackMq?.matches ?? false;
+}
+
+onMounted(() => {
+  stackMq = window.matchMedia(STACK_MQ);
+  stacked.value = stackMq.matches;
+  stackMq.addEventListener("change", onStackMqChange);
+});
+
+onBeforeUnmount(() => {
+  stackMq?.removeEventListener("change", onStackMqChange);
+  stackMq = null;
+});
 
 /** 窄列：够写两位数字；日期列保持可读 */
 const NUM_W = 28;
@@ -83,10 +111,25 @@ const sortedRows = computed(() => {
 
 const columns = computed<DataTableColumns<ProjectMonthDetailRow>>(() => [
   {
-    title: () => h("button", { type: "button", class: "hdr-btn", onClick: onDateHeaderClick }, "日"),
+    title: () =>
+      h(
+        "button",
+        { type: "button", class: "hdr-btn", title: "按日期排序", onClick: onDateHeaderClick },
+        [
+          h(
+            NIcon,
+            { size: 16 },
+            {
+              default: () =>
+                h(sortKey.value === "date" && sortDir.value === "asc" ? ArrowSortUp24Filled : ArrowSortDown24Filled),
+            },
+          ),
+        ],
+      ),
     key: "date",
     width: DATE_W,
-    ellipsis: { tooltip: true },
+    titleAlign: "center",
+    align: "center",
   },
   {
     title: "",
@@ -154,10 +197,14 @@ function rowProps(row: ProjectMonthDetailRow) {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  height: 100%;
+  height: auto;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+}
+
+.project-detail-wrap.is-fill {
+  height: 100%;
 }
 
 .project-detail-empty {
@@ -166,16 +213,33 @@ function rowProps(row: ProjectMonthDetailRow) {
 }
 
 .project-detail-table {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
-  height: 100%;
+  height: auto;
   font-size: 12px;
+}
+
+.project-detail-wrap.is-fill .project-detail-table {
+  flex: 1 1 auto;
+  height: 100%;
 }
 
 .project-detail-table :deep(.n-data-table-th),
 .project-detail-table :deep(.n-data-table-td) {
   padding-left: 4px !important;
   padding-right: 4px !important;
+  vertical-align: middle;
+}
+
+.project-detail-table :deep(.n-data-table-th__title-wrapper) {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.project-detail-table :deep(.n-data-table-th__title) {
+  display: inline-flex;
+  align-items: center;
 }
 
 .project-detail-table :deep(.n-tag) {
@@ -195,13 +259,21 @@ function rowProps(row: ProjectMonthDetailRow) {
 }
 
 .project-detail-table :deep(.hdr-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
   background: transparent;
   padding: 0;
   cursor: pointer;
   font: inherit;
+  font-size: 14px;
   color: inherit;
   line-height: 1;
+}
+
+.project-detail-table :deep(.hdr-btn .n-icon) {
+  display: flex;
 }
 
 .project-detail-table :deep(.hdr-btn:hover) {
@@ -210,5 +282,19 @@ function rowProps(row: ProjectMonthDetailRow) {
 
 .project-detail-table :deep(tr.is-row-selected td) {
   background: rgba(32, 128, 240, 0.08) !important;
+}
+
+/* 手机明细仍可内滑，条隐藏 */
+.project-detail-wrap.is-mobile :deep(.n-scrollbar-rail),
+.project-detail-wrap.is-mobile :deep(.n-scrollbar-container) {
+  scrollbar-width: none;
+}
+
+.project-detail-wrap.is-mobile :deep(.n-scrollbar-rail) {
+  display: none;
+}
+
+.project-detail-wrap.is-mobile :deep(.n-scrollbar-container)::-webkit-scrollbar {
+  display: none;
 }
 </style>

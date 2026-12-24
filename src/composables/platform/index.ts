@@ -5,6 +5,8 @@ export { usePwaUpdate } from "@/composables/platform/usePwaUpdate";
 export {
   requestPwaAppRefresh,
   reloadAfterPwaAppRefresh,
+  capturePwaBootAssetFingerprint,
+  persistPwaBootAssetFingerprint,
   syncPwaActiveAssetFingerprintFromDocument,
   readDocumentAssetFingerprint,
 } from "@/composables/platform/requestPwaAppRefresh";

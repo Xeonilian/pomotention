@@ -1061,7 +1061,6 @@ watch(
     min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
     background-color: var(--n-color-modal) !important;
   }
 

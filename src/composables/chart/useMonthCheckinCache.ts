@@ -62,7 +62,7 @@ export function useMonthCheckinCache(monthOffset: Ref<number>) {
       clearCache();
       prefetchNeighbors(monthOffset.value);
     },
-    { deep: true },
+    { deep: true, immediate: true },
   );
 
   watch(

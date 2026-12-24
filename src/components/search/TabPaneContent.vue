@@ -132,7 +132,9 @@
             ]"
             v-html="renderedTaskHtml"
             @pointerdown="onBodyPointerDown"
-            @mouseup="onBodyMouseUp"
+            @pointermove="onBodyPointerMove"
+            @pointerup="onBodyPointerUp"
+            @pointercancel="onBodyPointerUp"
             @click="onBodyClick"
             @contextmenu="onBodyContextMenu"
           ></div>
@@ -329,18 +331,24 @@ function renderNoteHtml(inner: string): string {
   return highlightSearchInHtml(String(notePreviewEngine.parse(inner || "")), searchQuery.value);
 }
 
-function onBodyPointerDown(ev: PointerEvent) {
-  anno.paintPointerDown(ev, contentMainRef.value);
+function bodyRoot(ev: Event): HTMLElement | null {
+  return ev.currentTarget instanceof HTMLElement ? ev.currentTarget : null;
 }
 
-function onBodyMouseUp() {
-  // 触摸划选由 pointer 会话 onEnd 写入；此处仅桌面鼠标
-  if (anno.isPaintDragging) return;
-  anno.paintSelectionFromWindow(contentMainRef.value);
+function onBodyPointerDown(ev: PointerEvent) {
+  anno.paintPointerDown(ev, bodyRoot(ev));
+}
+
+function onBodyPointerMove(ev: PointerEvent) {
+  anno.paintPointerMove(ev);
+}
+
+function onBodyPointerUp(ev: PointerEvent) {
+  anno.paintPointerUp(ev);
 }
 
 function onBodyClick(ev: MouseEvent) {
-  anno.eraseHighlightFromEvent(ev, contentMainRef.value);
+  anno.eraseHighlightFromEvent(ev, bodyRoot(ev));
 }
 
 function onBodyContextMenu(ev: Event) {
@@ -728,10 +736,11 @@ function scrollToHeading(id: string) {
 
 .task-content--paint {
   cursor: text;
-  /* 上色笔：禁系统选字/复制，划选改由 pointer 会话 + Selection API */
+  /* 上色笔：禁系统选字/复制，划选由 pointer + caret */
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  touch-action: none;
 }
 
 .task-content--erase :deep(.highlight-text) {

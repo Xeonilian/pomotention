@@ -1,5 +1,5 @@
 <template>
-  <div class="long-view">
+  <div class="long-view" :class="{ 'is-mobile': isMobile }">
     <div class="long-header">
       <div class="long-title-row">
         <span class="long-title" :title="title">{{ title }}</span>
@@ -8,7 +8,7 @@
           class="long-tag"
           :tag-ids="[tagId]"
           :is-closeable="false"
-          :display-length="3"
+          :display-length="isMobile ? null : 3"
           size="tiny"
           title="智能标签"
         />
@@ -34,7 +34,7 @@
         v-for="d in dots"
         :key="d.iso"
         class="long-dot"
-        :class="{ 'is-done': d.done, 'is-month': inSelectedMonth(d.iso), 'is-due': d.scheduled }"
+        :class="{ 'is-done': d.done, 'is-due': d.scheduled }"
         :style="dotStyle(d)"
         :title="d.iso"
       />
@@ -55,6 +55,7 @@ import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivit
 import type { RepeatFreq } from "@/services/project/repeatRule";
 import ProjectMonthDetailTable from "@/components/chart/ProjectMonthDetailTable.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
+import { useDevice } from "@/composables/platform/useDevice";
 
 const props = defineProps<{
   title: string;
@@ -67,9 +68,6 @@ const props = defineProps<{
   /** 起始 ISO */
   startIso?: string;
   untilIso?: string | null;
-  /** 当前选中月起止；当月未做用灰实心 */
-  monthStartIso?: string;
-  monthEndIso?: string;
   freq?: RepeatFreq;
   /** 本月已做次数 */
   monthDoneCount: number;
@@ -98,22 +96,22 @@ const metaParts = computed(() => {
   return parts;
 });
 
+const { isMobile } = useDevice();
 const dotsRef = ref<HTMLElement | null>(null);
 const capHeight = ref<string | null>(null);
-/** 无结束且超过 365 天：高度定在第 365 点，其余滚动 */
-const dotsCapped = computed(() => props.showYearDots && props.untilIso == null && props.dots.length > 365);
+/** 桌面 365；手机半年 183。无结束且超过上限：高度定在上限点，其余滚动 */
+const dotCap = computed(() => (isMobile.value ? 183 : 365));
+const dotsCapped = computed(() => props.showYearDots && props.untilIso == null && props.dots.length > dotCap.value);
 
-function inSelectedMonth(iso: string): boolean {
-  const start = props.monthStartIso;
-  const end = props.monthEndIso;
-  return start != null && end != null && iso >= start && iso <= end;
-}
-
-/** 做了实心项目色；当月未做灰实心；月外安排日未做：同色空心边框 */
+/** 与当月点阵同一套：做了实心；安排日未做同色空心；没色则空圈，已做灰实心 */
 function dotStyle(d: ProjectYearDot): Record<string, string> | undefined {
-  if (d.done) return { backgroundColor: props.color, borderColor: props.color };
-  if (inSelectedMonth(d.iso)) return undefined;
-  if (d.scheduled) return { backgroundColor: "transparent", borderColor: props.color };
+  const c = props.color;
+  if (!c) {
+    if (d.done) return { backgroundColor: "var(--color-background-dark)", borderColor: "var(--color-background-dark)" };
+    return undefined;
+  }
+  if (d.done) return { backgroundColor: c, borderColor: c };
+  if (d.scheduled) return { backgroundColor: "transparent", borderColor: c };
   return undefined;
 }
 
@@ -123,7 +121,7 @@ function measureCap() {
     capHeight.value = null;
     return;
   }
-  const mark = el.children[364] as HTMLElement | undefined;
+  const mark = el.children[dotCap.value - 1] as HTMLElement | undefined;
   if (!mark) {
     capHeight.value = null;
     return;
@@ -132,7 +130,7 @@ function measureCap() {
 }
 
 watch(
-  () => [props.dots.length, props.untilIso, props.showYearDots] as const,
+  () => [props.dots.length, props.untilIso, props.showYearDots, dotCap.value] as const,
   async () => {
     await nextTick();
     measureCap();
@@ -254,6 +252,15 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
+/* 手机封顶后仍可滑，条隐藏 */
+.long-view.is-mobile .long-dots.is-capped {
+  scrollbar-width: none;
+}
+
+.long-view.is-mobile .long-dots.is-capped::-webkit-scrollbar {
+  display: none;
+}
+
 .long-dot {
   width: 8px;
   height: 8px;
@@ -264,15 +271,13 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
 }
 
-.long-dot.is-done {
-  background: var(--color-blue);
-  border-color: var(--color-blue);
+/* 电脑上展开圈边线收细一点 */
+.long-view:not(.is-mobile) .long-dot {
+  border-width: 1.3px;
 }
 
-/* 当月未做：灰实心 */
-.long-dot.is-month:not(.is-done) {
-  background: var(--color-background-dark);
-  border-color: var(--color-background-dark);
+.long-dot.is-done {
+  border-style: solid;
 }
 
 .long-detail {
@@ -283,5 +288,14 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   margin-bottom: 10px;
+}
+
+/* 窄屏底栏随内容增高，明细跟页滚，避免 overflow 裁掉表体 */
+@media (max-width: 900px) {
+  .long-detail {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
 }
 </style>

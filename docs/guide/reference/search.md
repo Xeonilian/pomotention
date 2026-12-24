@@ -183,9 +183,8 @@
 数据页是后批划选的主入口（首页只渲染 / 可改 note，不做划选）。语法与边界见 [批注与高亮](./task.md#批注与高亮)。
 
 - <img src="/icons/Note20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> 进入 Note 模式，编辑正文下方的 note 区。
-- <img src="/icons/Highlight20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> 打开高亮笔：选 r / g / b 后划选上色；白底斜杠为擦除笔，点已有高亮去掉标记。
-- **电脑**：划选后松开即可写入。
-- **手机**：长按再拖出选区，松手上色；上色笔开启时正文禁用系统选字/复制，避免只涂到一字。
+- <img src="/icons/Highlight20Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;"> 打开高亮笔：选 r / g / b 后，在正文上按下并拖出选区，松手写入；白底斜杠为擦除笔，点已有高亮去掉标记。
+- 未开笔时仍可滚动、划选、复制。开笔后单指只用来涂色，滚动请先退出笔模式。
 - 数据页 **没有** 全文编辑框；改源文里的 `==…==` / `:::note` 仍可回首页任务区。
 
 ## 限制与说明

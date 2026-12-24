@@ -11,9 +11,15 @@ import router from "./router";
 import { NConfigProvider } from "naive-ui";
 import { zhCN, dateZhCN } from "naive-ui";
 import { dispatchAppNavError } from "@/composables/platform/chunkReloadGuard";
+import {
+  capturePwaBootAssetFingerprint,
+  persistPwaBootAssetFingerprint,
+} from "@/composables/platform/requestPwaAppRefresh";
 
 bootPhase("main", "加载主程序");
 bootMark("main-entry");
+// 懒加载灌进 DOM 之前先记下入口指纹，供设置「更新」对比线上
+capturePwaBootAssetFingerprint();
 
 // 预加载 chunk 失败：只提示，不自动 refresh（与 router.onError 一致）
 if (import.meta.env.PROD) {
@@ -51,6 +57,7 @@ import "./styles/global.css";
 import "./styles/markdown-reader-themes.css";
 
 app.use(pinia);
+persistPwaBootAssetFingerprint();
 app.use(router);
 bootPhase("mount", "挂载界面");
 bootMark("before-mount");

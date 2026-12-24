@@ -362,7 +362,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 
 .month-label {
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.5px;
   color: #24292f;
@@ -375,7 +375,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   letter-spacing: 0.12em;
   min-width: 0;
   /* 随图缩放，但不低于 --hm-nav-scale 下限 */
-  font-size: calc(15px * var(--hm-nav-scale, 1));
+  font-size: calc(18px * var(--hm-nav-scale, 1));
 }
 
 .chart-wrapper {
@@ -400,7 +400,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   padding-top: calc(25px * var(--hm-scale, 1));
   padding-left: calc(4px * var(--hm-scale, 1));
   flex: 0 0 auto;
-  font-size: calc(11px * var(--hm-scale, 1));
+  font-size: calc(14px * var(--hm-scale, 1));
 }
 
 .custom-legend.is-horizontal {
@@ -416,8 +416,8 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 }
 
 .legend-item {
-  width: calc(12px * var(--hm-scale, 1));
-  height: calc(12px * var(--hm-scale, 1));
+  width: calc(14px * var(--hm-scale, 1));
+  height: calc(14px * var(--hm-scale, 1));
   border-radius: 2px;
   border: 1px solid rgba(27, 31, 35, 0.06);
 }
@@ -440,7 +440,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  min-height: 22px;
+  min-height: 28px;
   margin-right: 8px;
 }
 
@@ -452,7 +452,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 }
 
 .month-label.is-mobile-bar {
-  font-size: 12px;
+  font-size: 16px;
 }
 
 .custom-legend.is-mobile-bar {
@@ -465,7 +465,6 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   overflow-x: auto;
   overflow-y: hidden;
   align-items: flex-start;
-  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
 

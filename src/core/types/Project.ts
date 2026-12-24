@@ -14,6 +14,10 @@
 export interface Project {
   id: number;
   title: string;
+  /**
+   * 结构 JSON，无自由文本入口。
+   * 空 = 无周期；仅 color/colorLock = 无周期但有项目色；含 start+freq = 周期规则。
+   */
   description?: string;
   status?: "" | "ongoing" | "done" | "cancelled";
   dueDate?: number;

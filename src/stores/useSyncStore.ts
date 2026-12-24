@@ -3,7 +3,7 @@ import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { useSettingStore } from "./useSettingStore";
 import { useRouter } from "vue-router";
-import { signOut, getCurrentUser } from "@/core/services/authService";
+import { signOut, getCurrentUser, hasSupabaseAuthStorage } from "@/core/services/authService";
 import { isSupabaseEnabled, supabase } from "@/core/services/supabase";
 import { destroyAppCloseHandler } from "@/services/platform/appCloseHandler";
 import { performIntentionalSignOut } from "@/core/auth/signedInSessionLifecycle";
@@ -24,6 +24,8 @@ export const useSyncStore = defineStore("sync", () => {
 
   // ✅ 同步状态
   const isSyncing = ref(false);
+  /** 冷启动首轮同步尚未结束（含跳过启动屏等待后的后台同步）；只影响展示，不当同步锁 */
+  const bootSyncPending = ref(false);
   const syncError = ref<string | null>(null);
   const currentSyncMessage = ref<string>("就绪");
   const syncStatus = ref<"idle" | "syncing" | "uploading" | "downloading" | "error">("idle");
@@ -145,6 +147,7 @@ export const useSyncStore = defineStore("sync", () => {
     lastCleanupTimestamp.value = 0;
     downloadFailed.value = false;
     isSyncing.value = false;
+    bootSyncPending.value = false;
     syncError.value = null;
     currentSyncMessage.value = "就绪";
     syncStatus.value = "idle";
@@ -161,6 +164,10 @@ export const useSyncStore = defineStore("sync", () => {
     currentSyncMessage.value = "就绪";
     syncStatus.value = "idle";
     syncInitialized.value = false;
+  }
+
+  function setBootSyncPending(pending: boolean) {
+    bootSyncPending.value = pending;
   }
 
   function pauseSyncForImport() {
@@ -195,7 +202,16 @@ export const useSyncStore = defineStore("sync", () => {
       return;
     }
     const user = await getCurrentUser();
-    isLoggedIn.value = !!user;
+    if (user) {
+      isLoggedIn.value = true;
+      return;
+    }
+    // 一次查询失败但本地仍有会话：保持已登录，避免跳过 Syncing 后被打成未登录
+    if (hasSupabaseAuthStorage()) {
+      isLoggedIn.value = true;
+      return;
+    }
+    isLoggedIn.value = false;
   }
 
   function handleLogin() {
@@ -251,6 +267,7 @@ export const useSyncStore = defineStore("sync", () => {
   return {
     // 同步状态
     isSyncing,
+    bootSyncPending,
     syncError,
     syncMessage,
     syncStatus,
@@ -278,6 +295,7 @@ export const useSyncStore = defineStore("sync", () => {
     updateLastCleanupTimestamp,
     resetSync,
     resetSyncState,
+    setBootSyncPending,
     initSyncService,
     destroySyncService,
     pauseSyncForImport,

@@ -88,7 +88,55 @@ describe("chartViewService", () => {
 
     // 应该包含完整的日期范围（包括缺失的 6-10）
     expect(result.xAxis).toEqual(["2024-06-09", "2024-06-10", "2024-06-11"]);
-    expect(result.series[0].data).toEqual([5, 0, 3]); // 6-10 补 0
+    expect(result.series[0].data).toEqual([5, 0, 3]); // 6-10 补 0，有数据则不断开
+  });
+
+  it("全无数据时不画占位线或柱", () => {
+    const dataByMetric = new Map([[METRICS.POMODORO, new Map<string, number>()]]);
+    const config = createChartConfig(
+      [
+        { name: METRICS.POMODORO, chartType: "line" },
+        { name: METRICS.ENERGY, chartType: "bar" },
+      ],
+      {
+        type: "line",
+        timeGranularity: "day",
+        dateRange: {
+          type: "custom",
+          startDate: new Date("2024-06-09T00:00:00Z").getTime(),
+          endDate: new Date("2024-06-10T23:59:59Z").getTime(),
+        },
+      },
+    );
+
+    const result = convertToChartData(dataByMetric, config);
+
+    expect(result.series[0].data).toEqual([null, null]);
+    expect(result.series[1].data).toEqual([null, null]);
+  });
+
+  it("一条序列有数据时另一条全 0 仍不占位", () => {
+    const dataByMetric = new Map([[METRICS.POMODORO, new Map([["2024-06-09", 5]])]]);
+    const config = createChartConfig(
+      [
+        { name: METRICS.POMODORO, chartType: "bar" },
+        { name: METRICS.ENERGY, chartType: "line" },
+      ],
+      {
+        type: "line",
+        timeGranularity: "day",
+        dateRange: {
+          type: "custom",
+          startDate: new Date("2024-06-09T00:00:00Z").getTime(),
+          endDate: new Date("2024-06-10T23:59:59Z").getTime(),
+        },
+      },
+    );
+
+    const result = convertToChartData(dataByMetric, config);
+
+    expect(result.series[0].data).toEqual([5, 0]);
+    expect(result.series[1].data).toEqual([null, null]);
   });
 
   it("应该支持堆叠模式", () => {

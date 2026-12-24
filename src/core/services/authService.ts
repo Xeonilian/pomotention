@@ -1,7 +1,20 @@
 // src/core/services/authService.ts
 
 import { supabase } from "@/core/services/supabase";
-import type { SignUpWithPasswordCredentials, SignInWithPasswordCredentials } from "@supabase/supabase-js";
+import type { Session, SignUpWithPasswordCredentials, SignInWithPasswordCredentials } from "@supabase/supabase-js";
+
+/** 本地是否还留着 Supabase 会话键（sb-*） */
+export function hasSupabaseAuthStorage(): boolean {
+  if (typeof localStorage === "undefined") return false;
+  return Object.keys(localStorage).some((key) => key.startsWith("sb-"));
+}
+
+async function readSessionOnce(): Promise<{ session: Session | null; error: string | null }> {
+  if (!supabase) return { session: null, error: null };
+  const { data, error } = await supabase.auth.getSession();
+  if (error) return { session: null, error: error.message };
+  return { session: data.session, error: null };
+}
 
 // 获取当前会话（Session）
 // 如果用户已登录，返回会话对象；否则返回 null
@@ -11,12 +24,22 @@ export async function getSession() {
     return null;
   }
 
-  const { data, error } = await supabase.auth.getSession();
-  if (error) {
-    console.error("Error getting session:", error.message);
+  const first = await readSessionOnce();
+  if (first.session) return first.session;
+  if (first.error) {
+    console.error("Error getting session:", first.error);
+  }
+  // 启动/跳过同步时可能赶上刷新令牌：本地仍有 sb-* 则短等再读一次
+  if (!hasSupabaseAuthStorage()) return null;
+  await new Promise<void>((resolve) => {
+    window.setTimeout(() => resolve(), 300);
+  });
+  const second = await readSessionOnce();
+  if (second.error) {
+    console.error("Error getting session:", second.error);
     return null;
   }
-  return data.session;
+  return second.session;
 }
 
 // 获取当前登录的用户

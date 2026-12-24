@@ -3,7 +3,7 @@
 > **搞不清要干嘛、干到哪了 → 只看这个文件。**  
 > 开新功能：填下面各节；收工：更新「停在哪」；做完：打勾后清空或归档到 [`history/archive/`](./history/archive/README.md)。
 
-上一关：Chart 月尺度仪表盘——[#156](https://github.com/Xeonilian/pomotention/pull/156)。归档：[`history/archive/2026-12-chart-month-board.md`](./history/archive/2026-12-chart-month-board.md)。
+上一关：项目色与打卡圈——[#157](https://github.com/Xeonilian/pomotention/pull/157)。归档：[`history/archive/2026-12-project-color.md`](./history/archive/2026-12-project-color.md)。再上一关后批高亮：[`history/archive/2026-12-search-highlight.md`](./history/archive/2026-12-search-highlight.md)。
 
 ---
 
@@ -13,7 +13,7 @@
 | ---------- | ---- |
 | **主题**   | （未开） |
 | **分支**   | `dev` |
-| **更新**   | 2026-12-22 |
+| **更新**   | 2026-12-24 |
 | **停在哪** | 上一关已归档；下一关未开。 |
 
 ---
@@ -51,6 +51,9 @@
 - tag 显隐偶发（待现象）
 - `ongoing` / `cancelled` 其它状态 UI
 - 仪表盘预约趋势
+- 首页后批划选；后批任意色 / 颜色选择器
+- note 编辑改版
+- 图表行上直接取色
 
 ## 归档
 

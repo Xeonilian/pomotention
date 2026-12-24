@@ -10,7 +10,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, onErrorCaptured } from "vue";
+import { onMounted, onUnmounted, onErrorCaptured, watch } from "vue";
 import { useRouter } from "vue-router";
 import { supabase, isSupabaseEnabled } from "@/core/services/supabase";
 import { useDataStore } from "@/stores/useDataStore";
@@ -32,7 +32,7 @@ import { bootMark, bootPhase, finishBootTimeline } from "@/bootTiming";
 import { clearBootRecoveryFlags } from "@/composables/platform/chunkReloadGuard";
 import { beginBootNonAudioPhase } from "@/core/platform/bootFetchQueue";
 import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
-import { syncPwaActiveAssetFingerprintFromDocument } from "@/composables/platform/requestPwaAppRefresh";
+import { persistPwaBootAssetFingerprint } from "@/composables/platform/requestPwaAppRefresh";
 
 const BOOT_SKIP_SYNC_EVENT = "pwa-boot-skip-sync";
 
@@ -69,6 +69,25 @@ const settingStore = useSettingStore();
 const dataStore = useDataStore();
 const syncStore = useSyncStore();
 const timerStore = useTimerStore();
+
+/** 会话恢复写出已登录之前，不允许把 Syncing 跳过当成启动完成 */
+function waitUntilBootLoginApplied(syncWait: Promise<void>): Promise<void> {
+  if (syncStore.isLoggedIn) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = watch(
+      () => syncStore.isLoggedIn,
+      (loggedIn) => {
+        if (!loggedIn) return;
+        stop();
+        resolve();
+      },
+    );
+    void syncWait.finally(() => {
+      stop();
+      resolve();
+    });
+  });
+}
 
 /** 首页实际渲染后再撤启动屏，并清更新/chunk 恢复标记 */
 function signalShellReady() {
@@ -138,8 +157,8 @@ onMounted(async () => {
     });
     bootMark("app-after-paint");
 
-    // PWA：小本本对齐当前文档指纹（仅本机；供设置「更新」判断是否真有新包）
-    syncPwaActiveAssetFingerprintFromDocument();
+    // PWA：小本本写入启动时入口指纹（仅本机；勿用懒加载后的整页 DOM）
+    persistPwaBootAssetFingerprint();
 
     // 音频不在启动预取：先非音频壳 → shell-ready 后 SW；音效/白噪音用到再拉
     // 1. 初始化本地数据
@@ -167,12 +186,18 @@ onMounted(async () => {
 
         const session = data?.session ?? null;
         if (session) {
-          // 默认等本轮 sync 下完再补条；用户点 Syncing 则先走准备首页，同步继续
+          // 先恢复登录；默认再等本轮 sync。用户点 Syncing 只跳过等待，同步继续
           // 同步子阶段由 initSyncLifecycle / syncAll 内 bootPhase 拆开计时
           let syncSettled = false;
+          syncStore.setBootSyncPending(true);
           const syncWait = applySignedInSession(session).finally(() => {
             syncSettled = true;
+            syncStore.setBootSyncPending(false);
           });
+          await waitUntilBootLoginApplied(syncWait);
+          if (session.user?.id) {
+            syncStore.isLoggedIn = true;
+          }
           await Promise.race([syncWait, waitForBootSkipSync()]);
           if (!syncSettled && didSkipBootSyncWait()) {
             subscribeAuthStateChanges();

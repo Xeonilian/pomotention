@@ -120,49 +120,93 @@ export function toggleBodyCheckboxInDescription(
   return source;
 }
 
+/** 源文半开区间 [start, end) */
+export type SourceRange = { start: number; end: number };
+
 export type ApplyHighlightResult =
   | { ok: true; next: string }
-  | { ok: false; reason: "empty" | "not_found" | "ambiguous" };
+  | { ok: false; reason: "empty" | "not_found" };
 
 /**
- * 将选中纯文本包成后批/原笔标记写入 source。
- * 仅当选区文本在源中唯一出现时写入，避免错位腐坏。
+ * 按源文区间写入后批/原笔标记。跨行拆成多段；含 `=` 或对不齐则不写。
  */
-export function applyHighlightMarkupInSource(
+export function applyHighlightMarkupAtRanges(
   source: string,
-  selectedText: string,
-  color: PostHighlightColor | null
+  ranges: SourceRange[],
+  color: PostHighlightColor | null,
 ): ApplyHighlightResult {
-  const needle = selectedText.trim();
-  if (!needle) return { ok: false, reason: "empty" };
+  const pieces = splitAndTrimRanges(source, ranges);
+  if (!pieces.length) return { ok: false, reason: "empty" };
 
-  const first = source.indexOf(needle);
-  if (first === -1) return { ok: false, reason: "not_found" };
-  const second = source.indexOf(needle, first + needle.length);
-  if (second !== -1) return { ok: false, reason: "ambiguous" };
+  for (let i = 0; i < pieces.length; i++) {
+    const { start, end } = pieces[i];
+    if (start < 0 || end > source.length || start >= end) return { ok: false, reason: "not_found" };
+    if (i > 0 && start < pieces[i - 1].end) return { ok: false, reason: "not_found" };
+    if (source.slice(start, end).includes("=")) return { ok: false, reason: "not_found" };
+  }
 
-  const wrapped = wrapWithHighlightMarkup(needle, color);
-  const next = source.slice(0, first) + wrapped + source.slice(first + needle.length);
+  let next = source;
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const { start, end } = pieces[i];
+    const wrapped = wrapWithHighlightMarkup(next.slice(start, end), color);
+    next = next.slice(0, start) + wrapped + next.slice(end);
+  }
   return { ok: true, next };
 }
 
-/**
- * 去掉源中唯一的一处后批/原笔标记，保留纯文本。
- */
-export function removeHighlightMarkupInSource(
+/** 按内文区间拆掉包裹它的 `==` / `==r|g|b:` 标记 */
+export function removeHighlightMarkupAtRange(
   source: string,
-  selectedText: string,
-  color: PostHighlightColor | null
+  inner: SourceRange,
+  color: PostHighlightColor | null,
 ): ApplyHighlightResult {
-  const needle = selectedText.trim();
-  if (!needle) return { ok: false, reason: "empty" };
-
-  const wrapped = wrapWithHighlightMarkup(needle, color);
-  const first = source.indexOf(wrapped);
-  if (first === -1) return { ok: false, reason: "not_found" };
-  const second = source.indexOf(wrapped, first + wrapped.length);
-  if (second !== -1) return { ok: false, reason: "ambiguous" };
-
-  const next = source.slice(0, first) + needle + source.slice(first + wrapped.length);
+  const markup = expandToHighlightMarkup(source, inner, color);
+  if (!markup) return { ok: false, reason: "not_found" };
+  const text = source.slice(inner.start, inner.end);
+  if (!text.trim()) return { ok: false, reason: "empty" };
+  const next = source.slice(0, markup.start) + text + source.slice(markup.end);
   return { ok: true, next };
+}
+
+function splitAndTrimRanges(source: string, ranges: SourceRange[]): SourceRange[] {
+  const pieces: SourceRange[] = [];
+  const ordered = [...ranges].sort((a, b) => a.start - b.start);
+  for (const range of ordered) {
+    let i = range.start;
+    while (i < range.end) {
+      if (source[i] === "\n" || source[i] === "\r") {
+        i += 1;
+        continue;
+      }
+      let j = i + 1;
+      while (j < range.end && source[j] !== "\n" && source[j] !== "\r") j += 1;
+      const trimmed = trimRange(source, { start: i, end: j });
+      if (trimmed.end > trimmed.start) pieces.push(trimmed);
+      i = j;
+    }
+  }
+  return pieces;
+}
+
+function trimRange(source: string, range: SourceRange): SourceRange {
+  let { start, end } = range;
+  while (start < end && /\s/.test(source[start])) start += 1;
+  while (end > start && /\s/.test(source[end - 1])) end -= 1;
+  return { start, end };
+}
+
+function expandToHighlightMarkup(
+  source: string,
+  inner: SourceRange,
+  color: PostHighlightColor | null,
+): SourceRange | null {
+  if (inner.start < 0 || inner.end > source.length || inner.start >= inner.end) return null;
+  if (source.slice(inner.end, inner.end + 2) !== "==") return null;
+
+  const prefix = color ? `==${color}:` : "==";
+  const start = inner.start - prefix.length;
+  if (start < 0 || source.slice(start, inner.start) !== prefix) return null;
+  // 原笔黄不要误吃后批 `==r:`：前缀必须正好是 `==`
+  if (!color && /==[rgb]:$/.test(source.slice(Math.max(0, inner.start - 4), inner.start))) return null;
+  return { start, end: inner.end + 2 };
 }

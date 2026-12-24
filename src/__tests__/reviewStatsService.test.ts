@@ -224,7 +224,7 @@ describe("月本打卡 computeMonthCheckin", () => {
     expect(row.completionRate).toBeCloseTo(2 / 8);
   });
 
-  it("有周期：起始前的月份不上榜；无 until 也不回溯", () => {
+  it("有周期：起始前的月份没做不上榜；无 until 也不回溯", () => {
     const p = proj({
       id: 4,
       title: "健身",
@@ -261,6 +261,49 @@ describe("月本打卡 computeMonthCheckin", () => {
     // 11-01 ~ 11-14 未开始：淡圈占位；11-15 起每天计划
     expect(novResult.rows[0].cells[0]).toBe("blank");
     expect(novResult.rows[0].cells[14]).toBe("miss");
+  });
+
+  it("有周期：起始前做了仍涂上，该月也上榜；次数不进应到", () => {
+    const p = proj({
+      id: 5,
+      title: "健身",
+      description: '{"start":"2026-11-15","freq":"daily"}',
+    });
+    const activities = [act({ id: 40, projectId: 5, status: "done" })];
+    const todos = [todo({ id: ts("2026-11-10"), activityId: 40, status: "done" })];
+    const nov: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-11-01"),
+      endDate: localIsoToTs("2026-11-30") + DAY_MS - 1,
+    };
+    const result = computeMonthCheckin({
+      activities,
+      todos,
+      projects: [p],
+      range: nov,
+      todayIso: TODAY,
+    });
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].cells[9]).toBe("done"); // 11-10 在 start 前
+    expect(result.rows[0].doneCount).toBe(0);
+    expect(result.rows[0].expectedCount).toBe(16); // 11-15..11-30
+
+    const oct: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-10-01"),
+      endDate: localIsoToTs("2026-10-31") + DAY_MS - 1,
+    };
+    const octActs = [act({ id: 41, projectId: 5, status: "done" })];
+    const octTodos = [todo({ id: ts("2026-10-20"), activityId: 41, status: "done" })];
+    const octResult = computeMonthCheckin({
+      activities: octActs,
+      todos: octTodos,
+      projects: [p],
+      range: oct,
+      todayIso: TODAY,
+    });
+    expect(octResult.rows).toHaveLength(1);
+    expect(octResult.rows[0].cells[19]).toBe("done"); // 10-20
   });
 
   it("无周期：本月有 done 才上榜；空文件夹不上", () => {
@@ -320,5 +363,21 @@ describe("长线 computeProjectYearDots", () => {
     expect(dots.find((d) => d.iso === "2026-11-23")?.done).toBe(true);
     expect(dots.find((d) => d.iso === "2026-11-24")?.done).toBe(false);
     expect(dots.find((d) => d.iso === "2026-11-25")?.done).toBe(true);
+  });
+
+  it("起始前的完成日也画进长线", () => {
+    const p = proj({ id: 6, title: "健身", description: '{"start":"2026-11-15","freq":"daily"}' });
+    const activities = [act({ id: 50, projectId: 6, status: "done" })];
+    const todos = [todo({ id: ts("2026-11-10"), activityId: 50, status: "done" })];
+    const dots = computeProjectYearDots({
+      activities,
+      todos,
+      project: p,
+      todayIso: TODAY,
+    });
+    expect(dots[0]?.iso).toBe("2026-11-10");
+    expect(dots[0]?.done).toBe(true);
+    expect(dots.find((d) => d.iso === "2026-11-14")?.done).toBe(false);
+    expect(dots[dots.length - 1]?.iso).toBe(TODAY);
   });
 });

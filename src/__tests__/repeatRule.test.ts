@@ -21,7 +21,7 @@ describe("parseRepeatRule 鸭子类型", () => {
   it("空/非 JSON/数组 → null（普通文件夹）", () => {
     expect(parseRepeatRule(undefined)).toBeNull();
     expect(parseRepeatRule("")).toBeNull();
-    expect(parseRepeatRule("随便写的散文")).toBeNull();
+    expect(parseRepeatRule("not-json")).toBeNull();
     expect(parseRepeatRule("[1,2]")).toBeNull();
     expect(parseRepeatRule("{}")).toBeNull();
   });
@@ -137,6 +137,12 @@ describe("buildRepeatRuleJson", () => {
     const json = buildRepeatRuleJson({ start: "2026-11-01", freq: "daily", auto: false });
     expect(json).toBe('{"start":"2026-11-01","freq":"daily","auto":false}');
     expect(parseRepeatRule(json)?.auto).toBe(false);
+  });
+
+  it("color / colorLock 往返保留", () => {
+    const json = buildRepeatRuleJson({ start: "2026-11-01", freq: "daily", color: "#112233", colorLock: true });
+    expect(json).toBe('{"start":"2026-11-01","freq":"daily","color":"#112233","colorLock":true}');
+    expect(parseRepeatRule(json)).toEqual({ start: "2026-11-01", freq: "daily", color: "#112233", colorLock: true });
   });
 });
 
@@ -346,7 +352,7 @@ describe("collectDueRepeatInstances", () => {
     const projects = [
       mkProject(1, dailyJson, true), // 已删
       mkProject(2, undefined), // 无 description
-      mkProject(3, "散文描述"), // 非 JSON
+      mkProject(3, '{"color":"#eeeeee"}'), // 仅项目色，无周期
       mkProject(4, '{"start":"2026-12-01","freq":"daily"}'), // 明天才开始
       mkProject(5, '{"start":"2026-11-30","freq":"daily","until":"2026-11-29"}'), // until 早于 start，永不命中
     ];

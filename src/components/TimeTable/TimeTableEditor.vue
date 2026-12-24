@@ -272,7 +272,6 @@ const canAddBlock = computed(() => {
   max-height: min(60vh, 400px);
   min-height: 0;
   overflow: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
 .compact-table {

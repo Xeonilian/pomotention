@@ -157,7 +157,6 @@ function toggleView() {
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
-  -webkit-overflow-scrolling: touch;
   gap: 4px;
 }
 .life-day-sheet--mobile .life-day-sheet__cell {

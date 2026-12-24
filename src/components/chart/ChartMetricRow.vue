@@ -146,7 +146,7 @@ const chartConfig = computed(() => {
     metrics = [];
   }
 
-  // 全 0 时 bar 会缩成看不见：轴至少撑到 1，与有折线占位的行一致
+  // 空图也给轴一个上限，避免 ECharts 在全 null 时把刻度撑乱
   const yAxisBase = {
     type: "value" as const,
     min: 0,

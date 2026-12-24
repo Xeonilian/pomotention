@@ -1838,7 +1838,6 @@ const { startResize: startRightResize } = useResize(
 /* 移动端横屏兜底：中间栏可滚，避免 planner+task 仍偶发裁切时无法到达任务区 */
 .middle.middle--landscape-fallback {
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
 .middle-alone {

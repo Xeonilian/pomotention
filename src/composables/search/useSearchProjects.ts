@@ -3,7 +3,9 @@ import { storeToRefs } from "pinia";
 import { useNotification } from "naive-ui";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useDataStore } from "@/stores/useDataStore";
+import { useTagStore } from "@/stores/useTagStore";
 import { useSearchUiStore } from "@/stores/useSearchUiStore";
+import { descriptionAfterTagColor } from "@/services/project/projectColor";
 import type { Project } from "@/core/types/Project";
 import type { ActivityRow } from "@/composables/search/useSearchFilter";
 import { gatherUnassignedBySmartTags } from "@/services/project/smartGather";
@@ -62,6 +64,7 @@ function monthKeyFromTs(ts?: number): string {
 export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
   const projectStore = useProjectStore();
   const dataStore = useDataStore();
+  const tagStore = useTagStore();
   const searchUiStore = useSearchUiStore();
   const { allProjects } = storeToRefs(projectStore);
   const { filterTagIds } = storeToRefs(searchUiStore);
@@ -380,6 +383,9 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
         }
       }
       projectStore.updateProjectById(projectId, { tagId });
+      const bound = projectStore.projectById.get(projectId);
+      const painted = descriptionAfterTagColor(bound?.description, tagStore.getTag(tagId));
+      if (painted != null) projectStore.updateProjectById(projectId, { description: painted });
       const n = runSmartGatherOnce();
       const next = new Set(expandedIds.value);
       next.add(projectId);
