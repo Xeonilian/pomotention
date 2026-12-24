@@ -146,6 +146,8 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onUnmounted } from "vue";
 import { useTagStore, type TagWithCount } from "@/stores/useTagStore";
+import { useProjectStore } from "@/stores/useProjectStore";
+import { applyTagColorToUnlockedProjects } from "@/services/project/projectColor";
 import { useDialog, type InputInst } from "naive-ui";
 import {
   TagSearch20Filled,
@@ -168,6 +170,7 @@ import { TAG_IDS_HIDDEN_IN_TAG_RENDERER } from "@/core/constants";
 // 初始化
 // ================================================================
 const tagStore = useTagStore();
+const projectStore = useProjectStore();
 const dialog = useDialog();
 const HIDDEN_SYSTEM_TAG_IDS = new Set(TAG_IDS_HIDDEN_IN_TAG_RENDERER);
 
@@ -452,6 +455,10 @@ function onColorUpdate(tagId: number, target: "fg" | "bg", color: string): void 
   } else {
     tagStore.updateTagById(tagId, { color });
   }
+  const tag = tagStore.getTag(tagId);
+  applyTagColorToUnlockedProjects(projectStore.allProjects, tagId, tag, (id, description) => {
+    projectStore.updateProjectById(id, { description });
+  });
 }
 
 /**

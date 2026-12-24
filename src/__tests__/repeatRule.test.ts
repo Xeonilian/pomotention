@@ -138,6 +138,12 @@ describe("buildRepeatRuleJson", () => {
     expect(json).toBe('{"start":"2026-11-01","freq":"daily","auto":false}');
     expect(parseRepeatRule(json)?.auto).toBe(false);
   });
+
+  it("color / colorLock 往返保留", () => {
+    const json = buildRepeatRuleJson({ start: "2026-11-01", freq: "daily", color: "#112233", colorLock: true });
+    expect(json).toBe('{"start":"2026-11-01","freq":"daily","color":"#112233","colorLock":true}');
+    expect(parseRepeatRule(json)).toEqual({ start: "2026-11-01", freq: "daily", color: "#112233", colorLock: true });
+  });
 });
 
 describe("isRepeatOpen", () => {

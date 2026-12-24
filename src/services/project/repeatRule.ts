@@ -38,6 +38,10 @@ export interface RepeatRule {
   time?: string;
   /** Schedule：地点 */
   location?: string;
+  /** 项目色 CSS；打卡圈与弹窗色圈共用 */
+  color?: string;
+  /** 用户手选过项目色；标签改默认色时不覆盖 */
+  colorLock?: boolean;
 }
 
 /** 周一…周日全选（daily 表单缺省勾选） */
@@ -83,6 +87,8 @@ export function parseRepeatRule(description?: string | null): RepeatRule | null 
   if (typeof o.durationMin === "string" && o.durationMin.trim()) rule.durationMin = o.durationMin.trim();
   if (typeof o.time === "string" && /^\d{1,2}:\d{2}$/.test(o.time.trim())) rule.time = o.time.trim();
   if (typeof o.location === "string" && o.location.trim()) rule.location = o.location.trim();
+  if (typeof o.color === "string" && o.color.trim()) rule.color = o.color.trim();
+  if (o.colorLock === true) rule.colorLock = true;
   return rule;
 }
 
@@ -123,6 +129,8 @@ export function buildRepeatRuleJson(rule: RepeatRule): string {
   } else if (rule.estPomoI && /^[1-5]$/.test(rule.estPomoI)) {
     out.estPomoI = rule.estPomoI;
   }
+  if (rule.color) out.color = rule.color;
+  if (rule.colorLock) out.colorLock = true;
   return JSON.stringify(out);
 }
 

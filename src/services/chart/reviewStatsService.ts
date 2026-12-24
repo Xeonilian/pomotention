@@ -12,6 +12,7 @@ import { getDateKey } from "@/core/utils";
 import { getActivityPrimaryDueMs } from "@/core/activityQuadrant";
 import { collectPomodoroData, collectTaskRecordData } from "./chartDataService";
 import { parseRepeatRule, isRepeatDueOn, addDaysIso, type RepeatFreq } from "@/services/project/repeatRule";
+import { projectDotColor } from "@/services/project/projectColor";
 
 export interface ReviewOverview {
   /** 完成数 / 分母（未删非 cancelled，主到期入窗） */
@@ -53,6 +54,8 @@ export interface MonthCheckinRow {
   kind: "cyclic" | "plain";
   freq?: RepeatFreq;
   tagId?: number;
+  /** 项目色；没有则图表画空圈 */
+  color?: string;
   /** 周期起始日；此前格子为占位 */
   startIso?: string;
   /** 周期结束日；此后格子为占位 */
@@ -315,6 +318,7 @@ export function computeMonthCheckin(input: {
         kind: "cyclic",
         freq: rule.freq,
         tagId: p.tagId,
+        color: projectDotColor(p.description) ?? undefined,
         startIso: rule.start,
         untilIso: rule.until,
         cells,
@@ -336,6 +340,7 @@ export function computeMonthCheckin(input: {
       title: p.title,
       kind: "plain",
       tagId: p.tagId,
+      color: projectDotColor(p.description) ?? undefined,
       cells,
       doneCount,
       expectedCount: 0,

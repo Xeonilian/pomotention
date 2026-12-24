@@ -91,10 +91,8 @@ import { computed, nextTick, ref } from "vue";
 import { NCheckbox, NTag } from "naive-ui";
 import type { CheckinCell, MonthCheckinRow } from "@/services/chart/reviewStatsService";
 import type { RepeatFreq } from "@/services/project/repeatRule";
-import { useTagStore } from "@/stores/useTagStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useDevice } from "@/composables/platform/useDevice";
-import { tagToDotColorCss } from "@/services/chart/tagDotPalette";
 
 const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -136,7 +134,6 @@ const emit = defineEmits<{
   until: [projectId: number, iso: string];
 }>();
 
-const tagStore = useTagStore();
 const projectStore = useProjectStore();
 const { isMobile } = useDevice();
 const editingUntilId = ref<number | null>(null);
@@ -210,13 +207,13 @@ function freqLetter(row: MonthCheckinRow): string {
   return FREQ_LETTER[row.freq] ?? "";
 }
 
-function colorFor(row: MonthCheckinRow): string {
-  if (row.tagId == null) return tagToDotColorCss(null);
-  return tagToDotColorCss(tagStore.getTag(row.tagId));
-}
-
 function dotStyle(row: MonthCheckinRow, cell: CheckinCell) {
-  const c = colorFor(row);
+  const c = row.color;
+  // 没项目色：空圈；已做仍用灰实心，免得完成日看不出来
+  if (!c) {
+    if (cell === "done") return { backgroundColor: "var(--color-background-dark)", borderColor: "var(--color-background-dark)" };
+    return undefined;
+  }
   if (cell === "done") return { backgroundColor: c, borderColor: c };
   // 周期安排日：用完成实心同色做空心边框
   if (cell === "miss") return { backgroundColor: "transparent", borderColor: c };

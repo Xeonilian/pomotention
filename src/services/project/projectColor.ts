@@ -1,0 +1,142 @@
+// projectColor.ts — 项目色挂在 description JSON 的 color；手选后 colorLock，标签改色不覆盖
+
+import type { Project } from "@/core/types/Project";
+import { parseRepeatRule, buildRepeatRuleJson, type RepeatRule } from "@/services/project/repeatRule";
+
+export type ProjectPaint = {
+  color?: string;
+  /** 用户在弹窗手选过 */
+  colorLock?: boolean;
+};
+
+function asObject(description?: string | null): Record<string, unknown> | null {
+  if (!description) return null;
+  try {
+    const raw = JSON.parse(description) as unknown;
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+    return raw as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function readPaintFromObject(o: Record<string, unknown>): ProjectPaint {
+  const paint: ProjectPaint = {};
+  if (typeof o.color === "string" && o.color.trim()) paint.color = o.color.trim();
+  if (o.colorLock === true) paint.colorLock = true;
+  return paint;
+}
+
+/** 从规则 JSON 或仅含 color 的 JSON 读取项目色 */
+export function readProjectPaint(description?: string | null): ProjectPaint {
+  const o = asObject(description);
+  if (!o) return {};
+  return readPaintFromObject(o);
+}
+
+/** 仅有 color、不是周期规则的 JSON（不当散文警告） */
+export function isProjectColorOnlyDescription(description?: string | null): boolean {
+  if (parseRepeatRule(description)) return false;
+  const paint = readProjectPaint(description);
+  return paint.color != null || paint.colorLock === true;
+}
+
+function colorOnlyJson(paint: ProjectPaint): string {
+  const out: Record<string, unknown> = {};
+  if (paint.color) out.color = paint.color;
+  if (paint.colorLock) out.colorLock = true;
+  return Object.keys(out).length ? JSON.stringify(out) : "";
+}
+
+/** 写入项目色；有规则则并进规则 JSON，否则写成仅含 color 的 JSON */
+export function writeProjectPaint(description: string | null | undefined, paint: ProjectPaint): string {
+  const rule = parseRepeatRule(description);
+  if (rule) {
+    const next: RepeatRule = { ...rule };
+    if (paint.color) next.color = paint.color;
+    else delete next.color;
+    if (paint.colorLock) next.colorLock = true;
+    else delete next.colorLock;
+    return buildRepeatRuleJson(next);
+  }
+  // 非规则：只保留色，避免把散文悄悄改成半残 JSON 以外的结构
+  return colorOnlyJson(paint);
+}
+
+/** 删周期规则时留下颜色 */
+export function stripRepeatRuleKeepPaint(description?: string | null): string {
+  return colorOnlyJson(readProjectPaint(description));
+}
+
+/** 把已有 description 上的色并进即将写出的规则 */
+function mergePaintIntoRule(rule: RepeatRule, description?: string | null): RepeatRule {
+  const paint = readProjectPaint(description);
+  const next: RepeatRule = { ...rule };
+  if (paint.color) next.color = paint.color;
+  if (paint.colorLock) next.colorLock = true;
+  return next;
+}
+
+/** 写规则 JSON 时带上已有项目色，避免改规则把色冲掉 */
+export function buildRepeatRuleJsonKeepPaint(rule: RepeatRule, description?: string | null): string {
+  return buildRepeatRuleJson(mergePaintIntoRule(rule, description));
+}
+
+/** 标签默认色：与旧打卡圈同一口径，先底色再字色 */
+export function tagDefaultProjectColor(tag?: { color?: string; backgroundColor?: string } | null): string | null {
+  if (!tag) return null;
+  const bg = tag.backgroundColor?.trim();
+  if (bg) return bg;
+  const fg = tag.color?.trim();
+  if (fg) return fg;
+  return null;
+}
+
+/**
+ * 未锁定时，用标签色覆盖项目色。
+ * 返回新 description；无需改则 null。
+ */
+export function descriptionAfterTagColor(
+  description: string | null | undefined,
+  tag: { color?: string; backgroundColor?: string } | null | undefined,
+): string | null {
+  const paint = readProjectPaint(description);
+  if (paint.colorLock) return null;
+  const nextColor = tagDefaultProjectColor(tag);
+  if (!nextColor) return null;
+  if (paint.color === nextColor && !paint.colorLock) return null;
+  return writeProjectPaint(description, { color: nextColor });
+}
+
+/** 展示用：先项目色；没有则空（图表画空圈） */
+export function projectDotColor(description?: string | null): string | null {
+  return readProjectPaint(description).color ?? null;
+}
+
+export function applyTagColorToUnlockedProjects(
+  projects: Project[],
+  tagId: number,
+  tag: { color?: string; backgroundColor?: string } | null | undefined,
+  update: (id: number, description: string) => void,
+): void {
+  for (const p of projects) {
+    if (p.deleted || p.tagId !== tagId) continue;
+    const next = descriptionAfterTagColor(p.description, tag);
+    if (next != null) update(p.id, next);
+  }
+}
+
+type TagPaint = { color?: string; backgroundColor?: string };
+
+/** 已绑标签且未手选：按标签色补写项目色 */
+export function backfillUnlockedProjectColors(
+  projects: Project[],
+  getTag: (tagId: number) => TagPaint | null | undefined,
+  update: (id: number, description: string) => void,
+): void {
+  for (const p of projects) {
+    if (p.deleted || p.tagId == null) continue;
+    const next = descriptionAfterTagColor(p.description, getTag(p.tagId));
+    if (next != null) update(p.id, next);
+  }
+}

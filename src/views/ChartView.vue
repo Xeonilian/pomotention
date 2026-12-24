@@ -206,8 +206,8 @@ import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { getDateKey } from "@/core/utils";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
-import { useSettingStore } from "@/stores/useSettingStore";
 import { useTagStore } from "@/stores/useTagStore";
+import { useSettingStore } from "@/stores/useSettingStore";
 import { computeProjectYearDots, type MonthCheckinResult } from "@/services/chart/reviewStatsService";
 import { useMonthCheckinCache } from "@/composables/chart/useMonthCheckinCache";
 import { useDevice } from "@/composables/platform/useDevice";
@@ -215,8 +215,8 @@ import { buildMonthLifeChartSeries } from "@/services/chart/monthLifeChartSeries
 import { buildMonthInterruptChartSeries } from "@/services/chart/monthInterruptChartSeries";
 import { buildMonthMetricDetailTable, type ChartMetricDetailKind } from "@/services/chart/monthMetricDetailRows";
 import { buildProjectMonthActivityDetail } from "@/services/chart/projectMonthActivityDetail";
-import { tagToDotColorCss } from "@/services/chart/tagDotPalette";
-import { buildRepeatRuleJson, localIsoToTs, parseRepeatRule, todayLocalIso } from "@/services/project/repeatRule";
+import { localIsoToTs, parseRepeatRule, todayLocalIso } from "@/services/project/repeatRule";
+import { backfillUnlockedProjectColors, buildRepeatRuleJsonKeepPaint, projectDotColor } from "@/services/project/projectColor";
 import { METRICS, METRIC_DEFINITIONS } from "@/core/types/Metrics";
 import ChartMetricRow from "@/components/chart/ChartMetricRow.vue";
 import type { CustomMetricSeries } from "@/components/chart/ChartMetricRow.vue";
@@ -495,6 +495,20 @@ const activitySeries = computed<CustomMetricSeries[]>(() => [
  */
 const { checkin } = useMonthCheckinCache(monthOffset);
 
+/** 已绑标签且未手选：补写项目色；打卡缓存只读结果 */
+watch(
+  () => [dataStore.isDataLoaded, projectStore.allProjects, tagStore.allTags] as const,
+  () => {
+    if (!dataStore.isDataLoaded) return;
+    backfillUnlockedProjectColors(
+      projectStore.allProjects,
+      (tagId) => tagStore.getTag(tagId),
+      (id, description) => projectStore.updateProjectById(id, { description }),
+    );
+  },
+  { deep: true, immediate: true },
+);
+
 /** 切月后若选中项目当月未上榜（无周期 0 次），仍保留一行以便选中态 */
 const checkinRows = computed(() => {
   const rows = checkin.value?.rows ?? emptyCheckinRows;
@@ -516,6 +530,7 @@ const checkinRows = computed(() => {
     kind: rule ? "cyclic" : "plain",
     freq: rule?.freq,
     tagId: project.tagId,
+    color: projectDotColor(project.description) ?? undefined,
     startIso: rule?.start,
     untilIso: rule?.until,
     cells: dayIsos.map(() => "blank" as const),
@@ -541,7 +556,7 @@ function onProjectDone(projectId: number) {
   if (rule) {
     rule.until = today;
     rule.auto = false;
-    projectStore.updateProjectById(p.id, { status: "done", description: buildRepeatRuleJson(rule) });
+    projectStore.updateProjectById(p.id, { status: "done", description: buildRepeatRuleJsonKeepPaint(rule, p.description) });
     return;
   }
   projectStore.updateProjectById(p.id, { status: "done", dueDate: localIsoToTs(today) });
@@ -554,7 +569,7 @@ function onProjectUntil(projectId: number, iso: string) {
   const rule = parseRepeatRule(p.description);
   if (!rule) return;
   rule.until = iso;
-  projectStore.updateProjectById(p.id, { description: buildRepeatRuleJson(rule) });
+  projectStore.updateProjectById(p.id, { description: buildRepeatRuleJsonKeepPaint(rule, p.description) });
 }
 
 /** 年点阵不随切月变，单独算，避免选中项目时切月重扫全程 */
@@ -579,8 +594,7 @@ const selectedLong = computed(() => {
   const project = projectStore.allProjects.find((p) => p.id === id);
   if (!project) return null;
   const row = checkin.value?.rows.find((r) => r.projectId === id);
-  const tag = project.tagId != null ? tagStore.getTag(project.tagId) : undefined;
-  const color = tagToDotColorCss(tag);
+  const color = projectDotColor(project.description) ?? "var(--color-background-dark)";
   const rule = parseRepeatRule(project.description);
   const freq = rule?.freq;
   const showYearDots = freq !== "monthly" && freq !== "yearly";

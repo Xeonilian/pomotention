@@ -69,7 +69,14 @@
             </template>
           </n-button>
         </span>
-        <n-ellipsis class="panel-title" :tooltip="false">{{ targetProject.title }}</n-ellipsis>
+        <span class="panel-title-wrap">
+          <ProjectColorDot
+            :color="projectPaintColor"
+            :letter="projectFreqLetter"
+            @pick="onProjectColorPick"
+          />
+          <n-ellipsis class="panel-title" :tooltip="false">{{ targetProject.title }}</n-ellipsis>
+        </span>
         <n-space class="panel-title-actions" :size="8" :wrap="false">
           <n-button
             v-if="showTagStripToggle"
@@ -247,7 +254,6 @@ import { useProjectStore } from "@/stores/useProjectStore";
 import { useTagStore } from "@/stores/useTagStore";
 import {
   ALL_WEEKDAYS,
-  buildRepeatRuleJson,
   localIsoToTs,
   hasRepeatInstanceOn,
   nextRepeatDueForDisplay,
@@ -258,10 +264,20 @@ import {
   type RepeatKind,
   type RepeatRule,
 } from "@/services/project/repeatRule";
+import {
+  buildRepeatRuleJsonKeepPaint,
+  descriptionAfterTagColor,
+  isProjectColorOnlyDescription,
+  stripRepeatRuleKeepPaint,
+  readProjectPaint,
+  writeProjectPaint,
+  projectDotColor,
+} from "@/services/project/projectColor";
 import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
 import ProjectSelector from "@/components/Project/ProjectSelector.vue";
 import TagPickerPopover from "@/components/TagSystem/TagPickerPopover.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
+import ProjectColorDot from "@/components/Project/ProjectColorDot.vue";
 
 const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -359,6 +375,8 @@ function bindSmartTag(tagId: number) {
     }
   }
   projectStore.updateProjectById(p.id, { tagId });
+  const painted = descriptionAfterTagColor(p.description, tagStore.getTag(tagId));
+  if (painted != null) projectStore.updateProjectById(p.id, { description: painted });
   // 当前 Activity 也带上该 tag（若尚未有）
   if (props.activityId != null) {
     const act = dataStore.activityById.get(props.activityId);
@@ -416,7 +434,7 @@ function onDoneChange(checked: boolean) {
   if (rule) {
     rule.until = today;
     rule.auto = false;
-    const json = buildRepeatRuleJson(rule);
+    const json = buildRepeatRuleJsonKeepPaint(rule, p.description);
     projectStore.updateProjectById(p.id, { status: "done", description: json });
     // 同步只读表单展示
     untilIso.value = today;
@@ -483,10 +501,33 @@ const location = ref("");
 
 const currentRule = computed(() => parseRepeatRule(targetProject.value?.description));
 const hasRule = computed(() => currentRule.value != null);
-/** description 有内容但不是规则 JSON：任何改动会整段覆盖，先警告 */
+const FREQ_LETTER: Record<RepeatFreq, string> = { daily: "D", weekly: "W", monthly: "M", yearly: "Y" };
+const projectPaintColor = computed(() => projectDotColor(targetProject.value?.description));
+const projectFreqLetter = computed(() => {
+  const freq = currentRule.value?.freq;
+  return freq ? FREQ_LETTER[freq] : "";
+});
+
+function onProjectColorPick(color: string) {
+  const p = targetProject.value;
+  if (!p) return;
+  const next = writeProjectPaint(p.description, { color, colorLock: true });
+  if (next === (p.description ?? "")) return;
+  projectStore.updateProjectById(p.id, { description: next });
+}
+
+/** 打开面板时：已绑标签且未手选，按标签色补写一次 */
+function backfillPaintFromTag() {
+  const p = targetProject.value;
+  if (!p || p.tagId == null) return;
+  if (readProjectPaint(p.description).colorLock) return;
+  const next = descriptionAfterTagColor(p.description, tagStore.getTag(p.tagId));
+  if (next != null) projectStore.updateProjectById(p.id, { description: next });
+}
+/** description 有内容但不是规则 JSON：任何改动会整段覆盖，先警告；仅含项目色的 JSON 除外 */
 const proseOverwriteWarning = computed(() => {
   const desc = targetProject.value?.description;
-  return !!desc && currentRule.value == null;
+  return !!desc && currentRule.value == null && !isProjectColorOnlyDescription(desc);
 });
 
 const freqUnitEn = computed(() => FREQ_OPTIONS.find((o) => o.value === freq.value)?.label ?? "day");
@@ -583,7 +624,7 @@ function commitDraft() {
   if (!parseRepeatRule(p.description)) return;
   if (ruleName.value.trim()) rule.name = ruleName.value.trim();
   if (!autoEnabled.value) rule.auto = false;
-  const json = buildRepeatRuleJson(rule);
+  const json = buildRepeatRuleJsonKeepPaint(rule, p.description);
   if (json === lastSyncedJson.value) return;
   projectStore.updateProjectById(p.id, { description: json });
   lastSyncedJson.value = json;
@@ -614,13 +655,16 @@ function initDraft() {
   startTime.value = rule?.time ?? "";
   location.value = rule?.location ?? "";
   // 基准 JSON：自动保存只写真变化
-  lastSyncedJson.value = rule ? buildRepeatRuleJson(rule) : null;
+  lastSyncedJson.value = rule ? buildRepeatRuleJsonKeepPaint(rule, targetProject.value?.description) : null;
 }
 
 // 换目标 P 才重置草稿；同 P 的 description 变化多半是自己保存，不冲掉输入
 watch(
   () => targetProject.value?.id,
-  () => initDraft(),
+  () => {
+    initDraft();
+    backfillPaintFromTag();
+  },
   { immediate: true },
 );
 
@@ -638,7 +682,7 @@ function deleteRule() {
   const p = targetProject.value;
   if (!p || p.status === "done") return;
   if (!parseRepeatRule(p.description)) return;
-  projectStore.updateProjectById(p.id, { description: "" });
+  projectStore.updateProjectById(p.id, { description: stripRepeatRuleKeepPaint(p.description) });
   lastSyncedJson.value = null;
   initDraft();
 }
@@ -650,7 +694,7 @@ function addRule() {
   initDraft(); // 防残留：上一轮删掉的旧字段值不带进新规则
   const rule = draftRule.value;
   if (!rule) return;
-  const json = buildRepeatRuleJson(rule);
+  const json = buildRepeatRuleJsonKeepPaint(rule, p.description);
   projectStore.updateProjectById(p.id, { description: json });
   lastSyncedJson.value = json;
   ensureRepeatActivities();
@@ -718,6 +762,14 @@ const showTagStripToggle = computed(() => props.activityId != null);
   z-index: 2;
 }
 
+.panel-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 108px);
+  min-width: 0;
+}
+
 .panel-title-smart-tag {
   position: absolute;
   left: 0;
@@ -752,7 +804,7 @@ const showTagStripToggle = computed(() => props.activityId != null);
 }
 
 .panel-title {
-  max-width: calc(100% - 108px);
+  min-width: 0;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.3;
