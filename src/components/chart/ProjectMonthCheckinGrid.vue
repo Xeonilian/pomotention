@@ -484,12 +484,9 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 }
 
 .checkin-dot.is-off,
-.checkin-dot.is-blank {
-  border-color: var(--color-background-dark-dark);
-  background: transparent;
-}
-
+.checkin-dot.is-blank,
 .checkin-dot.is-miss {
+  border-color: var(--color-background-dark-dark);
   background: transparent;
 }
 

@@ -400,7 +400,7 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   padding-top: calc(25px * var(--hm-scale, 1));
   padding-left: calc(4px * var(--hm-scale, 1));
   flex: 0 0 auto;
-  font-size: calc(11px * var(--hm-scale, 1));
+  font-size: calc(14px * var(--hm-scale, 1));
 }
 
 .custom-legend.is-horizontal {
@@ -416,8 +416,8 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 }
 
 .legend-item {
-  width: calc(12px * var(--hm-scale, 1));
-  height: calc(12px * var(--hm-scale, 1));
+  width: calc(14px * var(--hm-scale, 1));
+  height: calc(14px * var(--hm-scale, 1));
   border-radius: 2px;
   border: 1px solid rgba(27, 31, 35, 0.06);
 }

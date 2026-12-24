@@ -46,9 +46,9 @@
 
       <div v-if="showP || showL || showTrends" class="month-board">
         <div v-if="showP" class="col col-projects" v-memo="[checkin, selectedProjectId, previewActivityId]">
-          <!-- 手机进入单项目细节后只留 LongView，按 X 再回到列表 -->
+          <!-- 进入单项目细节后只留 LongView，按 X 再回到列表 -->
           <ProjectMonthCheckinGrid
-            v-if="!(isMobile && selectedProjectId != null)"
+            v-if="selectedProjectId == null"
             :day-isos="checkin?.dayIsos ?? emptyDayIsos"
             :rows="checkinRows"
             :selected-id="selectedProjectId"
@@ -65,8 +65,6 @@
             :tag-id="selectedLong.tagId"
             :start-iso="selectedLong.startIso"
             :until-iso="selectedLong.untilIso"
-            :month-start-iso="monthStartIso"
-            :month-end-iso="monthEndIso"
             :freq="selectedLong.freq"
             :month-done-count="selectedLong.monthDoneCount"
             :expected-count="selectedLong.expectedCount"
@@ -203,7 +201,6 @@ import { ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
-import { getDateKey } from "@/core/utils";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useTagStore } from "@/stores/useTagStore";
@@ -355,10 +352,6 @@ const heatmapMonth = computed(() => {
   const { start } = getDateRangeBounds(monthRange.value);
   return new Date(start).getMonth();
 });
-
-/** 当前选中月起止，年点阵当月未做用灰实心；切月只换标记 */
-const monthStartIso = computed(() => getDateKey(getDateRangeBounds(monthRange.value).start));
-const monthEndIso = computed(() => getDateKey(getDateRangeBounds(monthRange.value).end));
 
 function shiftMonth(delta: number) {
   const next = monthOffset.value + delta;
@@ -521,7 +514,7 @@ const checkinRows = computed(() => {
   const rule = parseRepeatRule(project.description);
   const monthStart = dayIsos[0];
   const monthEnd = dayIsos[dayIsos.length - 1];
-  // 起始前 / 已过 until 的月份不硬塞选中行
+  // 窗外且本月没做：不硬塞选中行；有完成日则上面已上榜
   if (rule && monthEnd && monthEnd < rule.start) return rows;
   if (rule?.until != null && monthStart && monthStart > rule.until) return rows;
   const stub: MonthCheckinResult["rows"][number] = {
@@ -594,7 +587,7 @@ const selectedLong = computed(() => {
   const project = projectStore.allProjects.find((p) => p.id === id);
   if (!project) return null;
   const row = checkin.value?.rows.find((r) => r.projectId === id);
-  const color = projectDotColor(project.description) ?? "var(--color-background-dark)";
+  const color = projectDotColor(project.description) ?? "";
   const rule = parseRepeatRule(project.description);
   const freq = rule?.freq;
   const showYearDots = freq !== "monthly" && freq !== "yearly";

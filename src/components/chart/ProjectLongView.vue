@@ -34,7 +34,7 @@
         v-for="d in dots"
         :key="d.iso"
         class="long-dot"
-        :class="{ 'is-done': d.done, 'is-month': inSelectedMonth(d.iso), 'is-due': d.scheduled }"
+        :class="{ 'is-done': d.done, 'is-due': d.scheduled }"
         :style="dotStyle(d)"
         :title="d.iso"
       />
@@ -68,9 +68,6 @@ const props = defineProps<{
   /** 起始 ISO */
   startIso?: string;
   untilIso?: string | null;
-  /** 当前选中月起止；当月未做用灰实心 */
-  monthStartIso?: string;
-  monthEndIso?: string;
   freq?: RepeatFreq;
   /** 本月已做次数 */
   monthDoneCount: number;
@@ -106,17 +103,15 @@ const capHeight = ref<string | null>(null);
 const dotCap = computed(() => (isMobile.value ? 183 : 365));
 const dotsCapped = computed(() => props.showYearDots && props.untilIso == null && props.dots.length > dotCap.value);
 
-function inSelectedMonth(iso: string): boolean {
-  const start = props.monthStartIso;
-  const end = props.monthEndIso;
-  return start != null && end != null && iso >= start && iso <= end;
-}
-
-/** 做了实心项目色；当月未做灰实心；月外安排日未做：同色空心边框 */
+/** 与当月点阵同一套：做了实心；安排日未做同色空心；没色则空圈，已做灰实心 */
 function dotStyle(d: ProjectYearDot): Record<string, string> | undefined {
-  if (d.done) return { backgroundColor: props.color, borderColor: props.color };
-  if (inSelectedMonth(d.iso)) return undefined;
-  if (d.scheduled) return { backgroundColor: "transparent", borderColor: props.color };
+  const c = props.color;
+  if (!c) {
+    if (d.done) return { backgroundColor: "var(--color-background-dark)", borderColor: "var(--color-background-dark)" };
+    return undefined;
+  }
+  if (d.done) return { backgroundColor: c, borderColor: c };
+  if (d.scheduled) return { backgroundColor: "transparent", borderColor: c };
   return undefined;
 }
 
@@ -276,15 +271,13 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
 }
 
-.long-dot.is-done {
-  background: var(--color-blue);
-  border-color: var(--color-blue);
+/* 电脑上展开圈边线收细一点 */
+.long-view:not(.is-mobile) .long-dot {
+  border-width: 1.3px;
 }
 
-/* 当月未做：灰实心 */
-.long-dot.is-month:not(.is-done) {
-  background: var(--color-background-dark);
-  border-color: var(--color-background-dark);
+.long-dot.is-done {
+  border-style: solid;
 }
 
 .long-detail {
