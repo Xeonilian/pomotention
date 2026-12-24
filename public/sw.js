@@ -521,10 +521,17 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
-        if (await consumeCacheFirstNavFlag()) {
-          return navigateAfterManualRefresh(request);
+        try {
+          if (await consumeCacheFirstNavFlag()) {
+            return navigateAfterManualRefresh(request);
+          }
+          return navigateShellFirst(request);
+        } catch (err) {
+          console.warn("[SW] navigate failed, fallback to shell:", err);
+          const cached = await matchAppShellHtml();
+          if (cached) return cached;
+          return navigateOfflineFallbackHtml();
         }
-        return navigateShellFirst(request);
       })(),
     );
     return;

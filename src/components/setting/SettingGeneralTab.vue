@@ -393,7 +393,15 @@ async function handlePwaAppRefresh() {
         content: "即将刷新…",
         duration: 2000,
       });
-      await reloadAfterPwaAppRefresh();
+      const reloaded = await reloadAfterPwaAppRefresh();
+      if (!reloaded) {
+        notification.warning({
+          title: "请关闭后重新打开",
+          content: "新版本已下载，但此刻不宜自动刷新。请关掉应用后再打开。",
+          duration: 8000,
+          keepAliveOnHover: true,
+        });
+      }
       return;
     }
     notification.warning({

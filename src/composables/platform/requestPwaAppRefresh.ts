@@ -350,26 +350,51 @@ async function writeCacheFirstNavFlagViaCaches(): Promise<void> {
 }
 
 /**
+ * 更新后整页跳转前：确认当前页仍被 SW 控制。
+ * 无 controller 时不要跳，否则导航可能绕过 SW，掉进浏览器连接错误页。
+ */
+export async function waitForServiceWorkerController(timeoutMs = 4000): Promise<boolean> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
+  if (navigator.serviceWorker.controller) return true;
+  try {
+    await Promise.race([
+      navigator.serviceWorker.ready.then(() => undefined),
+      new Promise<void>((resolve) => {
+        window.setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } catch {
+    /* ignore */
+  }
+  return !!navigator.serviceWorker.controller;
+}
+
+/**
  * 暂存已合并进现网后再刷新页面。
  * - sw-act-reload / pwa-updating：启动屏 Updating + 更晚 Refresh，并吞掉随后 controllerchange
  * - CACHE_FIRST_NEXT_NAV：请 SW 写入一次性标记；导航一律用 index 壳（含 /settings）
+ * - 无 SW controller 时不跳转，避免掉进浏览器连接错误页
  */
-export async function reloadAfterPwaAppRefresh(): Promise<void> {
+export async function reloadAfterPwaAppRefresh(): Promise<boolean> {
+  const swOk = await askSwCacheFirstNextNav();
+  if (!swOk) {
+    try {
+      await writeCacheFirstNavFlagViaCaches();
+    } catch {
+      /* 仍尝试跳转；无 controller 则下面会拦住 */
+    }
+  }
+
+  if (!(await waitForServiceWorkerController())) {
+    return false;
+  }
+
   try {
     sessionStorage.setItem("sw-act-reload", "1");
   } catch {
     /* 隐私模式等 */
   }
   markPwaUpdating();
-
-  const swOk = await askSwCacheFirstNextNav();
-  if (!swOk) {
-    try {
-      await writeCacheFirstNavFlagViaCaches();
-    } catch {
-      /* 仍 reload；最差回落 network-first */
-    }
-  }
 
   // 保留当前路径（如 /settings），加 recover 避免卡死中间态；勿只用 href 以免异常 hash/状态
   try {
@@ -379,4 +404,5 @@ export async function reloadAfterPwaAppRefresh(): Promise<void> {
   } catch {
     window.location.reload();
   }
+  return true;
 }
