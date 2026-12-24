@@ -2,6 +2,7 @@
  * 登录成功后的会话应用、同步初始化与 Auth 订阅（供 App.vue / LoginView 共用）
  */
 import { supabase, isSupabaseEnabled } from "@/core/services/supabase";
+import { hasSupabaseAuthStorage } from "@/core/services/authService";
 import { useDataStore } from "@/stores/useDataStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useSyncStore } from "@/stores/useSyncStore";
@@ -200,11 +201,6 @@ export async function applySignedInSession(session: any, opts?: { backgroundSync
   return next;
 }
 
-function hasSupabaseAuthStorage(): boolean {
-  if (typeof localStorage === "undefined") return false;
-  return Object.keys(localStorage).some((key) => key.startsWith("sb-"));
-}
-
 /** 用户点击退出登录：先 signOut，再断会话；本机业务数据与同步游标保留 */
 export async function performIntentionalSignOut(signOutFn: () => Promise<void>): Promise<void> {
   intentionalSignOutInProgress = true;
@@ -345,7 +341,13 @@ export function subscribeAuthStateChanges(): void {
         await applySignedInSession(recovered, { backgroundSync: true });
         return;
       }
-      // 弱网误报：只断同步 UI，不清 sb-*，下次冷启动仍可从本地票恢复
+      // 弱网误报：本地 sb-* 仍在则保持已登录与进行中的同步，不清生命周期
+      if (hasSupabaseAuthStorage()) {
+        appDebugLog("⚠️ SIGNED_OUT 未恢复，但本地仍有会话，保持已登录");
+        recordAuthLifecycleEvent("signed_out_keep_local_session");
+        syncStore.isLoggedIn = true;
+        return;
+      }
       await applySignedOut("signed_out_no_session", { purgeAuthStorage: false });
     } else if (event === "INITIAL_SESSION") {
       const activeSession = session ?? (await recoverSessionFromStorage(event));

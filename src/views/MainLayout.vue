@@ -112,7 +112,7 @@
               >
                 <template #icon>
                   <n-icon>
-                    <component :is="syncStore.isSyncing ? CloudSync20Regular : Person20Regular" />
+                    <component :is="syncStore.isSyncing || syncStore.bootSyncPending ? CloudSync20Regular : Person20Regular" />
                   </n-icon>
                 </template>
               </n-button>
@@ -358,14 +358,14 @@ const pomotentionTimerRef = ref<{
 void pomotentionTimerRef;
 
 const accountLogoutBtnType = computed(() => {
-  if (syncStore.isSyncing) return "info" as const;
+  if (syncStore.isSyncing || syncStore.bootSyncPending) return "info" as const;
   if (syncStore.downloadFailed) return "warning" as const;
   if (dataStore.hasUnsyncedData) return "info" as const;
   return "default" as const;
 });
 
 const accountLogoutBtnTitle = computed(() => {
-  if (syncStore.isSyncing) return "正在同步";
+  if (syncStore.isSyncing || syncStore.bootSyncPending) return "正在同步";
   if (syncStore.downloadFailed) return "云端下载未成功";
   if (dataStore.hasUnsyncedData) return "本地有未上传数据";
   return "账号与同步";
