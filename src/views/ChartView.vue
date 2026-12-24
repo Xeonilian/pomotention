@@ -678,7 +678,7 @@ const selectedLong = computed(() => {
   width: max-content;
   max-width: 100%;
   box-sizing: border-box;
-  margin-top: 28px;
+  margin-top: 8px;
 }
 
 .month-nav {
@@ -775,8 +775,8 @@ const selectedLong = computed(() => {
   align-self: stretch;
   min-width: 0;
   width: 100%;
-  margin-top: 28px;
-  margin-bottom: 20px;
+  margin-top: 12px;
+  margin-bottom: 0px;
   box-sizing: border-box;
 }
 
@@ -946,7 +946,7 @@ const selectedLong = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
+  gap: 0;
 }
 
 /* 手机 H|L 上下叠，热图不再给右侧收支让位 */
@@ -959,11 +959,13 @@ const selectedLong = computed(() => {
   justify-content: stretch;
   width: 100%;
   max-width: 100%;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .chart-container.is-mobile .col-ledger {
   align-items: stretch;
+  margin-top: 4px;
+  margin-bottom: 4px;
 }
 
 .chart-container.is-mobile .col-projects {

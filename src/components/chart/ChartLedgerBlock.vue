@@ -322,9 +322,9 @@ watch([() => props.showEntries, isMobile], () => {
   width: 3.75rem;
   min-width: 3.75rem;
   max-width: 3.75rem;
-  height: 100px;
+  height: 120px;
   margin-left: 0;
-  margin-top: 8px;
+  margin-top: 0;
   box-sizing: border-box;
   flex: 0 0 auto;
 }
@@ -385,13 +385,14 @@ watch([() => props.showEntries, isMobile], () => {
   gap: 24px;
   flex: 0 0 auto;
   width: max-content;
-  height: 100px;
+  height: 120px;
   margin-top: 0;
 }
 
 .ledger-pie {
-  width: 100px;
-  height: 100px;
+  /* 画布大于圈，点击放大后边缘仍画得下 */
+  width: 120px;
+  height: 120px;
   flex: 0 0 auto;
   overflow: visible;
 }
@@ -516,6 +517,8 @@ watch([() => props.showEntries, isMobile], () => {
   width: auto;
   min-width: 0;
   justify-content: center;
+  /* 画布加大后收一点两圈间距，窄屏仍能并排 */
+  gap: 2px;
 }
 
 .ledger-block.is-mobile .ledger-stats {

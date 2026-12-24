@@ -26,7 +26,7 @@
           <span class="checkin-name" :title="row.title">{{ row.title }}</span>
           <span v-if="row.kind === 'cyclic'" class="checkin-plan-meta">
             <span class="checkin-freq">{{ freqLetter(row) }}</span>
-            <span class="checkin-date">{{ row.startIso ?? "" }}</span>
+            <span class="checkin-date">{{ formatMd(row.startIso) }}</span>
             <span class="checkin-date checkin-until" @click.stop>
               <input
                 v-if="editingUntilId === row.projectId"
@@ -45,7 +45,7 @@
                 title="完成日期"
                 @click="startUntilEdit(row)"
               >
-                {{ row.untilIso }}
+                {{ formatMd(row.untilIso) }}
               </button>
             </span>
             <span class="checkin-ratio">{{ row.doneCount }}/{{ row.expectedCount }}</span>
@@ -97,6 +97,12 @@ import { useDevice } from "@/composables/platform/useDevice";
 import { tagToDotColorCss } from "@/services/chart/tagDotPalette";
 
 const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 列表展示用月/日，去掉年份给标题让宽 */
+function formatMd(iso: string | null | undefined): string {
+  if (!iso || iso.length < 10) return iso ?? "";
+  return `${iso.slice(5, 7)}/${iso.slice(8, 10)}`;
+}
 
 /** daily → weekly → 其它周期 → 无周期 */
 const FREQ_ORDER: Record<RepeatFreq, number> = {
@@ -344,9 +350,10 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 .checkin-plan-meta {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: 1.1em 10ch 10ch 4.5ch 3.5ch;
+  grid-template-columns: 1.1em 5.5ch 5.5ch 4.5ch 3.5ch;
   column-gap: 4px;
   align-items: center;
+  overflow: visible;
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -373,13 +380,18 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 .checkin-until-btn,
 .checkin-until-input {
-  width: 10ch;
+  width: 5.5ch;
   padding: 0;
   border: none;
   background: transparent;
   font: inherit;
   color: inherit;
   text-align: right;
+}
+
+/* 编辑仍填完整 ISO，临时放宽以免裁切 */
+.checkin-until-input {
+  width: 10ch;
 }
 
 .checkin-until-btn {
@@ -405,6 +417,8 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   max-width: none;
   height: auto;
   aspect-ratio: 1;
+  /* 手机圈更小，边线收细一点 */
+  border-width: 1px;
 }
 
 .checkin-freq-cell {
