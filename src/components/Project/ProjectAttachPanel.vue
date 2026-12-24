@@ -239,8 +239,6 @@
       </n-form>
 
       <n-button v-if="!hasRule && !isDone" dashed block size="small" @click="addRule">+ 添加周期规则</n-button>
-
-      <n-text v-if="proseOverwriteWarning" type="warning" depth="3" style="font-size: 12px">现有描述非规则 JSON，改动后将覆盖</n-text>
     </template>
   </div>
 </template>
@@ -267,7 +265,6 @@ import {
 import {
   buildRepeatRuleJsonKeepPaint,
   descriptionAfterTagColor,
-  isProjectColorOnlyDescription,
   stripRepeatRuleKeepPaint,
   readProjectPaint,
   writeProjectPaint,
@@ -524,11 +521,6 @@ function backfillPaintFromTag() {
   const next = descriptionAfterTagColor(p.description, tagStore.getTag(p.tagId));
   if (next != null) projectStore.updateProjectById(p.id, { description: next });
 }
-/** description 有内容但不是规则 JSON：任何改动会整段覆盖，先警告；仅含项目色的 JSON 除外 */
-const proseOverwriteWarning = computed(() => {
-  const desc = targetProject.value?.description;
-  return !!desc && currentRule.value == null && !isProjectColorOnlyDescription(desc);
-});
 
 const freqUnitEn = computed(() => FREQ_OPTIONS.find((o) => o.value === freq.value)?.label ?? "day");
 

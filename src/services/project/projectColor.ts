@@ -1,4 +1,5 @@
-// projectColor.ts — 项目色挂在 description JSON 的 color；手选后 colorLock，标签改色不覆盖
+// projectColor.ts — Project.description 是结构 JSON：周期规则可带 color；无周期时也可只写 color/colorLock
+// 手选后 colorLock，标签改色不覆盖
 
 import type { Project } from "@/core/types/Project";
 import { parseRepeatRule, buildRepeatRuleJson, type RepeatRule } from "@/services/project/repeatRule";
@@ -34,7 +35,7 @@ export function readProjectPaint(description?: string | null): ProjectPaint {
   return readPaintFromObject(o);
 }
 
-/** 仅有 color、不是周期规则的 JSON（不当散文警告） */
+/** 仅有 color/colorLock、不是周期规则的 JSON（无周期但有项目色） */
 export function isProjectColorOnlyDescription(description?: string | null): boolean {
   if (parseRepeatRule(description)) return false;
   const paint = readProjectPaint(description);
@@ -59,7 +60,7 @@ export function writeProjectPaint(description: string | null | undefined, paint:
     else delete next.colorLock;
     return buildRepeatRuleJson(next);
   }
-  // 非规则：只保留色，避免把散文悄悄改成半残 JSON 以外的结构
+  // 无周期：写成仅含 color 的 JSON；清空颜色则回到空 description
   return colorOnlyJson(paint);
 }
 
