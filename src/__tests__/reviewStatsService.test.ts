@@ -5,7 +5,7 @@ import type { Todo } from "@/core/types/Todo";
 import type { Task, InterruptionRecord } from "@/core/types/Task";
 import type { Project } from "@/core/types/Project";
 import type { DateRange } from "@/core/types/ChartConfig";
-import { computeReview, computeMonthCheckin, computeProjectYearDots } from "@/services/chart/reviewStatsService";
+import { computeReview, computeMonthCheckin, computeProjectYearDots, computeProjectLongDots } from "@/services/chart/reviewStatsService";
 import { localIsoToTs } from "@/services/project/repeatRule";
 
 // 固定窗口：2026-11-23(周一) ~ 2026-11-30(周日=今天)，end 含整日
@@ -332,6 +332,143 @@ describe("月本打卡 computeMonthCheckin", () => {
     expect(result.rows[0].doneCount).toBe(2);
     expect(result.rows[0].completionRate).toBeNull();
   });
+
+  it("无周期：手填当月 progress 显示为百分比；有进度则 0 次也上榜", () => {
+    const tracked = proj({ id: 21, title: "写书", description: '{"progress":{"2026-11":40}}' });
+    const result = computeMonthCheckin({
+      activities: [],
+      todos: [],
+      projects: [tracked],
+      range: RANGE,
+      todayIso: TODAY,
+    });
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].doneCount).toBe(0);
+    expect(result.rows[0].completionRate).toBeCloseTo(0.4);
+  });
+
+  it("月重复：同月非安排日完成也进次数", () => {
+    const p = proj({
+      id: 11,
+      title: "房租",
+      description: '{"start":"2026-11-15","freq":"monthly"}',
+    });
+    const activities = [act({ id: 110, projectId: 11, status: "done" })];
+    const todos = [todo({ id: ts("2026-11-20"), activityId: 110, status: "done" })];
+    const nov: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-11-01"),
+      endDate: localIsoToTs("2026-11-30") + DAY_MS - 1,
+    };
+    const result = computeMonthCheckin({
+      activities,
+      todos,
+      projects: [p],
+      range: nov,
+      todayIso: TODAY,
+    });
+    expect(result.rows[0].cells[19]).toBe("done"); // 11-20 涂上
+    expect(result.rows[0].cells[14]).toBe("miss"); // 11-15 安排日未做
+    expect(result.rows[0].doneCount).toBe(1);
+    expect(result.rows[0].expectedCount).toBe(1);
+  });
+
+  it("周重复：同一 ISO 周完成即可；跨月也算", () => {
+    const p = proj({
+      id: 12,
+      title: "周会",
+      description: '{"start":"2026-10-01","freq":"weekly","weekdays":[5]}',
+    });
+    // 2026-10-30 周五安排；2026-11-01 周日仍属该 ISO 周
+    const activities = [act({ id: 120, projectId: 12, status: "done" })];
+    const todos = [todo({ id: ts("2026-11-01"), activityId: 120, status: "done" })];
+    const oct: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-10-01"),
+      endDate: localIsoToTs("2026-10-31") + DAY_MS - 1,
+    };
+    const result = computeMonthCheckin({
+      activities,
+      todos,
+      projects: [p],
+      range: oct,
+      todayIso: TODAY,
+    });
+    const row = result.rows[0];
+    expect(row.expectedCount).toBeGreaterThan(0);
+    expect(row.doneCount).toBe(1);
+    expect(row.cells[29]).toBe("miss"); // 10-30 安排日未做，但该周已完成
+  });
+
+  it("年重复：安排月可计入同年其它月的完成", () => {
+    const p = proj({
+      id: 13,
+      title: "年检",
+      description: '{"start":"2026-04-15","freq":"yearly"}',
+    });
+    const activities = [act({ id: 130, projectId: 13, status: "done" })];
+    const todos = [todo({ id: ts("2026-03-20"), activityId: 130, status: "done" })];
+    const apr: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-04-01"),
+      endDate: localIsoToTs("2026-04-30") + DAY_MS - 1,
+    };
+    const result = computeMonthCheckin({
+      activities,
+      todos,
+      projects: [p],
+      range: apr,
+      todayIso: TODAY,
+    });
+    expect(result.rows[0].expectedCount).toBe(1);
+    expect(result.rows[0].doneCount).toBe(1);
+    expect(result.rows[0].cells[14]).toBe("miss"); // 4-15 安排日未做
+  });
+
+  it("年重复：当月无安排且无相关 Activity 不上榜", () => {
+    const p = proj({
+      id: 14,
+      title: "年检",
+      description: '{"start":"2026-04-15","freq":"yearly"}',
+    });
+    const dec: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-12-01"),
+      endDate: localIsoToTs("2026-12-31") + DAY_MS - 1,
+    };
+    const empty = computeMonthCheckin({
+      activities: [],
+      todos: [],
+      projects: [p],
+      range: dec,
+      todayIso: "2026-12-25",
+    });
+    expect(empty.rows).toHaveLength(0);
+
+    const activities = [act({ id: 140, projectId: 14, status: "ongoing", dueDate: ts("2026-12-10") })];
+    const withAct = computeMonthCheckin({
+      activities,
+      todos: [],
+      projects: [p],
+      range: dec,
+      todayIso: "2026-12-25",
+    });
+    expect(withAct.rows).toHaveLength(1);
+
+    const apr: DateRange = {
+      type: "custom",
+      startDate: localIsoToTs("2026-04-01"),
+      endDate: localIsoToTs("2026-04-30") + DAY_MS - 1,
+    };
+    const dueMonth = computeMonthCheckin({
+      activities: [],
+      todos: [],
+      projects: [p],
+      range: apr,
+      todayIso: "2026-12-25",
+    });
+    expect(dueMonth.rows).toHaveLength(1);
+  });
 });
 
 describe("长线 computeProjectYearDots", () => {
@@ -379,5 +516,50 @@ describe("长线 computeProjectYearDots", () => {
     expect(dots[0]?.done).toBe(true);
     expect(dots.find((d) => d.iso === "2026-11-14")?.done).toBe(false);
     expect(dots[dots.length - 1]?.iso).toBe(TODAY);
+  });
+});
+
+describe("长线 computeProjectLongDots", () => {
+  it("月重复：一个月一颗；完成按日历月", () => {
+    const p = proj({ id: 7, title: "房租", description: '{"start":"2026-01-15","freq":"monthly"}' });
+    const activities = [act({ id: 70, projectId: 7, status: "done" })];
+    const todos = [todo({ id: ts("2026-03-20"), activityId: 70, status: "done" })];
+    const dots = computeProjectLongDots({
+      activities,
+      todos,
+      project: p,
+      todayIso: TODAY,
+    });
+    expect(dots).toHaveLength(11);
+    expect(dots[0]?.jumpIso).toBe("2026-01-15");
+    expect(dots[0]?.scheduled).toBe(true);
+    expect(dots.find((d) => d.jumpIso.startsWith("2026-03"))?.done).toBe(true);
+    expect(dots.find((d) => d.jumpIso.startsWith("2026-02"))?.done).toBe(false);
+  });
+
+  it("年重复：一年一颗；完成月漂了则跳到实际完成月", () => {
+    const p = proj({ id: 8, title: "年检", description: '{"start":"2024-04-15","freq":"yearly"}' });
+    const activities = [
+      act({ id: 80, projectId: 8, status: "done" }),
+      act({ id: 81, projectId: 8, status: "done" }),
+    ];
+    const todos = [
+      todo({ id: ts("2025-03-20"), activityId: 80, status: "done" }),
+      todo({ id: ts("2025-05-02"), activityId: 81, status: "done" }),
+    ];
+    const dots = computeProjectLongDots({
+      activities,
+      todos,
+      project: p,
+      todayIso: TODAY,
+    });
+    expect(dots.map((d) => d.iso)).toEqual(["2024", "2025", "2026"]);
+    const y2025 = dots.find((d) => d.iso === "2025");
+    expect(y2025?.done).toBe(true);
+    // 两次完成里取离 4/15 更近的 5/2
+    expect(y2025?.jumpIso).toBe("2025-05-02");
+    const y2026 = dots.find((d) => d.iso === "2026");
+    expect(y2026?.done).toBe(false);
+    expect(y2026?.jumpIso).toBe("2026-04-15");
   });
 });

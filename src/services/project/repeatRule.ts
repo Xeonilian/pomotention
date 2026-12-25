@@ -1,6 +1,6 @@
 // repeatRule.ts — 挂在 Project.description 上的周期规则（结构 JSON）
 // 判定用鸭子类型：合法 JSON + start(YYYY-MM-DD) + freq 合法 → 视为规则；不设 v/kind。
-// 空、或仅含 color/colorLock 的 JSON → 无周期；后者仍可读项目色。
+// 空、或仅含 color/colorLock/progress 的 JSON → 无周期；后者仍可读项目色与手填进度。
 
 import type { Activity } from "@/core/types/Activity";
 import type { Project } from "@/core/types/Project";

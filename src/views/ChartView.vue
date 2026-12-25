@@ -55,6 +55,7 @@
             @select="onSelectProject"
             @done="onProjectDone"
             @until="onProjectUntil"
+            @progress="onProjectProgress"
           />
           <ProjectLongView
             v-if="selectedProjectId != null && selectedLong"
@@ -69,10 +70,14 @@
             :month-done-count="selectedLong.monthDoneCount"
             :expected-count="selectedLong.expectedCount"
             :completion-rate="selectedLong.completionRate"
+            :progress="selectedLong.progress"
+            :progress-month="selectedLong.progressMonth"
             :detail-rows="selectedLong.detailRows"
             :selected-activity-id="previewActivityId"
             @close="onCloseProject"
             @select-row="onSelectActivityRow"
+            @select-dot="onLongDotSelect"
+            @progress="(pct) => selectedProjectId != null && onProjectProgress(selectedProjectId, pct)"
           />
         </div>
 
@@ -205,7 +210,7 @@ import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { useSettingStore } from "@/stores/useSettingStore";
-import { computeProjectYearDots, type MonthCheckinResult } from "@/services/chart/reviewStatsService";
+import { computeProjectLongDots, type MonthCheckinResult } from "@/services/chart/reviewStatsService";
 import { useMonthCheckinCache } from "@/composables/chart/useMonthCheckinCache";
 import { useDevice } from "@/composables/platform/useDevice";
 import { buildMonthLifeChartSeries } from "@/services/chart/monthLifeChartSeries";
@@ -214,6 +219,7 @@ import { buildMonthMetricDetailTable, type ChartMetricDetailKind } from "@/servi
 import { buildProjectMonthActivityDetail } from "@/services/chart/projectMonthActivityDetail";
 import { localIsoToTs, parseRepeatRule, todayLocalIso } from "@/services/project/repeatRule";
 import { backfillUnlockedProjectColors, buildRepeatRuleJsonKeepPaint, projectDotColor } from "@/services/project/projectColor";
+import { monthKeyFromTs, readProjectProgress, writeMonthProgress } from "@/services/project/projectProgress";
 import { METRICS, METRIC_DEFINITIONS } from "@/core/types/Metrics";
 import ChartMetricRow from "@/components/chart/ChartMetricRow.vue";
 import type { CustomMetricSeries } from "@/components/chart/ChartMetricRow.vue";
@@ -364,6 +370,13 @@ function onHeatmapSelectMonth(payload: { year: number; month: number }) {
   const offset = (payload.year - now.getFullYear()) * 12 + (payload.month - now.getMonth());
   if (offset > 0) return;
   monthOffset.value = offset;
+}
+
+/** 长线点：切到该点对应月，项目保持选中 */
+function onLongDotSelect(jumpIso: string) {
+  const [year, month] = jumpIso.split("-").map(Number);
+  if (!year || !month) return;
+  onHeatmapSelectMonth({ year, month: month - 1 });
 }
 
 const heatmapConfig = ref({
@@ -517,6 +530,8 @@ const checkinRows = computed(() => {
   // 窗外且本月没做：不硬塞选中行；有完成日则上面已上榜
   if (rule && monthEnd && monthEnd < rule.start) return rows;
   if (rule?.until != null && monthStart && monthStart > rule.until) return rows;
+  // 年重复当月未上榜：不硬塞选中行
+  if (rule?.freq === "yearly") return rows;
   const stub: MonthCheckinResult["rows"][number] = {
     projectId: id,
     title: project.title,
@@ -565,16 +580,23 @@ function onProjectUntil(projectId: number, iso: string) {
   projectStore.updateProjectById(p.id, { description: buildRepeatRuleJsonKeepPaint(rule, p.description) });
 }
 
-/** 年点阵不随切月变，单独算，避免选中项目时切月重扫全程 */
+/** 无周期：手填当月进度；空则清掉该月 */
+function onProjectProgress(projectId: number, pct: number | null) {
+  const p = projectStore.allProjects.find((x) => x.id === projectId);
+  if (!p || parseRepeatRule(p.description)) return;
+  const monthKey = monthKeyFromTs(getDateRangeBounds(monthRange.value).start);
+  const next = writeMonthProgress(p.description, monthKey, pct);
+  if (next === (p.description ?? "")) return;
+  projectStore.updateProjectById(p.id, { description: next });
+}
+
+/** 长线点阵不随切月变，单独算，避免选中项目时切月重扫全程 */
 const selectedYearDots = computed(() => {
   const id = selectedProjectId.value;
   if (id == null || !showP.value) return [];
   const project = projectStore.allProjects.find((p) => p.id === id);
   if (!project) return [];
-  const rule = parseRepeatRule(project.description);
-  const freq = rule?.freq;
-  if (freq === "monthly" || freq === "yearly") return [];
-  return computeProjectYearDots({
+  return computeProjectLongDots({
     activities: dataStore.activityList,
     todos: dataStore.todoList,
     project,
@@ -590,19 +612,23 @@ const selectedLong = computed(() => {
   const color = projectDotColor(project.description) ?? "";
   const rule = parseRepeatRule(project.description);
   const freq = rule?.freq;
-  const showYearDots = freq !== "monthly" && freq !== "yearly";
+  const progress = rule ? undefined : readProjectProgress(project.description);
+  const progressMonth = monthKeyFromTs(getDateRangeBounds(monthRange.value).start);
+  const manualPct = progress?.[progressMonth];
   return {
     title: row?.title ?? project.title,
     color,
     dots: selectedYearDots.value,
-    showYearDots,
+    showYearDots: selectedYearDots.value.length > 0 || (!rule && progress != null),
     tagId: project.tagId,
     startIso: rule?.start,
     untilIso: rule?.until ?? undefined,
     freq,
     monthDoneCount: row?.doneCount ?? 0,
     expectedCount: row?.expectedCount ?? 0,
-    completionRate: row?.completionRate ?? null,
+    completionRate: row?.completionRate ?? (manualPct != null ? manualPct / 100 : null),
+    progress,
+    progressMonth,
     detailRows: buildProjectMonthActivityDetail({
       projectId: id,
       activities: dataStore.activityList,
@@ -618,7 +644,6 @@ const selectedLong = computed(() => {
 .chart-container {
   --chart-board-right-w: 510px; /* 底栏趋势 / 底栏 L 列宽 */
   --chart-projects-max: 562px; /* 项目列上限：1080 − 510 − 8 */
-  --chart-metric-row-max-h: 64px;
   --chart-metric-row-min-h: 40px;
   --chart-rail-max: 1080px;
   --chart-col-gap: 8px;
@@ -820,7 +845,6 @@ const selectedLong = computed(() => {
 .col-charts :deep(.metric-row) {
   flex: 1 1 0;
   min-height: var(--chart-metric-row-min-h);
-  max-height: var(--chart-metric-row-max-h);
   align-items: stretch;
 }
 

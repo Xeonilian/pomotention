@@ -16,7 +16,7 @@ export interface Project {
   title: string;
   /**
    * 结构 JSON，无自由文本入口。
-   * 空 = 无周期；仅 color/colorLock = 无周期但有项目色；含 start+freq = 周期规则。
+   * 空 = 无周期；仅 color/colorLock/progress = 无周期但有项目色或手填进度；含 start+freq = 周期规则。
    */
   description?: string;
   status?: "" | "ongoing" | "done" | "cancelled";

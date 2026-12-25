@@ -35,6 +35,14 @@ describe("projectColor", () => {
     expect(stripRepeatRuleKeepPaint(desc)).toBe('{"color":"#112233","colorLock":true}');
   });
 
+  it("改色和删规则都保住 progress", () => {
+    const desc = '{"color":"#112233","progress":{"2026-11":30}}';
+    expect(writeProjectPaint(desc, { color: "#abcdef", colorLock: true })).toContain('"progress":{"2026-11":30}');
+    const ruled = '{"start":"2026-11-01","freq":"daily","color":"#112233","progress":{"2026-11":30}}';
+    expect(stripRepeatRuleKeepPaint(ruled)).toContain('"progress":{"2026-11":30}');
+    expect(buildRepeatRuleJsonKeepPaint({ start: "2026-12-01", freq: "weekly" }, desc)).toContain('"progress":{"2026-11":30}');
+  });
+
   it("写规则时带上已有项目色", () => {
     const json = buildRepeatRuleJsonKeepPaint({ start: "2026-12-01", freq: "weekly" }, '{"color":"#ff00aa"}');
     expect(json).toContain('"color":"#ff00aa"');

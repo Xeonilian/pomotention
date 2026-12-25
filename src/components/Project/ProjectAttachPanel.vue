@@ -270,6 +270,7 @@ import {
   writeProjectPaint,
   projectDotColor,
 } from "@/services/project/projectColor";
+import { hasProjectProgress } from "@/services/project/projectProgress";
 import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
 import ProjectSelector from "@/components/Project/ProjectSelector.vue";
 import TagPickerPopover from "@/components/TagSystem/TagPickerPopover.vue";
@@ -683,6 +684,10 @@ function deleteRule() {
 function addRule() {
   const p = targetProject.value;
   if (!p || p.status === "done") return;
+  if (hasProjectProgress(p.description)) {
+    const ok = window.confirm("加上周期后将按周期计算百分比。已填的各月进度会保留，删掉周期后恢复。");
+    if (!ok) return;
+  }
   initDraft(); // 防残留：上一轮删掉的旧字段值不带进新规则
   const rule = draftRule.value;
   if (!rule) return;

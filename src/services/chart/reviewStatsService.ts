@@ -11,8 +11,9 @@ import { METRICS } from "@/core/types/Metrics";
 import { getDateKey } from "@/core/utils";
 import { getActivityPrimaryDueMs } from "@/core/activityQuadrant";
 import { collectPomodoroData, collectTaskRecordData } from "./chartDataService";
-import { parseRepeatRule, isRepeatDueOn, addDaysIso, type RepeatFreq } from "@/services/project/repeatRule";
+import { parseRepeatRule, isRepeatDueOn, addDaysIso, localIsoToTs, nextRepeatDueOn, type RepeatFreq, type RepeatRule } from "@/services/project/repeatRule";
 import { projectDotColor } from "@/services/project/projectColor";
+import { monthKeyFromTs, readProjectProgress } from "@/services/project/projectProgress";
 
 export interface ReviewOverview {
   /** 完成数 / 分母（未删非 cancelled，主到期入窗） */
@@ -62,11 +63,11 @@ export interface MonthCheckinRow {
   untilIso?: string | null;
   /** 与 dayIsos 等长 */
   cells: CheckinCell[];
-  /** 已做天数（按日去重） */
+  /** 已做次数：日按安排日；周/月/年按同一周期窗口。按日去重 */
   doneCount: number;
   /** 有周期：窗内≤今天的应到日数；无周期：0 */
   expectedCount: number;
-  /** 有周期：doneCount/expected；无周期：null */
+  /** 有周期：doneCount/expected；无周期：当月手填 progress/100，未填则 null */
   completionRate: number | null;
 }
 
@@ -80,6 +81,8 @@ export interface ProjectYearDot {
   done: boolean;
   /** 周期命中日：未做时用项目色空心边框 */
   scheduled: boolean;
+  /** 点击后切到该日所在月 */
+  jumpIso: string;
 }
 
 export function computeReview(input: {
@@ -252,6 +255,92 @@ function doneActivityDaySet(
   return set;
 }
 
+/** ISO 周周一（与周期规则同一套周一为一周开始） */
+function isoWeekMondayIso(iso: string): string {
+  const js = new Date(localIsoToTs(iso)).getDay();
+  const weekday = js === 0 ? 7 : js;
+  return addDaysIso(iso, 1 - weekday);
+}
+
+/** 本月是否有该项目的相关 Activity（不限 done） */
+function projectHasActivityInRange(
+  activities: Activity[],
+  todosByActivity: Map<number, Todo[]>,
+  projectId: number,
+  startIso: string,
+  endIso: string,
+): boolean {
+  for (const a of activities) {
+    if (a.deleted || a.projectId !== projectId) continue;
+    let ts: number | null = null;
+    if (a.class === "S") {
+      ts = getActivityPrimaryDueMs(a);
+      if (ts == null) continue;
+      const iso = getDateKey(ts);
+      if (iso >= startIso && iso <= endIso) return true;
+      continue;
+    }
+    const linked = todosByActivity.get(a.id);
+    if (linked && linked.length > 0) {
+      for (const t of linked) {
+        const iso = getDateKey(t.doneTime || t.id);
+        if (iso >= startIso && iso <= endIso) return true;
+      }
+      continue;
+    }
+    ts = getActivityPrimaryDueMs(a);
+    if (ts == null) continue;
+    const iso = getDateKey(ts);
+    if (iso >= startIso && iso <= endIso) return true;
+  }
+  return false;
+}
+
+function isEligibleCompletion(iso: string, rule: RepeatRule, todayIso: string): boolean {
+  if (iso > todayIso) return false;
+  if (rule.until != null && iso > rule.until) return false;
+  // 日重复仍须不早于开始日；周/月/年允许同一窗口内、开始日之前的提前完成
+  if (rule.freq === "daily" && iso < rule.start) return false;
+  return true;
+}
+
+/**
+ * 次数：日必须落在安排日；周/月/年只要落在同一周期窗口即可。
+ * 同一窗口内按完成日去重，且不超过该窗口应到数。
+ */
+function countCyclicDone(freq: RepeatFreq, pastDues: string[], completions: string[]): number {
+  if (pastDues.length === 0) return 0;
+  if (freq === "daily") {
+    const done = new Set(completions);
+    return pastDues.filter((iso) => done.has(iso)).length;
+  }
+  if (freq === "weekly") {
+    const duesByWeek = new Map<string, number>();
+    const doneByWeek = new Map<string, number>();
+    for (const iso of pastDues) {
+      const key = isoWeekMondayIso(iso);
+      duesByWeek.set(key, (duesByWeek.get(key) ?? 0) + 1);
+    }
+    for (const iso of completions) {
+      const key = isoWeekMondayIso(iso);
+      doneByWeek.set(key, (doneByWeek.get(key) ?? 0) + 1);
+    }
+    let n = 0;
+    for (const [week, dues] of duesByWeek) {
+      n += Math.min(dues, doneByWeek.get(week) ?? 0);
+    }
+    return n;
+  }
+  if (freq === "monthly") {
+    const month = pastDues[0]!.slice(0, 7);
+    const n = completions.filter((iso) => iso.slice(0, 7) === month).length;
+    return Math.min(pastDues.length, n);
+  }
+  const year = pastDues[0]!.slice(0, 4);
+  const n = completions.filter((iso) => iso.startsWith(`${year}-`)).length;
+  return Math.min(pastDues.length, n);
+}
+
 /**
  * 月本打卡：结案 Project 也上榜（历史月可回看）。
  * 「做了」= 根 Activity done；T 按 Todo.id 日，S 按 dueRange[0]。
@@ -265,6 +354,7 @@ export function computeMonthCheckin(input: {
 }): MonthCheckinResult {
   const { start, end } = getDateRangeBounds(input.range);
   const todayIso = input.todayIso ?? getDateKey(Date.now());
+  const monthKey = monthKeyFromTs(start);
   const dayIsos = listDayIsosInRange(start, end);
   const startIso = dayIsos[0]!;
   const endIso = dayIsos[dayIsos.length - 1]!;
@@ -276,40 +366,42 @@ export function computeMonthCheckin(input: {
   for (const p of input.projects) {
     if (p.deleted) continue;
     const rule = parseRepeatRule(p.description);
-    const doneDays = doneActivityDaySet(rootDoneByProject.get(p.id) ?? [], todosByActivity, startIso, endIso);
+    const rootDone = rootDoneByProject.get(p.id) ?? [];
+    const doneDays = doneActivityDaySet(rootDone, todosByActivity, startIso, endIso);
+    const doneDaysAll = doneActivityDaySet(rootDone, todosByActivity);
 
     if (rule) {
       // 窗内月份始终上榜；窗外月份只有本月做过才上，避免完成日被裁掉
       const inWindow = !(endIso < rule.start) && !(rule.until != null && startIso > rule.until);
       if (!inWindow && doneDays.size === 0) continue;
+      // 年重复：当月无安排且无相关 Activity 不上榜
+      if (rule.freq === "yearly") {
+        const hasDue = dayIsos.some((iso) => isRepeatDueOn(rule, iso));
+        const hasRelated = projectHasActivityInRange(input.activities, todosByActivity, p.id, startIso, endIso);
+        if (!hasDue && !hasRelated) continue;
+      }
       const cells: CheckinCell[] = [];
-      let expectedCount = 0;
-      let doneCount = 0;
+      const pastDues: string[] = [];
 
       for (const iso of dayIsos) {
         const scheduled = isRepeatDueOn(rule, iso);
-        // 做了就涂上，起止日之外也一样；只有安排日才进次数
+        // 做了就涂上，起止日之外也一样
         if (doneDays.has(iso)) {
           cells.push("done");
-          if (iso <= todayIso && scheduled) {
-            expectedCount++;
-            doneCount++;
-          }
-          continue;
-        }
-        // 未开始 / 已过 until：空心占位
-        if (iso < rule.start || (rule.until != null && iso > rule.until)) {
+        } else if (iso < rule.start || (rule.until != null && iso > rule.until)) {
           cells.push("blank");
-          continue;
-        }
-        if (!scheduled) {
+        } else if (!scheduled) {
           cells.push("off");
-          continue;
+        } else {
+          cells.push("miss");
         }
-        // 计划日未做：彩色空心；未来日不进应到
-        if (iso <= todayIso) expectedCount++;
-        cells.push("miss");
+        // 应到只数已经过去的安排日
+        if (iso <= todayIso && scheduled) pastDues.push(iso);
       }
+
+      const completions = [...doneDaysAll].filter((iso) => isEligibleCompletion(iso, rule, todayIso)).sort();
+      const expectedCount = pastDues.length;
+      const doneCount = countCyclicDone(rule.freq, pastDues, completions);
 
       rows.push({
         projectId: p.id,
@@ -328,11 +420,13 @@ export function computeMonthCheckin(input: {
       continue;
     }
 
-    // 无周期：本月 0 次不上榜（未结束的空文件夹不占位；有周期的仍始终上）
-    if (doneDays.size === 0) continue;
+    // 无周期：本月 0 次且从未手填进度不上榜；填过进度的每月都上，方便 review
+    const progress = readProjectProgress(p.description);
+    if (doneDays.size === 0 && Object.keys(progress).length === 0) continue;
 
     const cells: CheckinCell[] = dayIsos.map((iso) => (doneDays.has(iso) ? "done" : "blank"));
     const doneCount = dayIsos.filter((iso) => doneDays.has(iso) && iso <= todayIso).length;
+    const manualPct = progress[monthKey];
 
     rows.push({
       projectId: p.id,
@@ -343,23 +437,30 @@ export function computeMonthCheckin(input: {
       cells,
       doneCount,
       expectedCount: 0,
-      completionRate: null,
+      completionRate: manualPct != null ? manualPct / 100 : null,
     });
   }
 
   return { dayIsos, rows };
 }
 
-/**
- * 单 Project 长线：根 Activity done；T 按 Todo.id 日，S 按 dueRange[0]。
- * 起点取规则开始与最早完成日的更早者；终点取 until / 今天与最晚完成日的更晚者。
- */
-export function computeProjectYearDots(input: {
+type ProjectLongDotInput = {
   activities: Activity[];
   todos: Todo[];
   project: Project;
   todayIso?: string;
-}): ProjectYearDot[] {
+};
+
+type ProjectLongDotRange = {
+  rule: RepeatRule | null;
+  doneDays: Set<string>;
+  doneIsos: string[];
+  startIso: string;
+  endIso: string;
+};
+
+/** 长线起止：规则开始与最早完成的更早者 → until / 今天与最晚完成的更晚者 */
+function resolveProjectLongDotRange(input: ProjectLongDotInput): ProjectLongDotRange | null {
   const todayIso = input.todayIso ?? getDateKey(Date.now());
   const rule = parseRepeatRule(input.project.description);
   const todosByActivity = indexTodosByActivity(input.todos);
@@ -371,12 +472,67 @@ export function computeProjectYearDots(input: {
 
   let startIso = rule?.start ?? firstDone;
   if (firstDone && startIso && firstDone < startIso) startIso = firstDone;
-  if (!startIso) return [];
+  if (!startIso) return null;
 
   // 有 until 跟到结束日（可含未来）；没有则到今天；更晚的完成日也要画上
   let endIso = rule?.until != null ? rule.until : todayIso;
   if (lastDone && lastDone > endIso) endIso = lastDone;
-  if (endIso < startIso) return [];
+  if (endIso < startIso) return null;
+  return { rule, doneDays, doneIsos, startIso, endIso };
+}
+
+function monthKey(iso: string): string {
+  return iso.slice(0, 7);
+}
+
+function monthStartIso(iso: string): string {
+  return `${monthKey(iso)}-01`;
+}
+
+function addMonthsToMonthStart(iso: string, n: number): string {
+  const [y, m] = iso.split("-").map(Number);
+  const t = y * 12 + (m - 1) + n;
+  const ny = Math.floor(t / 12);
+  const nm = (t % 12) + 1;
+  return `${ny}-${String(nm).padStart(2, "0")}-01`;
+}
+
+/** 该月规则命中日；interval 跳过的月份没有 */
+function dueIsoInMonth(rule: RepeatRule, monthIso: string): string | null {
+  const due = nextRepeatDueOn(rule, monthStartIso(monthIso));
+  if (!due || monthKey(due) !== monthKey(monthIso)) return null;
+  return due;
+}
+
+function dueIsoInYear(rule: RepeatRule, year: number): string | null {
+  const from = `${year}-01-01` < rule.start ? rule.start : `${year}-01-01`;
+  const due = nextRepeatDueOn(rule, from);
+  if (!due || !due.startsWith(`${year}-`)) return null;
+  return due;
+}
+
+function closestIso(candidates: string[], target: string): string {
+  let best = candidates[0]!;
+  let bestDiff = Math.abs(localIsoToTs(best) - localIsoToTs(target));
+  for (let i = 1; i < candidates.length; i++) {
+    const iso = candidates[i]!;
+    const diff = Math.abs(localIsoToTs(iso) - localIsoToTs(target));
+    if (diff < bestDiff) {
+      best = iso;
+      bestDiff = diff;
+    }
+  }
+  return best;
+}
+
+/**
+ * 单 Project 长线：根 Activity done；T 按 Todo.id 日，S 按 dueRange[0]。
+ * 起点取规则开始与最早完成日的更早者；终点取 until / 今天与最晚完成日的更晚者。
+ */
+export function computeProjectYearDots(input: ProjectLongDotInput): ProjectYearDot[] {
+  const range = resolveProjectLongDotRange(input);
+  if (!range) return [];
+  const { rule, doneDays, startIso, endIso } = range;
 
   const dots: ProjectYearDot[] = [];
   for (let iso = startIso; iso <= endIso; iso = addDaysIso(iso, 1)) {
@@ -384,7 +540,65 @@ export function computeProjectYearDots(input: {
       iso,
       done: doneDays.has(iso),
       scheduled: rule != null && isRepeatDueOn(rule, iso),
+      jumpIso: iso,
     });
   }
   return dots;
+}
+
+/** 月重复：一个月一颗；完成按日历月归入 */
+function computeProjectMonthDots(input: ProjectLongDotInput): ProjectYearDot[] {
+  const range = resolveProjectLongDotRange(input);
+  if (!range?.rule) return [];
+  const { rule, doneIsos, startIso, endIso } = range;
+  const dots: ProjectYearDot[] = [];
+  for (let monthIso = monthStartIso(startIso); monthIso <= monthStartIso(endIso); monthIso = addMonthsToMonthStart(monthIso, 1)) {
+    const key = monthKey(monthIso);
+    const dones = doneIsos.filter((iso) => monthKey(iso) === key);
+    const due = dueIsoInMonth(rule, monthIso);
+    const jumpIso = due ?? dones[0] ?? monthIso;
+    dots.push({
+      iso: jumpIso,
+      done: dones.length > 0,
+      scheduled: due != null,
+      jumpIso,
+    });
+  }
+  return dots;
+}
+
+/**
+ * 年重复：一年一颗。
+ * 做了则跳到离安排日最近的完成月；没做则跳到安排月。
+ */
+function computeProjectYearPeriodDots(input: ProjectLongDotInput): ProjectYearDot[] {
+  const range = resolveProjectLongDotRange(input);
+  if (!range?.rule) return [];
+  const { rule, doneIsos, startIso, endIso } = range;
+  const startYear = Number(startIso.slice(0, 4));
+  const endYear = Number(endIso.slice(0, 4));
+  const startMonth = rule.start.slice(5, 7);
+  const dots: ProjectYearDot[] = [];
+  for (let year = startYear; year <= endYear; year++) {
+    const dones = doneIsos.filter((iso) => iso.startsWith(`${year}-`));
+    const due = dueIsoInYear(rule, year);
+    // 跳月只看年月；无安排年落到规则月即可
+    const fallback = due ?? `${year}-${startMonth}-01`;
+    const jumpIso = dones.length > 0 ? closestIso(dones, fallback) : fallback;
+    dots.push({
+      iso: `${year}`,
+      done: dones.length > 0,
+      scheduled: due != null,
+      jumpIso,
+    });
+  }
+  return dots;
+}
+
+/** 展开长线：日/周/无周期按天；月按月；年按年 */
+export function computeProjectLongDots(input: ProjectLongDotInput): ProjectYearDot[] {
+  const rule = parseRepeatRule(input.project.description);
+  if (rule?.freq === "monthly") return computeProjectMonthDots(input);
+  if (rule?.freq === "yearly") return computeProjectYearPeriodDots(input);
+  return computeProjectYearDots(input);
 }
