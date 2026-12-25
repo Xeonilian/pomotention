@@ -16,14 +16,14 @@
         <div class="ledger-stat" title="结余">
           <span class="ledger-stat__value" :class="netClass" :style="valueStyle(netText)">{{ netText }}</span>
         </div>
-        <!-- 手机全显示：点笔数展开/收起明细 -->
+        <!-- 点笔数：交给父级把整块账本挪到趋势位 -->
         <button
-          v-if="canToggleEntries"
+          v-if="dockable"
           type="button"
           class="ledger-stat ledger-stat--count"
-          :class="{ 'is-open': entriesOpen }"
+          :class="{ 'is-open': showEntries }"
           title="笔数"
-          @click="toggleEntries"
+          @click="emit('toggle-entries')"
         >
           <span class="ledger-stat__value" :style="valueStyle(String(stats.entryCount))">{{ stats.entryCount }}</span>
         </button>
@@ -151,25 +151,23 @@ echarts.use([PieChart, TooltipComponent, CanvasRenderer]);
 const props = withDefaults(
   defineProps<{
     dateRange: DateRange;
-    /** 布局要求常驻明细（关趋势或无项目） */
+    /** 布局要求常驻明细（关趋势或无项目，或已挪到趋势位） */
     showEntries?: boolean;
+    /** 点笔数可展开/收回，由父级改布局 */
+    dockable?: boolean;
   }>(),
-  { showEntries: false },
+  { showEntries: false, dockable: false },
 );
+
+const emit = defineEmits<{
+  "toggle-entries": [];
+}>();
 
 const { isMobile } = useDevice();
 const dataStore = useDataStore();
 const tagStore = useTagStore();
-/** 手机全显示：点笔数展开明细 */
-const entriesOpen = ref(false);
 const tableSort = ref<LedgerTableSort>("time");
-const canToggleEntries = computed(() => isMobile.value && !props.showEntries);
-const tableVisible = computed(() => props.showEntries || (isMobile.value && entriesOpen.value));
-
-function toggleEntries() {
-  if (!canToggleEntries.value) return;
-  entriesOpen.value = !entriesOpen.value;
-}
+const tableVisible = computed(() => props.showEntries);
 
 const { ledgerList, filterTagIds, filterStarredOnly, todoById, todoByActivityId, scheduleById, scheduleByActivityId } =
   storeToRefs(dataStore);
@@ -277,17 +275,6 @@ watch(
   },
   { deep: true },
 );
-
-watch(
-  () => props.dateRange,
-  () => {
-    entriesOpen.value = false;
-  },
-);
-
-watch([() => props.showEntries, isMobile], () => {
-  if (props.showEntries || !isMobile.value) entriesOpen.value = false;
-});
 </script>
 
 <style scoped>
@@ -309,6 +296,8 @@ watch([() => props.showEntries, isMobile], () => {
   min-width: 0;
   width: max-content;
   max-width: 100%;
+  /* 单独占一列时，图在列里居中 */
+  align-self: center;
   padding-left: 0;
   box-sizing: border-box;
 }
@@ -502,7 +491,8 @@ watch([() => props.showEntries, isMobile], () => {
 /* 手机：左右留边；统计靠右顶对齐；两圈占剩余宽并居中 */
 .ledger-block.is-mobile {
   padding-left: 12px;
-  padding-right: 8px;
+  /* 容器右 margin 比左少 2px，表右边多留一点才和左边齐 */
+  padding-right: 14px;
 }
 
 .ledger-block.is-mobile .ledger-charts-row {
@@ -523,5 +513,27 @@ watch([() => props.showEntries, isMobile], () => {
 
 .ledger-block.is-mobile .ledger-stats {
   margin-top: 0;
+}
+
+/* 窄屏单列：表在圈下，左右留边；四个数字 2×2 */
+@media (max-width: 900px) {
+  .ledger-block:not(.is-mobile) {
+    padding-left: 12px;
+    /* 容器右 margin 比左少 2px，表右边多留一点才和左边齐 */
+    padding-right: 14px;
+  }
+
+  .ledger-charts-row {
+    gap: 48px;
+  }
+
+  .ledger-stats {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    width: 7.5rem;
+    min-width: 7.5rem;
+    max-width: 7.5rem;
+    height: 100px;
+  }
 }
 </style>

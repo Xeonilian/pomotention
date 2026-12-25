@@ -8,6 +8,7 @@ import { convertToSchedule } from "@/services/activity/activityService";
 import { isDayEnergyTask } from "@/core/dayEnergy";
 import { isLifeRecordActivity } from "@/core/lifeRecord";
 import { isLedgerDayStubActivity } from "@/core/ledger/ledgerDayStub";
+import { isMonthReviewActivity } from "@/core/monthReview";
 
 export const useTaskTrackerStore = defineStore("taskTracker", () => {
   const dataStore = useDataStore();
@@ -44,7 +45,7 @@ export const useTaskTrackerStore = defineStore("taskTracker", () => {
     if (!task?.sourceId || isDayEnergyTask(task)) return;
     const activity = dataStore.activityById.get(task.sourceId);
     if (!activity || activity.deleted) return;
-    if (isLifeRecordActivity(activity) || isLedgerDayStubActivity(activity)) return;
+    if (isLifeRecordActivity(activity) || isLedgerDayStubActivity(activity) || isMonthReviewActivity(activity)) return;
     const next = title.trim();
     if (!next || next === activity.title) return;
     dataStore.updateActivityById(activity.id, {

@@ -3,6 +3,7 @@ import type { Project } from "@/core/types/Project";
 import { isLedgerDayStubActivity } from "@/core/ledger/ledgerDayStub";
 import { isLifeRecordActivity } from "@/core/lifeRecord";
 import { isDailyPlaceholderTitle } from "@/core/dailyPlaceholder";
+import { isMonthReviewActivity } from "@/core/monthReview";
 
 /** 候选 Project 中：更深优先；同深按 activity.tagIds 更靠前 */
 export function pickSmartProjectId(
@@ -31,6 +32,7 @@ export function isGatherableActivity(act: Activity): boolean {
   if (isLedgerDayStubActivity(act)) return false;
   if (isLifeRecordActivity(act)) return false;
   if (isDailyPlaceholderTitle(act.title)) return false;
+  if (isMonthReviewActivity(act)) return false;
   return act.class === "T" || act.class === "S";
 }
 

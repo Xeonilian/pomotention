@@ -3,6 +3,8 @@
     有趋势：有 P → 顶 H|L（无明细）+ 底 P|T；无 P → 顶 H + 底 L|T（L 含明细）
     无趋势：顶 H 独占；L 沉底右列并显示明细（有 P 则 P|L）
     有趋势且有 P 无 H：L 叠在趋势上（无明细）
+    点项目：左列改项目细节、藏表，Review 去趋势侧；再点 todo 左列上下 1:1
+    点账本笔数：整块账本去趋势侧
   -->
   <div
     ref="chartRoot"
@@ -28,7 +30,12 @@
           />
         </div>
         <section v-if="topWithLedger" class="ledger-slot">
-          <ChartLedgerBlock :date-range="monthRange" />
+          <ChartLedgerBlock
+            :date-range="monthRange"
+            dockable
+            :show-entries="stacked && ledgerDocked"
+            @toggle-entries="toggleLedgerDock"
+          />
         </section>
       </div>
       <div v-else class="month-nav" :class="{ 'is-mobile': isMobile }">
@@ -46,153 +53,38 @@
       </div>
 
       <div v-if="showP || showL || showTrends" class="month-board">
-        <div v-if="showP" class="col col-projects" v-memo="[checkin, selectedProjectId, previewActivityId]">
-          <!-- 进入单项目细节后只留 LongView，按 X 再回到列表 -->
-          <ProjectMonthCheckinGrid
-            v-if="selectedProjectId == null"
-            :day-isos="checkin?.dayIsos ?? emptyDayIsos"
-            :rows="checkinRows"
-            :selected-id="selectedProjectId"
-            @select="onSelectProject"
-            @done="onProjectDone"
-            @until="onProjectUntil"
-            @progress="onProjectProgress"
-          />
-          <ProjectLongView
-            v-if="selectedProjectId != null && selectedLong"
-            :title="selectedLong.title"
-            :color="selectedLong.color"
-            :dots="selectedLong.dots"
-            :show-year-dots="selectedLong.showYearDots"
-            :tag-id="selectedLong.tagId"
-            :start-iso="selectedLong.startIso"
-            :until-iso="selectedLong.untilIso"
-            :freq="selectedLong.freq"
-            :month-done-count="selectedLong.monthDoneCount"
-            :expected-count="selectedLong.expectedCount"
-            :completion-rate="selectedLong.completionRate"
-            :progress="selectedLong.progress"
-            :progress-month="selectedLong.progressMonth"
-            :detail-rows="selectedLong.detailRows"
-            :selected-activity-id="previewActivityId"
-            @close="onCloseProject"
-            @select-row="onSelectActivityRow"
-            @select-dot="onLongDotSelect"
-            @progress="(pct) => selectedProjectId != null && onProjectProgress(selectedProjectId, pct)"
-          />
-        </div>
+        <ChartProjectColumn
+          v-if="showP"
+          ref="projectColumnRef"
+          :month-offset="monthOffset"
+          :date-range="monthRange"
+          :selected-project-id="selectedProjectId"
+          :preview-activity-id="previewActivityId"
+          @select="onSelectProject"
+          @close="onCloseProject"
+          @select-row="onSelectActivityRow"
+          @select-dot="onLongDotSelect"
+        />
 
         <!-- 无趋势，或无 P：L 在底（右列 / 左列）并带明细 -->
         <section v-if="ledgerAtBottom" class="col col-ledger">
-          <ChartLedgerBlock :date-range="monthRange" show-entries />
+          <ChartLedgerBlock :date-range="monthRange" show-entries :dockable="showTrends" @toggle-entries="toggleLedgerDock" />
         </section>
 
-        <div
-          v-if="showChartsCol"
-          ref="chartsColRef"
-          class="col col-charts"
-          :class="{ 'is-preview': previewActivityId != null }"
-          :style="detailChartH != null ? { '--detail-metric-chart-h': `${detailChartH}px` } : undefined"
-        >
-          <ChartActivityPreview v-if="previewActivityId != null" :activity-id="previewActivityId" />
+        <div v-if="showChartsCol" class="col col-charts" :class="{ 'is-review': hasProjectDetail, 'is-detail': ledgerDockedWide }">
+          <ChartMonthReview v-if="hasProjectDetail" :date-range="monthRange" :checkin-rows="reviewCheckinRows" />
+          <ChartLedgerBlock v-else-if="ledgerDockedWide" :date-range="monthRange" show-entries dockable @toggle-entries="toggleLedgerDock" />
           <template v-else>
             <!-- 有趋势 + 有 P 无 H：L 叠趋势上（无明细） -->
             <section v-if="showP && showL && !showH && showTrends" class="chart-section">
-              <ChartLedgerBlock :date-range="monthRange" />
+              <ChartLedgerBlock
+                :date-range="monthRange"
+                dockable
+                :show-entries="stacked && ledgerDocked"
+                @toggle-entries="toggleLedgerDock"
+              />
             </section>
-            <section
-              v-if="showFocus"
-              class="chart-section chart-section--dense"
-              :class="{ 'is-detail': detailKind != null && isFocusDetail }"
-            >
-              <ChartMetricRow
-                v-show="showMetric('pomodoro')"
-                metric="pomodoro"
-                kind="pomo"
-                icon="🍅"
-                :date-range="monthRange"
-                :icon-active="detailKind === 'pomodoro'"
-                @icon-click="toggleDetail('pomodoro')"
-              />
-              <ChartMetricRow
-                v-show="showMetric('interrupt')"
-                icon="💭"
-                :date-range="monthRange"
-                :custom-primary="interruptPrimary"
-                :custom-series="interruptSeries"
-                stacked
-                dual-y
-                :icon-active="detailKind === 'interrupt'"
-                @icon-click="toggleDetail('interrupt')"
-              />
-              <ChartMetricRow
-                v-show="showMetric('reward')"
-                metric="reward"
-                kind="avg-month"
-                icon="😀"
-                :date-range="monthRange"
-                :icon-active="detailKind === 'reward'"
-                @icon-click="toggleDetail('reward')"
-              />
-              <ChartMetricRow
-                v-show="showMetric('energy')"
-                metric="energy"
-                kind="avg-month"
-                icon="⚡"
-                :date-range="monthRange"
-                :icon-active="detailKind === 'energy'"
-                @icon-click="toggleDetail('energy')"
-              />
-              <!-- 预约趋势待接 -->
-              <ChartMetricDetailTable v-if="detailTable && isFocusDetail" :table="detailTable" />
-            </section>
-            <section
-              v-if="showLife"
-              class="chart-section chart-section--dense"
-              :class="{ 'is-detail': detailKind != null && isLifeDetail }"
-            >
-              <ChartMetricRow
-                v-show="showMetric('drink')"
-                icon="💧"
-                :date-range="monthRange"
-                :custom-primary="drinkPrimary"
-                :custom-series="drinkSeries"
-                dual-y
-                :icon-active="detailKind === 'drink'"
-                @icon-click="toggleDetail('drink')"
-              />
-              <ChartMetricRow
-                v-show="showMetric('eat')"
-                icon="🍚"
-                :date-range="monthRange"
-                :custom-primary="eatPrimary"
-                :custom-series="eatSeries"
-                stacked
-                :icon-active="detailKind === 'eat'"
-                @icon-click="toggleDetail('eat')"
-              />
-              <ChartMetricRow
-                v-show="showMetric('sleep')"
-                icon="😴"
-                :date-range="monthRange"
-                :custom-primary="sleepPrimary"
-                :custom-series="sleepSeries"
-                dual-y
-                :icon-active="detailKind === 'sleep'"
-                @icon-click="toggleDetail('sleep')"
-              />
-              <ChartMetricRow
-                v-show="showMetric('activity')"
-                icon="🚪"
-                :date-range="monthRange"
-                :custom-primary="activityPrimary"
-                :custom-series="activitySeries"
-                dual-y
-                :icon-active="detailKind === 'activity'"
-                @icon-click="toggleDetail('activity')"
-              />
-              <ChartMetricDetailTable v-if="detailTable && isLifeDetail" :table="detailTable" />
-            </section>
+            <ChartTrendColumn :date-range="monthRange" :show-focus="showFocus" :show-life="showLife" />
           </template>
         </div>
       </div>
@@ -201,47 +93,34 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, defineAsyncComponent, toValue, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, defineAsyncComponent, watch, onMounted, onBeforeUnmount } from "vue";
 import { NButton, NIcon } from "naive-ui";
 import { ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
-import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
-import { useDataStore } from "@/stores/useDataStore";
-import { useProjectStore } from "@/stores/useProjectStore";
-import { useTagStore } from "@/stores/useTagStore";
-import { useSettingStore } from "@/stores/useSettingStore";
-import { computeProjectLongDots, type MonthCheckinResult } from "@/services/chart/reviewStatsService";
-import { useMonthCheckinCache } from "@/composables/chart/useMonthCheckinCache";
 import { useDevice } from "@/composables/platform/useDevice";
-import { buildMonthLifeChartSeries } from "@/services/chart/monthLifeChartSeries";
-import { buildMonthInterruptChartSeries } from "@/services/chart/monthInterruptChartSeries";
-import { buildMonthMetricDetailTable, type ChartMetricDetailKind } from "@/services/chart/monthMetricDetailRows";
-import { buildProjectMonthActivityDetail } from "@/services/chart/projectMonthActivityDetail";
-import { localIsoToTs, parseRepeatRule, todayLocalIso } from "@/services/project/repeatRule";
-import { backfillUnlockedProjectColors, buildRepeatRuleJsonKeepPaint, projectDotColor } from "@/services/project/projectColor";
-import { monthKeyFromTs, readProjectProgress, writeMonthProgress } from "@/services/project/projectProgress";
-import { METRICS, METRIC_DEFINITIONS } from "@/core/types/Metrics";
-import ChartMetricRow from "@/components/chart/ChartMetricRow.vue";
-import type { CustomMetricSeries } from "@/components/chart/ChartMetricRow.vue";
-import ChartMetricDetailTable from "@/components/chart/ChartMetricDetailTable.vue";
 import ChartLedgerBlock from "@/components/chart/ChartLedgerBlock.vue";
-import ProjectMonthCheckinGrid from "@/components/chart/ProjectMonthCheckinGrid.vue";
-import ProjectLongView from "@/components/chart/ProjectLongView.vue";
-import ChartActivityPreview from "@/components/chart/ChartActivityPreview.vue";
+import ChartProjectColumn from "@/components/chart/ChartProjectColumn.vue";
+import ChartTrendColumn from "@/components/chart/ChartTrendColumn.vue";
+import ChartMonthReview from "@/components/chart/ChartMonthReview.vue";
 import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivityDetail";
+import type { MonthCheckinRow } from "@/services/chart/reviewStatsService";
 import { useChartLayoutBlocks } from "@/composables/chart/useChartLayoutBlocks";
 import { useViewStateStore } from "@/stores/useViewStateStore";
 import { readScroll, restoreScroll } from "@/composables/useViewScroll";
 
 const HeatmapChart = defineAsyncComponent(() => import("@/components/chart/HeatmapChart.vue"));
 
-const dataStore = useDataStore();
-const settingStore = useSettingStore();
-const projectStore = useProjectStore();
-const tagStore = useTagStore();
 const { isMobile } = useDevice();
 const monthBtnSize = computed(() => (isMobile.value ? "tiny" : "small"));
+/** 与底栏堆叠同一断点：单列时账本明细不挪走顶栏 */
+const STACK_MQ = "(max-width: 900px)";
+const stacked = ref(typeof window !== "undefined" && window.matchMedia(STACK_MQ).matches);
+let stackMq: MediaQueryList | null = null;
+
+function onStackMqChange() {
+  stacked.value = stackMq?.matches ?? false;
+}
 
 const { blocks, showTrends } = useChartLayoutBlocks();
 const showH = computed(() => blocks.H);
@@ -250,61 +129,47 @@ const showL = computed(() => blocks.L);
 const showFocus = computed(() => blocks.focus);
 const showLife = computed(() => blocks.life);
 
-/** 有趋势时才旁挂：有 P+H+L → 顶 H|L（无明细） */
-const topWithLedger = computed(() => showTrends.value && showH.value && showL.value && showP.value);
-/** 两趋势都关：L 沉底并显示明细（有 P→右列；无 P→左/右轨） */
-const ledgerAtBottom = computed(() => showL.value && (!showP.value || !showTrends.value));
-/** 点表明细行：右侧统计 + 数据页同款 tab */
 const viewState = useViewStateStore();
 const chartRoot = ref<HTMLElement | null>(null);
 const CHART_SCROLL = [".chart-container", ".checkin-scroll", ".col-charts", ".detail-table-wrap"];
 const previewActivityId = ref<number | null>(viewState.chartPreviewId);
 const hasActivityPreview = computed(() => previewActivityId.value != null);
-
-/** 有 P：底栏 P | 趋势（或活动预览） */
-const splitPt = computed(() => showP.value && (showTrends.value || hasActivityPreview.value));
-/** 有 P 无趋势：底栏 P | L（明细）；有预览时让位给右列 */
-const splitPl = computed(() => showP.value && showL.value && !showTrends.value && !hasActivityPreview.value);
-/** 无 P 有趋势：底栏 L | 趋势 */
-const splitLt = computed(() => !showP.value && showL.value && showTrends.value && !hasActivityPreview.value);
-/** 无 P 无趋势仅 L：L 占右轨 */
-const splitLRight = computed(() => !showP.value && showL.value && !showTrends.value && !hasActivityPreview.value);
-/** 趋势列，或点开活动预览时出现 */
-const showChartsCol = computed(() => showTrends.value || hasActivityPreview.value);
+/** 点账本笔数：整块账本挪到趋势位 */
+const ledgerDocked = ref(false);
+const projectColumnRef = ref<{
+  checkinRows: MonthCheckinRow[];
+} | null>(null);
+const reviewCheckinRows = computed(() => projectColumnRef.value?.checkinRows ?? []);
 
 /** 0 = 本月；负数为历史月 */
 const monthOffset = ref(viewState.chartMonthOffset);
 const selectedProjectId = ref<number | null>(viewState.chartProjectId);
-/** 展开某指标本月明细；再点同一 icon 收起 */
-const detailKind = ref<ChartMetricDetailKind | null>((viewState.chartDetailKind as ChartMetricDetailKind | null) ?? null);
-const chartsColRef = ref<HTMLElement | null>(null);
-/** 进明细前 canvas 高度；其它行藏起后不能让剩下那张图重新分高 */
-const detailChartH = ref<number | null>(null);
+const hasProjectDetail = computed(() => selectedProjectId.value != null);
+/** 宽屏才把展开账本挪到趋势位；单列留在原位，表在圈下面 */
+const ledgerDockedWide = computed(() => ledgerDocked.value && !stacked.value);
+/** 右侧被预览 / 项目细节 / 展开账本占用 */
+const rightShowsDetail = computed(() => hasActivityPreview.value || hasProjectDetail.value || ledgerDockedWide.value);
 
-const FOCUS_KINDS = new Set<ChartMetricDetailKind>(["pomodoro", "interrupt", "reward", "energy"]);
-const LIFE_KINDS = new Set<ChartMetricDetailKind>(["drink", "eat", "sleep", "activity"]);
-const isFocusDetail = computed(() => detailKind.value != null && FOCUS_KINDS.has(detailKind.value));
-const isLifeDetail = computed(() => detailKind.value != null && LIFE_KINDS.has(detailKind.value));
+/** 有趋势时才旁挂：有 P+H+L → 顶 H|L（无明细）；宽屏账本展开后让出顶栏 */
+const topWithLedger = computed(
+  () => showTrends.value && showH.value && showL.value && showP.value && (!ledgerDocked.value || stacked.value),
+);
+/** 两趋势都关：L 沉底并显示明细；右侧被细节占用时先藏起 */
+const ledgerAtBottom = computed(() => showL.value && (!showP.value || !showTrends.value) && !ledgerDocked.value && !rightShowsDetail.value);
+
+/** 有 P：底栏 P | 趋势（或右侧细节） */
+const splitPt = computed(() => showP.value && (showTrends.value || rightShowsDetail.value));
+/** 有 P 无趋势：底栏 P | L（明细）；右侧有细节时让位 */
+const splitPl = computed(() => showP.value && showL.value && !showTrends.value && !rightShowsDetail.value);
+/** 无 P 有趋势：底栏 L | 趋势 */
+const splitLt = computed(() => !showP.value && showL.value && showTrends.value && !rightShowsDetail.value);
+/** 无 P 无趋势仅 L：L 占右轨 */
+const splitLRight = computed(() => !showP.value && showL.value && !showTrends.value && !rightShowsDetail.value);
+/** 趋势列，或右侧细节出现 */
+const showChartsCol = computed(() => showTrends.value || rightShowsDetail.value);
 
 function clearDetail() {
-  detailKind.value = null;
-  detailChartH.value = null;
-}
-
-function toggleDetail(kind: ChartMetricDetailKind) {
-  if (detailKind.value === kind) {
-    clearDetail();
-    return;
-  }
-  // 量的是图本身，不是整行：手机上行可能比 canvas 高
-  const chartEl = chartsColRef.value?.querySelector<HTMLElement>(".chart-el");
-  detailChartH.value = chartEl && chartEl.offsetHeight > 0 ? chartEl.offsetHeight : null;
-  detailKind.value = kind;
-}
-
-/** 展开明细：只显示当前行；其余行隐藏但保持挂载，避免回来时重建图 */
-function showMetric(kind: ChartMetricDetailKind): boolean {
-  return detailKind.value == null || detailKind.value === kind;
+  viewState.chartDetailKind = null;
 }
 
 function clearActivityPreview() {
@@ -325,6 +190,17 @@ function onSelectActivityRow(row: ProjectMonthDetailRow) {
   clearDetail();
 }
 
+function toggleLedgerDock() {
+  ledgerDocked.value = !ledgerDocked.value;
+  if (!ledgerDocked.value) return;
+  // 单列只在圈下出表，不挤掉项目细节
+  if (stacked.value) return;
+  // 账本展开与项目细节互斥
+  selectedProjectId.value = null;
+  clearActivityPreview();
+  clearDetail();
+}
+
 watch(monthOffset, () => {
   clearDetail();
   // 切月保留项目选中，只收起活动预览（按当月重算明细）
@@ -338,6 +214,13 @@ watch(
       selectedProjectId.value = null;
       clearActivityPreview();
     }
+  },
+);
+
+watch(
+  () => blocks.L,
+  (on) => {
+    if (!on) ledgerDocked.value = false;
   },
 );
 
@@ -390,274 +273,30 @@ const heatmapConfig = ref({
   metricName: "pomodoro",
 });
 
-/** 稳定空引用，避免每次 render 新建 [] 打穿子组件 */
-const emptyDayIsos: string[] = [];
-const emptyCheckinRows: MonthCheckinResult["rows"] = [];
-
-const lifeSeries = computed(() => {
-  const activityById = toValue(dataStore.activityById) as Map<number, Activity>;
-  return buildMonthLifeChartSeries({
-    tasks: dataStore.taskList,
-    activityById,
-    range: monthRange.value,
-    drinkCupMl: settingStore.settings.drinkCupMl ?? 200,
-  });
-});
-
-const interruptSeriesData = computed(() => buildMonthInterruptChartSeries(dataStore.taskList, monthRange.value));
-
-const detailTable = computed(() => {
-  const kind = detailKind.value;
-  if (kind == null) return null;
-  const activityById = toValue(dataStore.activityById) as Map<number, Activity>;
-  return buildMonthMetricDetailTable({
-    kind,
-    range: monthRange.value,
-    todos: dataStore.todoList,
-    tasks: dataStore.taskList,
-    activityById,
-  });
-});
-
-/** 主数字：有数据日均值（非月合计） */
-const interruptPrimary = computed(() => interruptSeriesData.value.dayAverageCount.toFixed(1));
-const drinkPrimary = computed(() => `${(lifeSeries.value.dayAverages.drinkMl / 1000).toFixed(1)}L`);
-const eatPrimary = computed(() => lifeSeries.value.dayAverages.eatTotalCount.toFixed(1));
-const sleepPrimary = computed(() => `${lifeSeries.value.dayAverages.sleepHours.toFixed(1)}h`);
-const activityPrimary = computed(() => `${Math.round(lifeSeries.value.dayAverages.activityMinutes)}min`);
-
-const interruptSeries = computed<CustomMetricSeries[]>(() => [
-  {
-    key: "interrupt_internal",
-    label: METRIC_DEFINITIONS[METRICS.INTERRUPTION_INTERNAL].label,
-    type: "bar",
-    color: METRIC_DEFINITIONS[METRICS.INTERRUPTION_INTERNAL].defaultColor,
-    data: interruptSeriesData.value.internalCount,
-  },
-  {
-    key: "interrupt_external",
-    label: METRIC_DEFINITIONS[METRICS.INTERRUPTION_EXTERNAL].label,
-    type: "bar",
-    color: METRIC_DEFINITIONS[METRICS.INTERRUPTION_EXTERNAL].defaultColor,
-    data: interruptSeriesData.value.externalCount,
-  },
-  {
-    key: "interrupt_minutes",
-    label: "分钟",
-    type: "line",
-    color: "#909399",
-    data: interruptSeriesData.value.durationMinutes,
-    yAxisIndex: 1,
-  },
-]);
-
-const drinkSeries = computed<CustomMetricSeries[]>(() => [
-  { key: "life_drink_count", label: "次数", type: "bar", color: "#2080f0", data: lifeSeries.value.drinkCount },
-  {
-    key: "life_drink_ml",
-    label: "水量",
-    type: "line",
-    color: "#66b1ff",
-    data: lifeSeries.value.drinkMl,
-    yAxisIndex: 1,
-  },
-]);
-
-const eatSeries = computed<CustomMetricSeries[]>(() => [
-  { key: "life_eat_meal", label: "正餐", type: "bar", color: "#d07050", data: lifeSeries.value.eatMealCount },
-  { key: "life_eat_dessert", label: "甜点", type: "bar", color: "#e08ab0", data: lifeSeries.value.eatDessertCount },
-  { key: "life_eat_apple", label: "水果", type: "bar", color: "#5aad5a", data: lifeSeries.value.eatAppleCount },
-  { key: "life_eat_supplement", label: "补剂", type: "bar", color: "#7a9cc6", data: lifeSeries.value.eatSupplementCount },
-]);
-
-const sleepSeries = computed<CustomMetricSeries[]>(() => [
-  {
-    key: "life_sleep_bed",
-    label: "入睡时",
-    type: "line",
-    color: "#8e44ad",
-    data: lifeSeries.value.sleepBedHour,
-    tooltipFormat: "hhmm",
-  },
-  {
-    key: "life_sleep_hours",
-    label: "时长h",
-    type: "bar",
-    color: "#c39bd3",
-    data: lifeSeries.value.sleepHours,
-    yAxisIndex: 1,
-  },
-]);
-
-const activitySeries = computed<CustomMetricSeries[]>(() => [
-  { key: "life_act_count", label: "次数", type: "bar", color: "#8040f0", data: lifeSeries.value.activityCount },
-  {
-    key: "life_act_min",
-    label: "分钟",
-    type: "line",
-    color: "#b388ff",
-    data: lifeSeries.value.activityMinutes,
-    yAxisIndex: 1,
-  },
-]);
-
-/**
- * 项目打卡：只等本机已加载，不因同步中/报错清空（否则会先有结果再闪「暂无」又重算）。
- * 显隐不依赖 showP。邻月空闲预计算，切月优先走缓存。
- */
-const { checkin } = useMonthCheckinCache(monthOffset);
-
-/** 已绑标签且未手选：补写项目色；打卡缓存只读结果 */
-watch(
-  () => [dataStore.isDataLoaded, projectStore.allProjects, tagStore.allTags] as const,
-  () => {
-    if (!dataStore.isDataLoaded) return;
-    backfillUnlockedProjectColors(
-      projectStore.allProjects,
-      (tagId) => tagStore.getTag(tagId),
-      (id, description) => projectStore.updateProjectById(id, { description }),
-    );
-  },
-  { deep: true, immediate: true },
-);
-
-/** 切月后若选中项目当月未上榜（无周期 0 次），仍保留一行以便选中态 */
-const checkinRows = computed(() => {
-  const rows = checkin.value?.rows ?? emptyCheckinRows;
-  const id = selectedProjectId.value;
-  if (id == null) return rows;
-  if (rows.some((r) => r.projectId === id)) return rows;
-  const project = projectStore.allProjects.find((p) => p.id === id);
-  if (!project) return rows;
-  const dayIsos = checkin.value?.dayIsos ?? emptyDayIsos;
-  const rule = parseRepeatRule(project.description);
-  const monthStart = dayIsos[0];
-  const monthEnd = dayIsos[dayIsos.length - 1];
-  // 窗外且本月没做：不硬塞选中行；有完成日则上面已上榜
-  if (rule && monthEnd && monthEnd < rule.start) return rows;
-  if (rule?.until != null && monthStart && monthStart > rule.until) return rows;
-  // 年重复当月未上榜：不硬塞选中行
-  if (rule?.freq === "yearly") return rows;
-  const stub: MonthCheckinResult["rows"][number] = {
-    projectId: id,
-    title: project.title,
-    kind: rule ? "cyclic" : "plain",
-    freq: rule?.freq,
-    tagId: project.tagId,
-    color: projectDotColor(project.description) ?? undefined,
-    startIso: rule?.start,
-    untilIso: rule?.until,
-    cells: dayIsos.map(() => "blank" as const),
-    doneCount: 0,
-    expectedCount: 0,
-    completionRate: null,
-  };
-  return [...rows, stub];
-});
-
 function onSelectProject(projectId: number) {
   const next = selectedProjectId.value === projectId ? null : projectId;
   selectedProjectId.value = next;
+  ledgerDocked.value = false;
   clearActivityPreview();
 }
-
-/** 与 Project 菜单勾选同一套：有规则写 until=今天并停 auto；无规则写 dueDate=当天 */
-function onProjectDone(projectId: number) {
-  const p = projectStore.allProjects.find((x) => x.id === projectId);
-  if (!p || p.status === "done") return;
-  const today = todayLocalIso();
-  const rule = parseRepeatRule(p.description);
-  if (rule) {
-    rule.until = today;
-    rule.auto = false;
-    projectStore.updateProjectById(p.id, { status: "done", description: buildRepeatRuleJsonKeepPaint(rule, p.description) });
-    return;
-  }
-  projectStore.updateProjectById(p.id, { status: "done", dueDate: localIsoToTs(today) });
-}
-
-/** 有计划行：确认/改完成日（规则 until） */
-function onProjectUntil(projectId: number, iso: string) {
-  const p = projectStore.allProjects.find((x) => x.id === projectId);
-  if (!p) return;
-  const rule = parseRepeatRule(p.description);
-  if (!rule) return;
-  rule.until = iso;
-  projectStore.updateProjectById(p.id, { description: buildRepeatRuleJsonKeepPaint(rule, p.description) });
-}
-
-/** 无周期：手填当月进度；空则清掉该月 */
-function onProjectProgress(projectId: number, pct: number | null) {
-  const p = projectStore.allProjects.find((x) => x.id === projectId);
-  if (!p || parseRepeatRule(p.description)) return;
-  const monthKey = monthKeyFromTs(getDateRangeBounds(monthRange.value).start);
-  const next = writeMonthProgress(p.description, monthKey, pct);
-  if (next === (p.description ?? "")) return;
-  projectStore.updateProjectById(p.id, { description: next });
-}
-
-/** 长线点阵不随切月变，单独算，避免选中项目时切月重扫全程 */
-const selectedYearDots = computed(() => {
-  const id = selectedProjectId.value;
-  if (id == null || !showP.value) return [];
-  const project = projectStore.allProjects.find((p) => p.id === id);
-  if (!project) return [];
-  return computeProjectLongDots({
-    activities: dataStore.activityList,
-    todos: dataStore.todoList,
-    project,
-  });
-});
-
-const selectedLong = computed(() => {
-  const id = selectedProjectId.value;
-  if (id == null || !showP.value) return null;
-  const project = projectStore.allProjects.find((p) => p.id === id);
-  if (!project) return null;
-  const row = checkin.value?.rows.find((r) => r.projectId === id);
-  const color = projectDotColor(project.description) ?? "";
-  const rule = parseRepeatRule(project.description);
-  const freq = rule?.freq;
-  const progress = rule ? undefined : readProjectProgress(project.description);
-  const progressMonth = monthKeyFromTs(getDateRangeBounds(monthRange.value).start);
-  const manualPct = progress?.[progressMonth];
-  return {
-    title: row?.title ?? project.title,
-    color,
-    dots: selectedYearDots.value,
-    showYearDots: selectedYearDots.value.length > 0 || (!rule && progress != null),
-    tagId: project.tagId,
-    startIso: rule?.start,
-    untilIso: rule?.until ?? undefined,
-    freq,
-    monthDoneCount: row?.doneCount ?? 0,
-    expectedCount: row?.expectedCount ?? 0,
-    completionRate: row?.completionRate ?? (manualPct != null ? manualPct / 100 : null),
-    progress,
-    progressMonth,
-    detailRows: buildProjectMonthActivityDetail({
-      projectId: id,
-      activities: dataStore.activityList,
-      todos: dataStore.todoList,
-      tasks: dataStore.taskList,
-      range: monthRange.value,
-    }),
-  };
-});
 
 function saveChartPage() {
   viewState.chartMonthOffset = monthOffset.value;
   viewState.chartProjectId = selectedProjectId.value;
   viewState.chartPreviewId = previewActivityId.value;
-  viewState.chartDetailKind = detailKind.value;
   viewState.chartScroll = readScroll(chartRoot.value, CHART_SCROLL);
 }
 
 onMounted(() => {
+  stackMq = window.matchMedia(STACK_MQ);
+  stacked.value = stackMq.matches;
+  stackMq.addEventListener("change", onStackMqChange);
   void restoreScroll(chartRoot.value, viewState.chartScroll);
 });
 
 onBeforeUnmount(() => {
+  stackMq?.removeEventListener("change", onStackMqChange);
+  stackMq = null;
   saveChartPage();
 });
 </script>
@@ -778,7 +417,7 @@ onBeforeUnmount(() => {
 /* 有 P：P | 趋势 或 P | L；项目列封顶 */
 .chart-container.split-pt .month-board,
 .chart-container.split-pl .month-board {
-  grid-template-columns: minmax(0, var(--chart-projects-max)) var(--chart-board-right-w);
+  grid-template-columns: minmax(0, var(--chart-projects-max)) minmax(0, var(--chart-board-right-w));
 }
 
 /* 无 P：L | 趋势；趋势列有上限 */
@@ -809,20 +448,6 @@ onBeforeUnmount(() => {
   margin-top: 12px;
 }
 
-.col-projects {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  max-width: var(--chart-projects-max);
-  min-height: 0;
-  /* 选中后 LongView 表格吃满剩余高度 */
-  overflow: hidden;
-  align-self: stretch;
-  /* 与上方 H 左缘对齐（抵消行内 tag/点阵视觉缩进） */
-  margin-left: -10px;
-}
-
 .col-ledger {
   display: flex;
   flex-direction: column;
@@ -848,7 +473,17 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
 }
 
-/* 非趋势块（如叠在上面的 L）保持普通流 */
+.col-charts.is-detail :deep(.ledger-block),
+.col-charts.is-review :deep(.month-review) {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: auto;
+}
+
+/* 叠在趋势上的 L 保持普通流 */
 .chart-section {
   display: flex;
   flex-direction: column;
@@ -859,49 +494,10 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
 }
 
-/* 工作执行 / 生活习惯：行直接参与 col-charts 均分，跨组等高 */
-.chart-section--dense {
-  display: contents;
-}
-
-.col-charts :deep(.metric-row) {
-  flex: 1 1 0;
-  min-height: var(--chart-metric-row-min-h);
-  align-items: stretch;
-}
-
-.col-charts :deep(.metric-chart) {
-  height: 100%;
-  min-height: 0;
-}
-
-.col-charts :deep(.chart-el) {
-  height: 100%;
-  min-height: 0;
-}
-
-/* 展开明细：行不再均分拔高；canvas 保持进明细前的高度 */
-.chart-section--dense.is-detail :deep(.metric-row) {
-  flex: 0 0 auto;
-  max-height: none;
-  min-height: 0;
-}
-
-.chart-section--dense.is-detail :deep(.metric-chart),
-.chart-section--dense.is-detail :deep(.chart-el) {
-  height: var(--detail-metric-chart-h, 100%);
-  min-height: var(--detail-metric-chart-h, 0);
-}
-
-.col-charts :deep(.detail-table-wrap) {
-  flex: 1 1 auto;
-  min-height: 120px;
-  max-height: none;
-  overflow: auto;
-}
-
 @media (max-width: 900px) {
   .chart-container {
+    /* 左右 margin 后 width 仍 100% 会向右溢出，表右边贴边 */
+    width: auto;
     margin: 6px 2px 0px 4px;
     overflow-x: hidden;
     overflow-y: auto;
@@ -910,6 +506,18 @@ onBeforeUnmount(() => {
   .chart-top {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  /* top-with-ledger 是 grid，只改 flex-direction 仍会挤在同一行 */
+  .chart-container.top-with-ledger .chart-top {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* 单列时热图独占一行，整块居中 */
+  .heatmap-block {
+    justify-content: center;
   }
 
   .ledger-slot {
@@ -928,10 +536,12 @@ onBeforeUnmount(() => {
     flex-direction: column;
     flex: 0 0 auto;
     overflow: visible;
-    gap: 10px;
+    gap: 2px;
     align-items: stretch;
     width: 100%;
     max-width: 100%;
+    min-height: auto;
+    height: auto;
   }
 
   .col {
@@ -939,10 +549,17 @@ onBeforeUnmount(() => {
     width: 100%;
     max-height: none;
     align-self: auto;
+    /* 一列跟页滚：列高随内容，避免被压矮后和下一块重叠 */
+    flex: 0 0 auto;
+    min-height: auto;
   }
 
-  .col-projects {
+  :deep(.col-projects) {
     order: 1;
+    /* 窄屏一列：与手机同样左右留边 */
+    margin-left: 12px;
+    margin-right: 8px;
+    width: auto;
   }
 
   .col-ledger {
@@ -952,39 +569,20 @@ onBeforeUnmount(() => {
   .col-charts {
     order: 3;
     overflow: visible;
-    padding-bottom: 8px;
+    padding-bottom: 0px;
     height: auto;
     min-height: 0;
     max-width: none;
   }
 
-  .chart-section--dense {
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 auto;
-    gap: 4px;
+  /* 窄屏一列：项目细节旁的 Review / todo 与项目列同样留边 */
+  .col-charts.is-preview,
+  .col-charts.is-review {
+    margin-left: 12px;
+    margin-right: 8px;
+    width: auto;
   }
 
-  .col-charts :deep(.metric-row) {
-    flex: 0 0 auto;
-    max-height: none;
-    min-height: 44px;
-  }
-
-  .col-charts :deep(.metric-chart) {
-    height: 44px;
-    min-height: 44px;
-  }
-
-  .col-charts :deep(.chart-el) {
-    min-height: 44px;
-  }
-
-  .chart-section--dense.is-detail :deep(.metric-chart),
-  .chart-section--dense.is-detail :deep(.chart-el) {
-    height: var(--detail-metric-chart-h, 44px);
-    min-height: var(--detail-metric-chart-h, 44px);
-  }
 }
 
 /* 手机：热图与收支上下叠；项目/趋势锁屏宽，明细表内部横滑 */
@@ -1021,57 +619,17 @@ onBeforeUnmount(() => {
   margin-bottom: 4px;
 }
 
-.chart-container.is-mobile .col-projects {
-  /* 与热图/趋势一样留左右空隙；width 100% 时不能再叠加 margin */
-  margin-left: 12px;
-  margin-right: 8px;
-  width: auto;
-  max-width: 100%;
-  /* 只写 overflow-x 会把 y 算成 auto，项目列会再出一条竖滚 */
-  overflow: visible;
-}
-
-.chart-container.is-mobile :deep(.checkin-grid) {
-  --checkin-name-min: 0;
-  width: 100%;
-  max-width: 100%;
-}
-
-.chart-container.is-mobile :deep(.checkin-row) {
-  max-width: 100%;
-}
-
 .chart-container.is-mobile .col-charts {
-  overflow: hidden;
+  overflow: visible;
   max-width: 100%;
   min-width: 0;
 }
 
-/* 手机看 task 细节：与项目列同样留左边 */
-.chart-container.is-mobile .col-charts.is-preview {
+/* 手机看 task 细节或项目细节旁的 Review：与项目列同样留边 */
+.chart-container.is-mobile .col-charts.is-preview,
+.chart-container.is-mobile .col-charts.is-review {
   margin-left: 12px;
   margin-right: 8px;
   width: auto;
-}
-
-.chart-container.is-mobile .col-charts :deep(.detail-table-wrap),
-.chart-container.is-mobile .col-charts :deep(.n-data-table) {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-}
-
-/* 手机趋势明细：与项目表、task 预览同一套左右边 */
-.chart-container.is-mobile .col-charts :deep(.detail-table-wrap) {
-  margin-left: 12px;
-  margin-right: 8px;
-  width: auto;
-  max-width: none;
-  overflow: auto;
-  scrollbar-width: none;
-}
-
-.chart-container.is-mobile .col-charts :deep(.detail-table-wrap)::-webkit-scrollbar {
-  display: none;
 }
 </style>

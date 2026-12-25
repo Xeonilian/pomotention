@@ -342,7 +342,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   min-width: 0;
   min-height: 0;
   /* 左右 padding 放到行上，选中底色才能与下方展开同宽 */
-  padding: 8px 0;
+  padding: 4px 0;
   border-radius: 10px;
   background: transparent;
   box-sizing: border-box;
@@ -350,7 +350,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 @media (max-width: 900px) {
   .checkin-grid {
-    padding: 6px 0;
+    padding: 2px 0;
   }
 }
 
@@ -367,7 +367,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 1px;
 }
 
 /* 手机跟页滚，不在列表里再出竖条 */
@@ -391,7 +391,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   border: none;
   background: transparent;
   /* 左不加 padding，与上方 H 左缘对齐 */
-  padding: 4px 0;
+  padding: 1px 0;
   border-radius: 6px;
   cursor: pointer;
   text-align: left;
@@ -417,7 +417,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: 2px;
 }
 
 .checkin-head {

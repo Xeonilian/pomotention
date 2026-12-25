@@ -40,11 +40,7 @@
           :title="item.dot.jumpIso"
           @click="emit('select-dot', item.dot.jumpIso)"
         />
-        <span
-          v-else
-          class="long-progress"
-          :class="{ 'is-edit': item.month === progressMonth }"
-        >
+        <span v-else class="long-progress" :class="{ 'is-edit': item.month === progressMonth }">
           <input
             v-if="item.month === progressMonth && editingProgress"
             :ref="bindProgressInput"
@@ -56,12 +52,7 @@
             @keydown.enter.prevent="commitProgress"
             @keydown.esc.prevent="editingProgress = false"
           />
-          <button
-            v-else-if="item.month === progressMonth"
-            type="button"
-            class="long-progress-btn"
-            @click="startProgressEdit"
-          >
+          <button v-else-if="item.month === progressMonth" type="button" class="long-progress-btn" @click="startProgressEdit">
             <span>{{ item.value != null ? item.value : "" }}</span>
             <span>%</span>
           </button>
@@ -125,9 +116,7 @@ const emit = defineEmits<{
 
 const freqLabel = computed(() => props.freq ?? "");
 
-type LongDotItem =
-  | { type: "dot"; key: string; dot: ProjectYearDot }
-  | { type: "pct"; key: string; month: string; value: number | null };
+type LongDotItem = { type: "dot"; key: string; dot: ProjectYearDot } | { type: "pct"; key: string; month: string; value: number | null };
 
 /** 无周期：每月点阵末尾插入手填进度，方便看变化 */
 const dotItems = computed<LongDotItem[]>(() => {
@@ -263,7 +252,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
-  padding: 10px 0 0;
+  padding: 2px 0 0;
   border-radius: 10px;
   background: transparent;
   box-sizing: border-box;

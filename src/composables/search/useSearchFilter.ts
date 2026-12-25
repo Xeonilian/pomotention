@@ -9,6 +9,7 @@ import { matchesActivityFilter } from "@/composables/filter/useActivityFilter";
 import { isLedgerDayStubActivity } from "@/core/ledger/ledgerDayStub";
 import { isLifeRecordActivity } from "@/core/lifeRecord";
 import { isDailyPlaceholderTitle } from "@/core/dailyPlaceholder";
+import { isMonthReviewActivity } from "@/core/monthReview";
 
 // 定义这个 composable 返回的行类型，这与 Search.vue 中的类型一致
 export type ActivityRow = {
@@ -44,6 +45,7 @@ export function useSearchFilter() {
       if (isLedgerDayStubActivity(act)) continue;
       if (isLifeRecordActivity(act)) continue;
       if (isDailyPlaceholderTitle(act.title)) continue;
+      if (isMonthReviewActivity(act)) continue;
 
       // --- 筛选条件 1: 关键字搜索 (保持你原来的深入搜索逻辑) ---
       // ... 这部分逻辑完全不变 ...
