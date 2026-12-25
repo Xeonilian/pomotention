@@ -46,7 +46,14 @@
               {{ formatDay(day.startTs) }}
             </div>
           </div>
-          <div class="items" :class="{ 'items--life-bars': props.lifeView }">
+          <div
+            class="items"
+            :class="{
+              'items--life-bars': props.lifeView && day.isCurrentMonth,
+              'items--stats': props.showStatsOnly && !props.lifeView && day.isCurrentMonth,
+              'items--list': isDayItemList(day),
+            }"
+          >
             <template v-if="props.lifeView && day.isCurrentMonth">
               <MonthLifeBars :bars="day.lifeBars" :focus-kind="lifeBarFocus" @select-kind="onLifeBarSelectKind" />
             </template>
@@ -60,35 +67,32 @@
               </div>
             </template>
             <template v-else>
-              <template v-if="day.items.length">
-                <div
-                  v-for="item in day.items.slice(0, day.maxItems)"
-                  :key="item.key"
-                  class="item"
-                  :class="[{ 'item--selected': selectedRowId === item.id }]"
-                  @click.stop="() => handleItemSelect(item.id, item.ts, item.activityId, item.taskId)"
-                >
-                  <TagRenderer
-                    :tag-ids="normalizeTagIds(item.tagIds)"
-                    :isCloseable="false"
-                    size="tiny"
-                    :displayLength="Number(1)"
-                    :showIdx="Number(1)"
-                    class="tag"
-                  />
-                  <span v-if="item.activityDueRange?.[0]" class="schedule-time">
-                    {{ timestampToTimeString(item.activityDueRange?.[0]) }}
-                  </span>
-                  <span class="title" :title="item.title" :class="[{ 'activity--selected': activeId === item.activityId }]">
-                    {{ item.title }}
-                  </span>
-                </div>
-                <div class="more">
-                  <span v-if="day.items.length > day.maxItems">+{{ day.items.length - day.maxItems }}</span>
-                </div>
-              </template>
+              <div
+                v-for="item in day.items"
+                :key="item.key"
+                class="item"
+                :class="[{ 'item--selected': selectedRowId === item.id }]"
+                @click.stop="() => handleItemSelect(item.id, item.ts, item.activityId, item.taskId)"
+              >
+                <TagRenderer
+                  :tag-ids="normalizeTagIds(item.tagIds)"
+                  :isCloseable="false"
+                  size="tiny"
+                  :displayLength="Number(1)"
+                  :showIdx="Number(1)"
+                  class="tag"
+                />
+                <span v-if="item.activityDueRange?.[0]" class="schedule-time">
+                  {{ timestampToTimeString(item.activityDueRange?.[0]) }}
+                </span>
+                <span class="title" :title="item.title" :class="[{ 'activity--selected': activeId === item.activityId }]">
+                  {{ item.title }}
+                </span>
+              </div>
             </template>
           </div>
+          <!-- 列表格右下角：当天实际行数 -->
+          <div v-if="isDayItemList(day) && day.items.length" class="more">{{ day.items.length }}</div>
         </n-card>
       </div>
     </div>
@@ -129,7 +133,6 @@ import {
 } from "@/services/lifeRecord/monthLifeBars";
 
 const settingStore = useSettingStore();
-const isTaskVisible = computed(() => settingStore.settings.showTask);
 const { isMobile } = useDevice();
 /** 月生活 bar：单击一类只看这类，再点同一类取消 */
 const lifeBarFocus = ref<LifeRecordKind | null>(null);
@@ -188,8 +191,17 @@ type UnifiedItem = {
 };
 
 const dataStore = useDataStore();
-const { activeId, selectedRowId, todosForCurrentViewWithTags, schedulesForCurrentViewWithTags, selectedDate, taskList, activityById, taskById, taskByActivityId } =
-  storeToRefs(dataStore);
+const {
+  activeId,
+  selectedRowId,
+  todosForCurrentViewWithTags,
+  schedulesForCurrentViewWithTags,
+  selectedDate,
+  taskList,
+  activityById,
+  taskById,
+  taskByActivityId,
+} = storeToRefs(dataStore);
 const dateService = dataStore.dateService;
 
 const holidayMap = inject(plannerHolidayMapKey, ref<Record<string, HolidayDisplay>>({}));
@@ -199,10 +211,12 @@ function holidayForTs(ts: number): HolidayDisplay | null {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 每日显示项目数
-const maxItemsPerDay = computed(() => {
-  return isMobile.value ? (isTaskVisible.value ? 5 : 7) : isTaskVisible.value ? 5 : 7; // 至少显示1个项目
-});
+/** 本月统计/生活条以外的格子走条目列表（含邻月） */
+function isDayItemList(day: { isCurrentMonth: boolean }) {
+  if (props.lifeView && day.isCurrentMonth) return false;
+  if (props.showStatsOnly && day.isCurrentMonth) return false;
+  return true;
+}
 
 const days = computed(() => {
   // 获取月份信息
@@ -350,8 +364,7 @@ const days = computed(() => {
 
     const drinkRef = lifeByDay.get(dayTs)?.drink;
     const drinkTask = drinkRef
-      ? ((drinkRef.taskId != null ? taskById.value.get(drinkRef.taskId) : undefined) ??
-        taskByActivityId.value.get(drinkRef.activityId))
+      ? ((drinkRef.taskId != null ? taskById.value.get(drinkRef.taskId) : undefined) ?? taskByActivityId.value.get(drinkRef.activityId))
       : undefined;
     const drinkStat: DrinkDayStat = {
       goalMl: drinkTask?.drinkGoalMl ?? settingStore.settings.drinkDailyGoalMl,
@@ -368,7 +381,6 @@ const days = computed(() => {
       sumRealGrape,
       sumWorkMs,
       pomoRatio: ratio,
-      maxItems: maxItemsPerDay.value,
       holiday: holidayForTs(dayTs),
       drinkStat,
       lifeBars: EMPTY_MONTH_LIFE_BARS,
@@ -380,8 +392,7 @@ const days = computed(() => {
   const recordsOf = (kind: LifeRecordKind, dayTs: number): LifeRecord[] => {
     const ref = lifeByDay.get(dayTs)?.[kind];
     if (!ref) return [];
-    const task =
-      (ref.taskId != null ? taskById.value.get(ref.taskId) : undefined) ?? taskByActivityId.value.get(ref.activityId);
+    const task = (ref.taskId != null ? taskById.value.get(ref.taskId) : undefined) ?? taskByActivityId.value.get(ref.activityId);
     return task?.lifeRecords ?? [];
   };
 
@@ -642,6 +653,12 @@ function getStatsBadgeBgColor(ratio: number): string {
   gap: 2px;
 }
 
+.day-col {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
 .day-card {
   display: flex;
   flex-direction: column;
@@ -650,11 +667,16 @@ function getStatsBadgeBgColor(ratio: number): string {
   overflow: hidden;
 }
 .day-card :deep(.n-card__content) {
-  padding: 3px;
+  /* 格子内统一留白，避免条目贴边被裁 */
+  --day-pad: 4px;
+  padding: var(--day-pad);
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
   position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .day-card--selected {
@@ -710,8 +732,9 @@ function getStatsBadgeBgColor(ratio: number): string {
   align-items: flex-start;
   justify-content: space-between;
   gap: 4px;
-  padding: 2px 2px 0px 2px;
+  padding: 0;
   position: relative;
+  flex-shrink: 0;
 }
 
 .month-holiday-left {
@@ -739,11 +762,27 @@ function getStatsBadgeBgColor(ratio: number): string {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  min-height: 0;
   flex: 1;
   overflow: visible;
-  padding: 1px 2px; /* 给右上角日期留出一点空间 */
+  padding: 2px 0 0;
   z-index: 2;
 }
+
+/* 普通列表：格子内横竖滚动，条隐藏；手机手指、桌面滚轮 */
+.items--list {
+  overflow: auto;
+  padding: 2px 0 12px; /* 底边留给行数，滚到底也不贴边 */
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  scrollbar-width: none;
+}
+.items--list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .item {
   display: flex;
   align-items: center;
@@ -756,10 +795,16 @@ function getStatsBadgeBgColor(ratio: number): string {
   border-radius: 2px;
   -webkit-tap-highlight-color: transparent;
   overflow: visible;
-  transform: translateY(-2px);
 }
 
-/* 仅标题参与压缩省略；避免与时间点并排时把 TagRenderer 根（.tag-container / min-width:0）挤扁 */
+/* 整列按最长一行撑开，标题完整显示后横滑 */
+.items--list .item {
+  min-width: 100%;
+  width: max-content;
+  box-sizing: border-box;
+}
+
+/* 避免与时间点并排时把 TagRenderer 根（.tag-container / min-width:0）挤扁 */
 .month-planner .item :deep(.tag-container) {
   flex-shrink: 0;
   min-width: auto;
@@ -767,10 +812,9 @@ function getStatsBadgeBgColor(ratio: number): string {
 }
 
 .item .title {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: auto;
   overflow: visible;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -847,15 +891,17 @@ function getStatsBadgeBgColor(ratio: number): string {
 
 .more {
   position: absolute;
-  bottom: -2px;
-  right: 0;
+  /* 绝对定位相对 padding 边，需再内缩与格子留白一致 */
+  bottom: var(--day-pad, 4px);
+  right: var(--day-pad, 4px);
   text-align: right;
   color: var(--color-text-secondary);
   font-size: 12px;
   font-family: "Segoe UI Symbol", "Noto Emoji", "Twemoji Mozilla", "Apple Symbols", sans-serif;
   white-space: nowrap;
-  padding-right: 6px;
-  width: 30px;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 3;
 }
 
 .day-stat--full {
@@ -900,6 +946,10 @@ function getStatsBadgeBgColor(ratio: number): string {
   flex: 1 1 0%;
 }
 
+.items--stats {
+  overflow: hidden;
+}
+
 @media (max-width: 430px) {
   .header-card,
   .day-card {
@@ -910,7 +960,8 @@ function getStatsBadgeBgColor(ratio: number): string {
     font-size: 13px;
   }
   .day-card :deep(.n-card__content) {
-    padding: 0px;
+    --day-pad: 3px;
+    padding: var(--day-pad);
   }
 
   .month-header {
@@ -921,9 +972,15 @@ function getStatsBadgeBgColor(ratio: number): string {
     display: flex !important;
     flex-direction: column !important;
     gap: 2px !important;
-    padding: 0px !important; /* 给右上角日期留出一点空间 */
+    padding: 2px 0 0 !important;
     z-index: 0 !important;
     border: none !important;
+  }
+
+  :deep(.items--list) {
+    overflow: auto !important;
+    /* 窄屏不显示行数，底边只留格子内边距 */
+    padding: 2px 0 0 !important;
   }
 
   :deep(.item) {
@@ -935,17 +992,16 @@ function getStatsBadgeBgColor(ratio: number): string {
   }
   .tag :deep(.n-tag) {
     flex-shrink: 0;
-    height: 10px;
-    width: 10px;
-    min-width: 10px;
-    min-height: 10px;
+    height: 8px !important;
+    width: 8px !important;
+    min-width: 8px !important;
+    min-height: 8px !important;
     aspect-ratio: 1;
     box-sizing: border-box;
-    transform: translateY(0px);
-    font-size: 9px;
+    transform: translateY(-0.5px);
   }
-  :deep(.title) {
-    text-overflow: unset !important;
+  .tag :deep(.n-tag__content) {
+    font-size: 7px;
   }
   :deep(.more) {
     display: none !important;
@@ -971,9 +1027,9 @@ function getStatsBadgeBgColor(ratio: number): string {
 
   /* 窄屏仅覆盖尺寸，其余继承基础 .date-badge */
   .date-badge {
-    font-size: 12px;
-    width: 16px;
-    height: 16px;
+    font-size: 11px;
+    width: 14px;
+    height: 14px;
   }
 
   .date-badge.today {
