@@ -1,14 +1,14 @@
 import type { Activity } from "@/core/types/Activity";
 import { taskService } from "@/services/task/taskService";
 import { useDataStore } from "@/stores/useDataStore";
-import { useSearchUiStore } from "@/stores/useSearchUiStore";
+import { useViewStateStore } from "@/stores/useViewStateStore";
 
 /**
  * 按默认 onAddActivity 路径：无日期的 T 类 Activity → createTaskFromActivity → 写正文 → 打开 activity Tab。
  */
 export function openExportMarkdownPreview(markdown: string, tabTitle = "Review"): void {
   const dataStore = useDataStore();
-  const searchUi = useSearchUiStore();
+  const searchUi = useViewStateStore();
 
   const newActivity: Activity = {
     id: Date.now(),

@@ -3,8 +3,8 @@
 import { computed } from "vue";
 import { storeToRefs } from "pinia";
 import { useDataStore } from "@/stores/useDataStore";
-import { useSearchUiStore } from "@/stores/useSearchUiStore";
-import type { TabType } from "@/stores/useSearchUiStore";
+import { useViewStateStore } from "@/stores/useViewStateStore";
+import type { TabType } from "@/stores/useViewStateStore";
 import { matchesActivityFilter } from "@/composables/filter/useActivityFilter";
 import { isLedgerDayStubActivity } from "@/core/ledger/ledgerDayStub";
 import { isLifeRecordActivity } from "@/core/lifeRecord";
@@ -25,11 +25,11 @@ export type ActivityRow = {
 export function useSearchFilter() {
   // 1. 实例化 stores
   const dataStore = useDataStore();
-  const searchUiStore = useSearchUiStore();
+  const viewState = useViewStateStore();
 
   // 2. 解构，保持不变
   const { activeActivities, todoByActivityId, scheduleByActivityId, taskByActivityId } = storeToRefs(dataStore);
-  const { searchQuery, filterStarredOnly, filterTagIds, filterActivityClass } = storeToRefs(searchUiStore);
+  const { searchQuery, filterStarredOnly, filterTagIds, filterActivityClass } = storeToRefs(viewState);
 
   const norm = (s?: string) => (s ?? "").toLowerCase();
 
@@ -103,7 +103,7 @@ export function useSearchFilter() {
         primaryTime: getPrimaryTime(),
         hasStarred,
         tagIds: act.tagIds,
-        openKey: searchUiStore._makeKey(type, entityId),
+        openKey: viewState._makeKey(type, entityId),
       });
     }
 

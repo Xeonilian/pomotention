@@ -26,8 +26,8 @@ vi.mock("@/core/utils", async (importOriginal) => {
   };
 });
 
-vi.mock("@/stores/useSearchUiStore", () => ({
-  useSearchUiStore: vi.fn(() => ({
+vi.mock("@/stores/useViewStateStore", () => ({
+  useViewStateStore: vi.fn(() => ({
     removeFilterTagId: vi.fn(),
   })),
 }));

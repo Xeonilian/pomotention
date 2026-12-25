@@ -1,5 +1,5 @@
 <template>
-  <div class="search-container" :class="[{ 'is-mobile': isMobile, 'is-ios': isIOS }, mobilePaneClass]">
+  <div ref="searchRoot" class="search-container" :class="[{ 'is-mobile': isMobile, 'is-ios': isIOS }, mobilePaneClass]">
     <!-- 左侧：Activity 主列表 -->
     <div class="left-pane" :class="{ 'left-pane--mobile-split': isMobile }" :style="isMobile ? undefined : { width: searchWidth + 'px' }">
       <div class="search-tool">
@@ -172,7 +172,7 @@
         type="card"
         closable
         @close="closeTab"
-        @update:value="searchUiStore.activeTabKey = $event"
+        @update:value="viewState.activeTabKey = $event"
         :class="['tab-container', { 'tab-container--empty-tabs': openedTabs.length === 0 }]"
       >
         <template #suffix>
@@ -195,7 +195,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, nextTick, watch } from "vue";
+import { computed, ref, nextTick, watch, onMounted, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
 import { NInput } from "naive-ui";
 import type { Tag } from "@/core/types/Tag";
@@ -220,7 +220,8 @@ import { useProjectStore } from "@/stores/useProjectStore";
 
 // 引入 stores 和类型
 import { useActivityTagEditor } from "@/composables/activity/useActivityTagEditor";
-import { useSearchUiStore } from "@/stores/useSearchUiStore";
+import { useViewStateStore } from "@/stores/useViewStateStore";
+import { readScroll, restoreScroll } from "@/composables/useViewScroll";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useTagStore } from "@/stores/useTagStore";
 
@@ -234,7 +235,7 @@ import { useDevice } from "@/composables/platform/useDevice";
 import { highlightSearchInText } from "@/core/utils/highlightSearchQuery";
 
 // 实例化所有需要的 stores
-const searchUiStore = useSearchUiStore();
+const viewState = useViewStateStore();
 const settingStore = useSettingStore();
 const tagStore = useTagStore();
 const projectStore = useProjectStore();
@@ -242,6 +243,8 @@ const projectStore = useProjectStore();
 const { filteredActivities } = useSearchFilter();
 const {
   selectedProjectId,
+  expandedIds,
+  monthGroupIds,
   projectTreeRows,
   orphanActivities,
   exportableActivities,
@@ -280,7 +283,7 @@ function onActivityOrphanDragStart(e: PointerEvent, activityId: number, captureR
 }
 
 // 从 UI store 中解构出 UI 状态（使用 storeToRefs 保持响应性）
-const { searchQuery, filterStarredOnly, filterActivityClass, openedTabs, activeTabKey, filterTagIds } = storeToRefs(searchUiStore);
+const { searchQuery, filterStarredOnly, filterActivityClass, openedTabs, activeTabKey, filterTagIds } = storeToRefs(viewState);
 
 const showExportDialog = ref(false);
 const exportScope = computed<ExportScopeMeta>(() => {
@@ -303,7 +306,9 @@ const exportScope = computed<ExportScopeMeta>(() => {
 // 渐进渲染：仅对未归入 Project 的平铺列表分块
 const ROW_CHUNK = 50;
 const SCROLL_APPEND_THRESHOLD_PX = 200;
-const visibleCount = ref(ROW_CHUNK);
+const searchRoot = ref<HTMLElement | null>(null);
+const SEARCH_SCROLL = [".title-list", ".content-main", ".n-tabs-pane-wrapper"];
+const visibleCount = ref(Math.max(ROW_CHUNK, viewState.searchVisibleCount));
 const visibleRows = computed(() => orphanActivities.value.slice(0, visibleCount.value));
 
 function onTitleListScroll(e: Event) {
@@ -325,8 +330,8 @@ watch(
 );
 
 // 从 UI store 中解构出 actions，以便在 script 中调用
-const { toggleFilterStarred, toggleFilterActivityClass, closeTab, openRow, toggleFilterTagId, clearFilterTags } = searchUiStore;
-const closeAllTabs = searchUiStore.closeAllTabs.bind(searchUiStore);
+const { toggleFilterStarred, toggleFilterActivityClass, closeTab, openRow, toggleFilterTagId, clearFilterTags } = viewState;
+const closeAllTabs = viewState.closeAllTabs.bind(viewState);
 
 /** 打开文件夹内条目：清掉 P 选中，避免一直亮着 folder */
 function onOpenNestedActivity(row: ActivityRow) {
@@ -389,7 +394,7 @@ function handleSearchInput(value: string) {
   if (!isTagTriggered) {
     // 设置一个新的计时器
     searchDebounceTimer = window.setTimeout(() => {
-      searchUiStore.setSearchQuery(searchQuery.value);
+      viewState.setSearchQuery(searchQuery.value);
     }, 300); // 300ms 延迟
   }
 }
@@ -400,7 +405,7 @@ function clearSearchQuery() {
     searchDebounceTimer = null;
   }
   searchQuery.value = "";
-  searchUiStore.setSearchQuery("");
+  viewState.setSearchQuery("");
   tagEditor.closePopover();
 }
 
@@ -411,7 +416,7 @@ function handleTagSelectForFilter(tagId: number) {
   const newQuery = tagEditor.clearTagTriggerText(searchQuery.value);
 
   // 重要：直接更新 Pinia store 和本地 ref
-  searchUiStore.setSearchQuery(newQuery);
+  viewState.setSearchQuery(newQuery);
   searchQuery.value = newQuery;
 
   tagEditor.closePopover();
@@ -434,6 +439,22 @@ const currentFilterTags = computed(() => {
 function handleTagClick(tagId: number) {
   toggleFilterTagId(tagId);
 }
+
+function saveSearchPage() {
+  viewState.searchVisibleCount = visibleCount.value;
+  viewState.searchProjectId = selectedProjectId.value;
+  viewState.searchExpandedIds = [...expandedIds.value];
+  viewState.searchMonthGroupIds = [...monthGroupIds.value];
+  viewState.searchScroll = readScroll(searchRoot.value, SEARCH_SCROLL);
+}
+
+onMounted(() => {
+  void restoreScroll(searchRoot.value, viewState.searchScroll);
+});
+
+onBeforeUnmount(() => {
+  saveSearchPage();
+});
 </script>
 
 <style scoped>

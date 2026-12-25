@@ -5,6 +5,7 @@
     有趋势且有 P 无 H：L 叠在趋势上（无明细）
   -->
   <div
+    ref="chartRoot"
     class="chart-container"
     :class="{
       'is-mobile': isMobile,
@@ -200,7 +201,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, defineAsyncComponent, toValue, watch } from "vue";
+import { ref, computed, defineAsyncComponent, toValue, watch, onMounted, onBeforeUnmount } from "vue";
 import { NButton, NIcon } from "naive-ui";
 import { ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
@@ -230,6 +231,8 @@ import ProjectLongView from "@/components/chart/ProjectLongView.vue";
 import ChartActivityPreview from "@/components/chart/ChartActivityPreview.vue";
 import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivityDetail";
 import { useChartLayoutBlocks } from "@/composables/chart/useChartLayoutBlocks";
+import { useViewStateStore } from "@/stores/useViewStateStore";
+import { readScroll, restoreScroll } from "@/composables/useViewScroll";
 
 const HeatmapChart = defineAsyncComponent(() => import("@/components/chart/HeatmapChart.vue"));
 
@@ -252,7 +255,10 @@ const topWithLedger = computed(() => showTrends.value && showH.value && showL.va
 /** 两趋势都关：L 沉底并显示明细（有 P→右列；无 P→左/右轨） */
 const ledgerAtBottom = computed(() => showL.value && (!showP.value || !showTrends.value));
 /** 点表明细行：右侧统计 + 数据页同款 tab */
-const previewActivityId = ref<number | null>(null);
+const viewState = useViewStateStore();
+const chartRoot = ref<HTMLElement | null>(null);
+const CHART_SCROLL = [".chart-container", ".checkin-scroll", ".col-charts", ".detail-table-wrap"];
+const previewActivityId = ref<number | null>(viewState.chartPreviewId);
 const hasActivityPreview = computed(() => previewActivityId.value != null);
 
 /** 有 P：底栏 P | 趋势（或活动预览） */
@@ -267,10 +273,10 @@ const splitLRight = computed(() => !showP.value && showL.value && !showTrends.va
 const showChartsCol = computed(() => showTrends.value || hasActivityPreview.value);
 
 /** 0 = 本月；负数为历史月 */
-const monthOffset = ref(0);
-const selectedProjectId = ref<number | null>(null);
+const monthOffset = ref(viewState.chartMonthOffset);
+const selectedProjectId = ref<number | null>(viewState.chartProjectId);
 /** 展开某指标本月明细；再点同一 icon 收起 */
-const detailKind = ref<ChartMetricDetailKind | null>(null);
+const detailKind = ref<ChartMetricDetailKind | null>((viewState.chartDetailKind as ChartMetricDetailKind | null) ?? null);
 const chartsColRef = ref<HTMLElement | null>(null);
 /** 进明细前 canvas 高度；其它行藏起后不能让剩下那张图重新分高 */
 const detailChartH = ref<number | null>(null);
@@ -637,6 +643,22 @@ const selectedLong = computed(() => {
       range: monthRange.value,
     }),
   };
+});
+
+function saveChartPage() {
+  viewState.chartMonthOffset = monthOffset.value;
+  viewState.chartProjectId = selectedProjectId.value;
+  viewState.chartPreviewId = previewActivityId.value;
+  viewState.chartDetailKind = detailKind.value;
+  viewState.chartScroll = readScroll(chartRoot.value, CHART_SCROLL);
+}
+
+onMounted(() => {
+  void restoreScroll(chartRoot.value, viewState.chartScroll);
+});
+
+onBeforeUnmount(() => {
+  saveChartPage();
 });
 </script>
 
