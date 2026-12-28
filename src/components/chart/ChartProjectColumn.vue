@@ -284,7 +284,8 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
 
 /* 列表态：不足 8 条按内容收拢；满 8 条起固定 8 行高，其余滚动 */
 .col-projects.has-month-review {
-  --checkin-8rows: calc(8 * 23px + 7 * 1px);
+  --checkin-row-h: 16.25px; /* 与收紧后的统计行高一致，避免第 8 行被裁 */
+  --checkin-8rows: calc(8 * var(--checkin-row-h));
   justify-content: flex-start;
 }
 
@@ -305,6 +306,13 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   max-height: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+.col-projects.has-month-review.is-list-capped :deep(.checkin-grid),
+.col-projects.has-month-review.is-list-capped :deep(.checkin-scroll) {
+  flex: 1 1 auto;
+  height: 100%;
+  max-height: 100%;
 }
 
 .col-projects.has-month-review :deep(.month-review) {
@@ -377,6 +385,41 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   border-radius: 3px;
 }
 
+/* 列表 / Review：能滚，条只在 hover 时出现 */
+.col-projects :deep(.checkin-scroll),
+.col-projects :deep(.month-review__body),
+.col-projects :deep(.month-review__textarea) {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.col-projects :deep(.checkin-scroll:hover),
+.col-projects :deep(.month-review__body:hover),
+.col-projects :deep(.month-review__textarea:hover) {
+  scrollbar-color: var(--color-background-dark) transparent;
+}
+
+.col-projects :deep(.checkin-scroll)::-webkit-scrollbar-thumb,
+.col-projects :deep(.month-review__body)::-webkit-scrollbar-thumb,
+.col-projects :deep(.month-review__textarea)::-webkit-scrollbar-thumb,
+.col-projects :deep(.checkin-scroll)::-webkit-scrollbar-track,
+.col-projects :deep(.month-review__body)::-webkit-scrollbar-track,
+.col-projects :deep(.month-review__textarea)::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.col-projects :deep(.checkin-scroll:hover)::-webkit-scrollbar-thumb,
+.col-projects :deep(.month-review__body:hover)::-webkit-scrollbar-thumb,
+.col-projects :deep(.month-review__textarea:hover)::-webkit-scrollbar-thumb {
+  background-color: var(--color-background-dark);
+}
+
+.col-projects :deep(.checkin-scroll:hover)::-webkit-scrollbar-track,
+.col-projects :deep(.month-review__body:hover)::-webkit-scrollbar-track,
+.col-projects :deep(.month-review__textarea:hover)::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .col-projects :deep(.n-scrollbar-rail--vertical) {
   width: 6px;
 }
@@ -428,6 +471,11 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
     flex: 0 0 auto;
     overflow: visible;
     height: auto;
+  }
+
+  /* 窄屏 checkin-grid 上下各 2px padding，8 行高度补上 */
+  .col-projects.has-month-review {
+    --checkin-8rows: calc(8 * var(--checkin-row-h) + 4px);
   }
 }
 </style>

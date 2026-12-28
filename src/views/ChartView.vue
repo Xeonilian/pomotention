@@ -32,7 +32,13 @@
           />
         </div>
         <section v-if="topWithLedger" class="ledger-slot">
-          <ChartLedgerBlock :date-range="monthRange" dockable :docked="ledgerDocked" :show-entries="stacked && ledgerDocked" @toggle-entries="toggleLedgerDock" />
+          <ChartLedgerBlock
+            :date-range="monthRange"
+            dockable
+            :docked="ledgerDocked"
+            :show-entries="stacked && ledgerDocked"
+            @toggle-entries="toggleLedgerDock"
+          />
         </section>
       </div>
       <div v-else class="month-nav" :class="{ 'is-mobile': isMobile }">
@@ -66,10 +72,20 @@
 
         <!-- 无趋势，或无 P：L 在底（右列 / 左列）并带明细 -->
         <section v-if="ledgerAtBottom" class="col col-ledger">
-          <ChartLedgerBlock :date-range="monthRange" show-entries :dockable="showTrends" :docked="ledgerDocked" @toggle-entries="toggleLedgerDock" />
+          <ChartLedgerBlock
+            :date-range="monthRange"
+            show-entries
+            :dockable="showTrends"
+            :docked="ledgerDocked"
+            @toggle-entries="toggleLedgerDock"
+          />
         </section>
 
-        <div v-if="showChartsCol" class="col col-charts" :class="{ 'is-review': hasProjectDetail || reviewBesideList, 'is-detail': ledgerDockedWide }">
+        <div
+          v-if="showChartsCol"
+          class="col col-charts"
+          :class="{ 'is-review': hasProjectDetail || reviewBesideList, 'is-detail': ledgerDockedWide }"
+        >
           <ChartMonthReview v-if="hasProjectDetail || reviewBesideList" :date-range="monthRange" :checkin-rows="reviewCheckinRows" />
           <ChartLedgerBlock
             v-else-if="ledgerDockedWide"
@@ -621,19 +637,20 @@ onBeforeUnmount(() => {
   justify-content: stretch;
   width: 100%;
   max-width: 100%;
-  margin-top: 2px;
+  margin-top: 12px; /* 与下方项目列同样拉开 */
 }
 
 .chart-container.is-mobile .col-ledger {
   align-items: stretch;
-  margin-top: 4px;
-  margin-bottom: 4px;
+  margin-top: 12px;
+  margin-bottom: 6px;
 }
 
 .chart-container.is-mobile .col-charts {
   overflow: visible;
   max-width: 100%;
   min-width: 0;
+  margin-bottom: 12px; /* 与下边缘留空，避免贴底 */
 }
 
 /* 手机看 task 细节或项目细节旁的 Review：与项目列同样留边 */

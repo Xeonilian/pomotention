@@ -1,18 +1,16 @@
 <template>
   <section class="month-review" :class="{ 'is-mobile': isMobile }" :style="markdownReaderStyle">
-    <div class="month-review__head">
-      <div class="month-review__actions">
-        <n-button text circle size="small" title="书写模板" @mousedown.prevent @click="openTemplateDialog">
-          <template #icon>
-            <n-icon><BookAdd20Regular /></n-icon>
-          </template>
-        </n-button>
-        <n-button text circle size="small" title="下载 CSV" :disabled="busy" @mousedown.prevent @click="downloadCsv">
-          <template #icon>
-            <n-icon><ArrowDownload20Regular /></n-icon>
-          </template>
-        </n-button>
-      </div>
+    <div class="month-review__actions">
+      <n-button text circle size="small" title="书写模板" @mousedown.prevent @click="openTemplateDialog">
+        <template #icon>
+          <n-icon><BookAdd20Regular /></n-icon>
+        </template>
+      </n-button>
+      <n-button text circle size="small" title="下载 CSV" :disabled="busy" @mousedown.prevent @click="downloadCsv">
+        <template #icon>
+          <n-icon><ArrowDownload20Regular /></n-icon>
+        </template>
+      </n-button>
     </div>
     <div
       v-if="!editing"
@@ -21,7 +19,7 @@
       title="单击启动编辑"
       @click="startEdit"
     >
-      <div v-if="!draft" class="month-review__placeholder">单击填写本月回顾</div>
+      <div v-if="!draft" class="month-review__placeholder">单击开启本月回顾</div>
       <div v-else v-html="html"></div>
     </div>
     <textarea
@@ -283,29 +281,27 @@ watch(saved, (text) => {
 
 <style scoped>
 .month-review {
+  position: relative;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
   width: 100%;
   max-width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 4px 0 0; /* 按钮与上方再拉开 2px，不挤占上方区域 */
+  padding: 0;
   overflow: hidden;
   box-sizing: border-box;
   margin-bottom: 4px;
 }
-.month-review__head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  flex-shrink: 0;
-}
 .month-review__actions {
+  position: absolute;
+  top: 8px;
+  right: 2px;
+  z-index: 1;
   display: flex;
-  gap: 6px;
+  gap: 16px;
 }
 .month-review__body {
   flex: 1 1 auto;
@@ -449,6 +445,11 @@ watch(saved, (text) => {
 }
 .month-review__placeholder {
   color: var(--color-text-secondary, #8b949e);
+  height: 100%;
+  display: flex;
+  padding-top: 20px;
+  justify-content: center;
+  text-align: center;
 }
 .month-review__textarea {
   flex: 1 1 auto;
@@ -456,7 +457,7 @@ watch(saved, (text) => {
   height: 100%;
   min-height: 0;
   margin: 0;
-  padding: 6px 8px;
+  padding: 6px 64px 6px 8px; /* 右上角按钮不挡编辑文字 */
   border: none;
   border-radius: 12px;
   resize: none;
@@ -483,10 +484,16 @@ watch(saved, (text) => {
   overflow: auto;
 }
 
-/* 选中项目后 Review 在右列，滚动条仍与任务正文一致 */
+/* Review 在右列时也走同一套：能滚，条只在 hover 时出现 */
 .month-review__body,
 .month-review__textarea {
-  scrollbar-width: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.month-review__body:hover,
+.month-review__textarea:hover {
+  scrollbar-color: var(--color-background-dark) transparent;
 }
 
 .month-review__body::-webkit-scrollbar,
@@ -496,14 +503,15 @@ watch(saved, (text) => {
 }
 
 .month-review__body::-webkit-scrollbar-thumb,
-.month-review__textarea::-webkit-scrollbar-thumb {
-  background-color: var(--color-background-dark);
+.month-review__textarea::-webkit-scrollbar-thumb,
+.month-review__body::-webkit-scrollbar-track,
+.month-review__textarea::-webkit-scrollbar-track {
+  background: transparent;
   border-radius: 3px;
 }
 
-.month-review__body::-webkit-scrollbar-track,
-.month-review__textarea::-webkit-scrollbar-track {
-  background: var(--color-background);
-  border-radius: 3px;
+.month-review__body:hover::-webkit-scrollbar-thumb,
+.month-review__textarea:hover::-webkit-scrollbar-thumb {
+  background-color: var(--color-background-dark);
 }
 </style>

@@ -25,7 +25,6 @@
           />
           <span class="checkin-name" :title="row.title">{{ row.title }}</span>
           <span v-if="row.kind === 'cyclic'" class="checkin-plan-meta">
-            <span class="checkin-freq">{{ freqLetter(row) }}</span>
             <span class="checkin-date">{{ formatMd(row.startIso) }}</span>
             <span class="checkin-date checkin-until" @click.stop>
               <input
@@ -69,13 +68,6 @@
             </span>
           </span>
         </div>
-        <template v-else>
-          <span class="checkin-freq-cell">
-            <n-tag v-if="freqLetter(row)" size="tiny" :bordered="false" class="checkin-meta-tag">
-              {{ freqLetter(row) }}
-            </n-tag>
-          </span>
-        </template>
         <div class="checkin-dots">
           <div v-for="(line, li) in dotLines" :key="li" class="checkin-dot-line">
             <span
@@ -126,7 +118,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { NCheckbox, NInput, NTag } from "naive-ui";
+import { NCheckbox, NInput } from "naive-ui";
 import type { CheckinCell, MonthCheckinRow } from "@/services/chart/reviewStatsService";
 import type { RepeatFreq } from "@/services/project/repeatRule";
 import { useProjectStore } from "@/stores/useProjectStore";
@@ -147,13 +139,6 @@ const FREQ_ORDER: Record<RepeatFreq, number> = {
   weekly: 1,
   monthly: 2,
   yearly: 3,
-};
-
-const FREQ_LETTER: Record<RepeatFreq, string> = {
-  daily: "D",
-  weekly: "W",
-  monthly: "M",
-  yearly: "Y",
 };
 
 function rowSortKey(row: MonthCheckinRow): number {
@@ -293,11 +278,6 @@ function pctText(row: MonthCheckinRow): string {
   return `${Math.round(row.completionRate * 100)}%`;
 }
 
-function freqLetter(row: MonthCheckinRow): string {
-  if (row.kind !== "cyclic" || !row.freq) return "";
-  return FREQ_LETTER[row.freq] ?? "";
-}
-
 function dotStyle(row: MonthCheckinRow, cell: CheckinCell) {
   const c = row.color;
   // 没项目色：空圈；已做仍用灰实心，免得完成日看不出来
@@ -332,7 +312,6 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   --checkin-dots-w: calc(31 * var(--checkin-dot) + 30 * var(--checkin-dot-gap));
   --checkin-stats-w: 9ch;
   --checkin-count-w: 2.5ch;
-  --checkin-freq-w: 1.25rem;
   --checkin-name-min: 5.5em;
   display: flex;
   flex-direction: column;
@@ -365,13 +344,14 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
 }
 
 /* 手机跟页滚，不在列表里再出竖条 */
 .checkin-grid.is-mobile .checkin-scroll {
   overflow: visible;
   scrollbar-width: none;
+  gap: 2px; /* 每组（标题+点阵）之间稍拉开 */
 }
 
 .checkin-grid.is-mobile .checkin-scroll::-webkit-scrollbar {
@@ -380,8 +360,8 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 .checkin-row {
   display: grid;
-  /* 周期 → 点阵 → 统计 → 题目/智能标签 */
-  grid-template-columns: var(--checkin-freq-w) var(--checkin-dots-w) var(--checkin-stats-w) minmax(var(--checkin-name-min), 1fr);
+  /* 点阵 → 统计 → 题目 */
+  grid-template-columns: var(--checkin-dots-w) var(--checkin-stats-w) minmax(var(--checkin-name-min), 1fr);
   align-items: center;
   column-gap: 4px;
   width: 100%;
@@ -389,7 +369,8 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   border: none;
   background: transparent;
   /* 左不加 padding，与上方 H 左缘对齐 */
-  padding: 1px 0;
+  padding: 0;
+  line-height: 1.25;
   border-radius: 6px;
   cursor: pointer;
   text-align: left;
@@ -438,7 +419,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 .checkin-plan-meta {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: 1.1em 5.5ch 5.5ch 4.5ch 3.5ch;
+  grid-template-columns: 5.5ch 5.5ch 4.5ch 3.5ch;
   column-gap: 4px;
   align-items: center;
   overflow: visible;
@@ -448,7 +429,6 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   color: var(--color-text-primary);
 }
 
-.checkin-freq,
 .checkin-date,
 .checkin-ratio,
 .checkin-pct,
@@ -554,14 +534,6 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   border-width: 1px;
 }
 
-.checkin-freq-cell {
-  width: var(--checkin-freq-w);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-}
-
 .checkin-name-cell {
   min-width: 0;
   display: flex;
@@ -574,22 +546,12 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   min-width: 0;
   flex: 1 1 auto;
   font-size: 12px;
+  line-height: 1.25;
   font-weight: 600;
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.checkin-meta-tag {
-  flex-shrink: 0;
-  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 10px;
-  line-height: 1.2;
-  height: auto;
-  min-width: 0;
-  padding: 0 3px;
-  margin: 0;
 }
 
 .checkin-dots {
@@ -638,6 +600,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   align-items: baseline;
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
   font-size: 13px;
+  line-height: 1.25;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
 }
