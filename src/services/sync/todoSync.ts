@@ -8,6 +8,7 @@ import type { Database } from "@/core/types/Database";
 import {
   CLEARED_STATUS,
   CLEARED_TIME,
+  logDownloadMergeSkip,
   mergePlannerFields,
   plannerSkipDetail,
   type SyncSkip,
@@ -215,7 +216,7 @@ export class TodoSyncService extends BaseSyncService<Todo, CloudTodoInsert> {
           if (localItem && !localItem.deleted) {
             // 冲突检测：如果本地有未同步的修改，跳过云端删除
             if (!localItem.synced) {
-              // console.log(`🔒 [todos] ID=${cloudId} 本地有未同步修改，跳过云端删除`);
+              logDownloadMergeSkip("todos", cloudId, "未同步跳过删除", cloudTimestamp, localItem.cloudModified, "本地未同步");
               continue;
             }
 
@@ -249,8 +250,9 @@ export class TodoSyncService extends BaseSyncService<Todo, CloudTodoInsert> {
           doneTime: cloudItem.doneTime as number | null,
         };
         const detail = plannerSkipDetail(localItem, cloudFields);
-        // 未同步：不整行套云端（保本地标题等），只 fill 空勾选/时间，避免随后上传用空值盖云端
-        if (!localItem.synced) {
+        const cloudWins = !localItem.cloudModified || cloudTimestamp > localItem.cloudModified;
+        // 未同步且云端并不更新：不整行套云端，只 fill 空勾选/时间；云端更新则走下方 cloud-wins
+        if (!localItem.synced && !cloudWins) {
           const merged = mergePlannerFields(localItem, cloudFields, "fill-only");
           if (merged.changed) {
             Object.assign(localItem, {
@@ -264,13 +266,13 @@ export class TodoSyncService extends BaseSyncService<Todo, CloudTodoInsert> {
             downloadedCount++;
           } else {
             skipped.push({ id: cloudId, reason: "unsynced", detail });
+            logDownloadMergeSkip("todos", cloudId, "未同步", cloudTimestamp, localItem.cloudModified, detail);
           }
           continue;
         }
-
-        const cloudWins = !localItem.cloudModified || cloudTimestamp > localItem.cloudModified;
         if (!cloudWins && !opts?.reconcile) {
           skipped.push({ id: cloudId, reason: "not-newer", detail });
+          logDownloadMergeSkip("todos", cloudId, "云端不更新", cloudTimestamp, localItem.cloudModified, detail);
           continue;
         }
 
@@ -278,6 +280,7 @@ export class TodoSyncService extends BaseSyncService<Todo, CloudTodoInsert> {
           const merged = mergePlannerFields(localItem, cloudFields, "fill-only");
           if (!merged.changed && !merged.reupload) {
             skipped.push({ id: cloudId, reason: "not-newer", detail });
+            logDownloadMergeSkip("todos", cloudId, "云端不更新", cloudTimestamp, localItem.cloudModified, detail);
             continue;
           }
           Object.assign(localItem, {

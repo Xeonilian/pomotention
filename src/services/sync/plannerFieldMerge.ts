@@ -162,3 +162,17 @@ export function formatDownloadDetails(
 export function isTimeoutMessage(message: string): boolean {
   return /超时|TIMEOUT|AbortError|aborted/i.test(message);
 }
+
+/** 下载拒写：下次对照云端版本与本机记下的 cloudModified */
+export function logDownloadMergeSkip(
+  table: string,
+  id: number,
+  reason: string,
+  cloudTimestamp: number,
+  localCloudModified: number | undefined,
+  detail: string,
+): void {
+  console.info(
+    `[Sync][${table}] 拒绝合并 ID=${id} ${reason} cloud=${cloudTimestamp} localCloud=${localCloudModified ?? "无"} ${detail}`,
+  );
+}

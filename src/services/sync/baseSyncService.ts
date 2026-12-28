@@ -2,7 +2,7 @@
 
 import { supabase } from "@/core/services/supabase";
 import { getCurrentUser } from "@/core/services/authService";
-import type { SyncSkip } from "./plannerFieldMerge";
+import { logDownloadMergeSkip, type SyncSkip } from "./plannerFieldMerge";
 
 /**
  * 可同步的实体接口（本地数据必须有这些字段）
@@ -317,7 +317,7 @@ export abstract class BaseSyncService<TLocal extends SyncableEntity, TCloud> {
         if (cloudItem.deleted) {
           if (localItem && !localItem.deleted) {
             if (!localItem.synced) {
-              console.log(`🔒 [${this.tableName}] ID=${cloudId} 本地有未同步修改，跳过云端删除`);
+              logDownloadMergeSkip(this.tableName, cloudId, "未同步跳过删除", cloudTimestamp, localItem.cloudModified, "本地未同步");
               continue;
             }
 
@@ -344,14 +344,16 @@ export abstract class BaseSyncService<TLocal extends SyncableEntity, TCloud> {
           continue;
         }
 
-        // 3. 本地存在：增量时如有未同步修改则跳过；全量时直接放行
-        if (!isFullDownload && !localItem.synced) {
+        // 3. 本地存在：增量且未同步时，仅当云端不比本机记下的版本新才跳过；全量仍放行
+        const cloudWins = isFullDownload || !localItem.cloudModified || cloudTimestamp > localItem.cloudModified;
+        if (!isFullDownload && !localItem.synced && !cloudWins) {
           skipped.push({ id: cloudId, reason: "unsynced", detail: "本地未同步" });
+          logDownloadMergeSkip(this.tableName, cloudId, "未同步", cloudTimestamp, localItem.cloudModified, "本地未同步");
           continue;
         }
 
         // 全量下载时不比较时间戳，直接采用云端数据；增量下载才比较
-        const shouldUpdate = isFullDownload || !localItem.cloudModified || cloudTimestamp > localItem.cloudModified;
+        const shouldUpdate = cloudWins;
         if (shouldUpdate) {
           const updatedItem = this.mapCloudToLocal(cloudItem as TCloud);
           Object.assign(localItem, updatedItem, {
@@ -363,6 +365,7 @@ export abstract class BaseSyncService<TLocal extends SyncableEntity, TCloud> {
           // console.log(`🔄 [${this.tableName}] 更新 ID=${cloudId}`);
         } else {
           skipped.push({ id: cloudId, reason: "not-newer", detail: "云端不比本地新" });
+          logDownloadMergeSkip(this.tableName, cloudId, "云端不更新", cloudTimestamp, localItem.cloudModified, "云端不比本地新");
         }
       }
 
