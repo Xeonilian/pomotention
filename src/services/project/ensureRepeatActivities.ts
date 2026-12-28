@@ -52,7 +52,7 @@ export function ensureRepeatActivities(now: number = Date.now()): number {
     const p = projectStore.projectById.get(d.projectId);
     const rule = parseRepeatRule(p?.description);
     const kind = rule ? repeatKindOf(rule) : "T";
-    // 同项目已有序号则最大号 +1；本批已建条也算进去
+    // 同项目带序号最近 5 条则最大号 +1；本批已建条也算进去
     const title = countedTitleForProject(d.title, d.projectId, [...dataStore.activityList, ...createdActs]);
     const base = {
       id: allocId(),

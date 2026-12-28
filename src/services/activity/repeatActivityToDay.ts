@@ -88,7 +88,7 @@ export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActi
   } = input;
   const now = input.now ?? Date.now();
 
-  // 有项目且标题带序号：同项目最大号 +1；否则保持原标题
+  // 有项目且标题带序号：同项目带序号最近 5 条（含自身）最大号 +1；否则保持原标题
   const title = countedTitleForProject(sourceActivity.title, sourceActivity.projectId, input.activities ?? []);
 
   const newActivity: Activity = {
