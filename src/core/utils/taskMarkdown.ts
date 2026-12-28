@@ -77,7 +77,7 @@ export function applyTaskBodyRenderer(renderer: Renderer, options: TaskMarkdownO
 
   renderer.checkbox = ({ checked }: { checked: boolean }) => {
     const disabled = interactive ? "" : "disabled ";
-    return `<input type="checkbox" class="markdown-checkbox" ${disabled}${checked ? "checked" : ""}>`;
+    return `<input type="checkbox" class="markdown-checkbox" name="markdown-checkbox" ${disabled}${checked ? "checked" : ""}>`;
   };
 
   if (options.highlightCode) {

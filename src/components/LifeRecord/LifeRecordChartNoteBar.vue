@@ -21,6 +21,7 @@
     <textarea
       v-else-if="expandable"
       ref="fieldRef"
+      v-bind="formField(fieldDomId)"
       class="lr-note-bar__field"
       :value="modelValue"
       :placeholder="placeholder"
@@ -33,6 +34,7 @@
     <input
       v-else
       ref="fieldRef"
+      v-bind="formField(fieldDomId)"
       class="lr-note-bar__field"
       :value="modelValue"
       :placeholder="placeholder"
@@ -43,6 +45,7 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
+import { formField } from "@/core/utils/formField";
 
 const props = withDefaults(
   defineProps<{
@@ -63,6 +66,7 @@ const emit = defineEmits<{
 }>();
 
 const fieldRef = ref<HTMLInputElement | HTMLTextAreaElement | null>(null);
+const fieldDomId = computed(() => `life-note-${props.tone}`);
 const innerOpen = ref(false);
 const hasText = computed(() => props.modelValue.trim().length > 0);
 const expanded = computed(() => props.expandable && innerOpen.value);

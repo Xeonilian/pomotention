@@ -16,14 +16,26 @@
         <n-text class="reward-value-datetime-row__label">
           {{ rewardScoreEmoji }}
         </n-text>
-        <n-date-picker v-model:value="recordedAt" type="datetime" size="small" class="reward-value-datetime-row__picker" />
+        <n-date-picker
+          v-stamp-field="formField('reward-recorded-at')"
+          v-model:value="recordedAt"
+          type="datetime"
+          size="small"
+          class="reward-value-datetime-row__picker"
+        />
         <n-button size="small" class="reward-value-datetime-row__help" @click="showHelp = true">
           <template #icon>
             <n-icon><Trophy20Regular /></n-icon>
           </template>
         </n-button>
       </div>
-      <n-input v-model:value="description" placeholder="请输入内容" maxlength="40" show-count />
+      <n-input
+        :input-props="formField('reward-description')"
+        v-model:value="description"
+        placeholder="请输入内容"
+        maxlength="40"
+        show-count
+      />
     </n-space>
     <template #action>
       <n-button type="primary" @click="handleConfirm">确认</n-button>
@@ -45,6 +57,7 @@ import { NModal, NSlider, NSpace, NText, NButton, NIcon, NDataTable, NDatePicker
 import type { DataTableColumns } from "naive-ui";
 import { flushPickerValueToVue, pickRecordedAtMs, isEventFromDateTimePickerDeep } from "@/utils/recordedAtPick";
 import { getRewardScoreEmoji } from "@/core/scoreEmojis";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   show: boolean;

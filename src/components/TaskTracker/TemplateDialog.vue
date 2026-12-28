@@ -28,6 +28,7 @@
 
         <div class="template-editor">
           <n-input
+            :input-props="formField('template-title')"
             type="text"
             v-model:value="editableTemplateTitle"
             :disabled="!canEditContent"
@@ -36,6 +37,7 @@
             :style="{ background: canEditContent ? 'var(--color-blue-light)' : 'var(--color-background)' }"
           />
           <n-input
+            :input-props="formField('template-content')"
             type="textarea"
             v-model:value="editableTemplateContent"
             :placeholder="contentPlaceholder"
@@ -93,6 +95,7 @@ import { NModal, NInput, NButton, NList, NListItem } from "naive-ui";
 import { Template } from "@/core/types/Template";
 import { useDevice } from "@/composables/platform/useDevice";
 import { copyTextToClipboard } from "@/utils/clipboard";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   show: boolean;

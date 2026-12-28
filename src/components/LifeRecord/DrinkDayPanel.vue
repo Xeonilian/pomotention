@@ -18,6 +18,7 @@
         <span class="drink-day-gauge__el drink-day-gauge__slash" aria-hidden="true">/</span>
         <n-input-number
           class="drink-day-gauge__el drink-day-gauge__goal"
+          :input-props="formField('drink-day-goal')"
           size="tiny"
           :value="dayGoalMl"
           :min="100"
@@ -71,6 +72,7 @@
               <div class="drink-day-table__cup-head" title="杯量（之后每次 +1）">
                 <n-input-number
                   class="drink-day-table__cup-head-ml"
+                  :input-props="formField('drink-cup-ml')"
                   size="tiny"
                   :bordered="false"
                   :value="settingStore.settings.drinkCupMl"
@@ -122,6 +124,7 @@
             <td class="lr-day-table__col-time">
               <n-input-number
                 class="drink-day-table__ml"
+                :input-props="formField(`drink-amount-${record.id}`)"
                 size="tiny"
                 :bordered="false"
                 :value="record.amountMl ?? null"
@@ -136,6 +139,7 @@
             <td class="lr-day-table__col-last">
               <n-input
                 class="lr-day-table__note"
+                :input-props="formField(`drink-note-${record.id}`)"
                 size="tiny"
                 :bordered="false"
                 :value="record.description ?? ''"
@@ -175,6 +179,7 @@ import { useLifeRecordEditor } from "@/composables/lifeRecord/useLifeRecordEdito
 import DrinkDayWaterFill from "@/components/MonthPlanner/DrinkDayWaterFill.vue";
 import LifeRecordDayFrame from "@/components/LifeRecord/LifeRecordDayFrame.vue";
 import LifeRecordTimePicker from "@/components/LifeRecord/LifeRecordTimePicker.vue";
+import { formField } from "@/core/utils/formField";
 const props = withDefaults(defineProps<{ taskId: number; embedded?: boolean; view?: "chart" | "table" }>(), {
   view: "chart",
 });

@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { NButton, NInput, NSpin } from "naive-ui";
 import { runCapture } from "@/core/capture";
+import { formField } from "@/core/utils/formField";
 import { getCurrentUser } from "@/core/services/authService";
 import { buildAfdianSubscribeUrl, openExternalUrl } from "@/core/billing/afdian";
 
@@ -49,6 +50,7 @@ async function onSubmit() {
 
     <n-spin :show="loading">
       <n-input
+        :input-props="formField('capture-text')"
         v-model:value="text"
         type="textarea"
         :rows="4"

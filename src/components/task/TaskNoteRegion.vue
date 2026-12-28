@@ -10,6 +10,7 @@
       <textarea
         v-if="editingIndex === note.index"
         :ref="(el) => setTextareaRef(note.index, el)"
+        v-bind="formField('task-note-edit')"
         class="task-note-textarea"
         :value="draft"
         @input="onDraftInput"
@@ -32,6 +33,7 @@
 import { nextTick, ref, watch } from "vue";
 import type { CSSProperties } from "vue";
 import type { TaskNoteBlock } from "@/services/task/taskNoteBlocks";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   notes: TaskNoteBlock[];

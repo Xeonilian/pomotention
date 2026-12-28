@@ -19,6 +19,7 @@
         <div class="search-input-wrap">
           <n-input
             ref="searchInputRef"
+            :input-props="formField('search-query')"
             :value="searchQuery"
             placeholder="#tag..."
             class="search-input-el"
@@ -233,6 +234,7 @@ import { useSearchMobilePanes } from "@/composables/search/useSearchMobilePanes"
 import type { SearchDragSource } from "@/composables/search/useSearchProjectDrag";
 import { useDevice } from "@/composables/platform/useDevice";
 import { highlightSearchInText } from "@/core/utils/highlightSearchQuery";
+import { formField } from "@/core/utils/formField";
 
 // 实例化所有需要的 stores
 const viewState = useViewStateStore();

@@ -2,7 +2,12 @@
   <div class="setting-tab-page">
     <n-card size="small" class="setting-tab-card">
       <div class="shortcut-toolbar">
-        <n-input v-model:value="keyword" clearable placeholder="搜索组合 / 功能 / 说明，例如 oo、view.toggle.ontop、置顶模式" />
+        <n-input
+          :input-props="formField('setting-shortcut-search')"
+          v-model:value="keyword"
+          clearable
+          placeholder="搜索组合 / 功能 / 说明，例如 oo、view.toggle.ontop、置顶模式"
+        />
         <n-tag size="small" round class="shortcut-count" type="info">{{ filteredCount }} / {{ allCount }}</n-tag>
       </div>
       <div class="shortcut-table-wrap">
@@ -42,6 +47,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { formField } from "@/core/utils/formField";
 import type { ShortcutCategory } from "@/composables/keyboard/shortcutCatalog";
 import { SHORTCUT_DEFINITIONS } from "@/composables/keyboard/shortcutCatalog";
 

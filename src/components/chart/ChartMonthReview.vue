@@ -19,6 +19,7 @@
       v-else
       ref="textareaRef"
       v-model="draft"
+      v-bind="formField('chart-month-review')"
       class="month-review__textarea"
       @blur="finishEdit"
     ></textarea>
@@ -34,6 +35,7 @@ import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { monthReviewTitle } from "@/core/monthReview";
 import { monthKeyFromTs } from "@/services/project/projectProgress";
 import { formatMessage } from "@/core/utils/formatMessage";
+import { formField } from "@/core/utils/formField";
 import { saveTextFile } from "@/core/utils/saveTextFile";
 import { useDevice } from "@/composables/platform/useDevice";
 import { useDataStore } from "@/stores/useDataStore";

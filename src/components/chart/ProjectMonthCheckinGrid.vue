@@ -32,6 +32,7 @@
                 v-if="editingUntilId === row.projectId"
                 :ref="bindUntilInput"
                 v-model="untilDraft"
+                v-bind="formField('chart-project-until')"
                 class="checkin-until-input"
                 maxlength="10"
                 @blur="commitUntil(row)"
@@ -57,6 +58,7 @@
               <n-input
                 v-if="editingPctId === row.projectId"
                 :ref="bindPctInput"
+                :input-props="formField('chart-project-pct')"
                 :value="pctDraft"
                 size="tiny"
                 :bordered="false"
@@ -103,6 +105,7 @@
               <n-input
                 v-if="row.kind !== 'cyclic' && editingPctId === row.projectId"
                 :ref="bindPctInput"
+                :input-props="formField('chart-project-pct')"
                 :value="pctDraft"
                 size="tiny"
                 :bordered="false"
@@ -134,6 +137,7 @@ import type { CheckinCell, MonthCheckinRow } from "@/services/chart/reviewStatsS
 import type { RepeatFreq } from "@/services/project/repeatRule";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useDevice } from "@/composables/platform/useDevice";
+import { formField } from "@/core/utils/formField";
 
 const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 

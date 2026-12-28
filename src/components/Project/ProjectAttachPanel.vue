@@ -6,6 +6,7 @@
       <!-- 不用 n-space：其子项包一层导致 flex:1 失效，会把右侧 tag 钮挤出视口 -->
       <div class="select-search-row">
         <n-input
+          :input-props="formField('project-attach-search')"
           v-model:value="searchTerm"
           size="small"
           clearable
@@ -160,9 +161,17 @@
             </n-popselect>
           </template>
           <n-space align="center" :size="6" :wrap="false" style="width: 100%">
-            <n-input v-model:value="ruleName" size="small" placeholder="activity..." style="flex: 1; min-width: 0" @blur="commitDraft" />
+            <n-input
+              :input-props="formField('project-attach-rule-name')"
+              v-model:value="ruleName"
+              size="small"
+              placeholder="activity..."
+              style="flex: 1; min-width: 0"
+              @blur="commitDraft"
+            />
             <n-input
               v-if="kind === 'T'"
+              :input-props="formField('project-attach-est-pomo')"
               maxlength="1"
               :value="estPomoI"
               placeholder="🍅"
@@ -173,6 +182,7 @@
             />
             <n-input
               v-else
+              :input-props="formField('project-attach-duration')"
               :value="durationMin"
               placeholder="min"
               title="持续时间(分钟)"
@@ -185,8 +195,22 @@
         <!-- 仅 Schedule：开始时间 + 地点；空 label 占位，与上行输入列对齐 -->
         <n-form-item v-if="kind === 'S'" label=" ">
           <n-space :size="6" :wrap="false" style="width: 100%">
-            <n-input v-model:value="startTime" size="small" placeholder="HH:mm" style="width: 70px" @blur="commitDraft" />
-            <n-input v-model:value="location" size="small" placeholder="location" style="flex: 1; min-width: 0" @blur="commitDraft" />
+            <n-input
+              :input-props="formField('project-attach-start-time')"
+              v-model:value="startTime"
+              size="small"
+              placeholder="HH:mm"
+              style="width: 70px"
+              @blur="commitDraft"
+            />
+            <n-input
+              :input-props="formField('project-attach-location')"
+              v-model:value="location"
+              size="small"
+              placeholder="location"
+              style="flex: 1; min-width: 0"
+              @blur="commitDraft"
+            />
           </n-space>
         </n-form-item>
         <n-form-item label="Task">
@@ -210,16 +234,38 @@
           </n-space>
         </n-form-item>
         <n-form-item label="From">
-          <n-input v-model:value="startIso" size="small" placeholder="yyyy-mm-dd" style="width: 100%" @blur="onStartIsoBlur" />
+          <n-input
+            :input-props="formField('project-attach-start-iso')"
+            v-model:value="startIso"
+            size="small"
+            placeholder="yyyy-mm-dd"
+            style="width: 100%"
+            @blur="onStartIsoBlur"
+          />
         </n-form-item>
         <n-form-item label="To">
-          <n-input v-model:value="untilIso" size="small" placeholder="yyyy-mm-dd" style="width: 100%" @blur="onUntilIsoBlur" />
+          <n-input
+            :input-props="formField('project-attach-until-iso')"
+            v-model:value="untilIso"
+            size="small"
+            placeholder="yyyy-mm-dd"
+            style="width: 100%"
+            @blur="onUntilIsoBlur"
+          />
         </n-form-item>
 
         <n-form-item label="Every">
           <!-- number 吃剩余宽；频次钮固定，避免手机变宽时裁切 -->
           <div class="every-row">
-            <n-input-number v-model:value="interval" :min="1" :max="99" size="small" class="every-interval" style="width: 100%" />
+            <n-input-number
+              :input-props="formField('project-attach-interval')"
+              v-model:value="interval"
+              :min="1"
+              :max="99"
+              size="small"
+              class="every-interval"
+              style="width: 100%"
+            />
             <n-popselect
               :value="freq"
               :options="FREQ_OPTIONS"
@@ -286,6 +332,7 @@ import {
   projectDotColor,
 } from "@/services/project/projectColor";
 import { hasProjectProgress } from "@/services/project/projectProgress";
+import { formField } from "@/core/utils/formField";
 import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
 import ProjectSelector from "@/components/Project/ProjectSelector.vue";
 import TagPickerPopover from "@/components/TagSystem/TagPickerPopover.vue";

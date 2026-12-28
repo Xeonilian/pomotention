@@ -10,8 +10,19 @@
       <p class="subtitle">请输入您的新密码</p>
 
       <div class="form-container">
-        <input type="password" v-model="newPassword" placeholder="新密码 (至少6位)" />
-        <input type="password" v-model="confirmPassword" placeholder="确认新密码" @keyup.enter="handleUpdatePassword" />
+        <input
+          type="password"
+          v-model="newPassword"
+          v-bind="formField('reset-password-new', 'new-password')"
+          placeholder="新密码 (至少6位)"
+        />
+        <input
+          type="password"
+          v-model="confirmPassword"
+          v-bind="formField('reset-password-confirm', 'new-password')"
+          placeholder="确认新密码"
+          @keyup.enter="handleUpdatePassword"
+        />
 
         <div v-if="errorMessage" class="error-message">
           {{ errorMessage }}
@@ -37,6 +48,7 @@
 import { ref, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { supabase } from "@/core/services/supabase";
+import { formField } from "@/core/utils/formField";
 
 const newPassword = ref("");
 const confirmPassword = ref("");

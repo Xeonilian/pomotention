@@ -13,8 +13,14 @@
         <n-radio value="E">外部打扰</n-radio>
       </n-radio-group>
       <div class="interrupt-time-row">
-        <n-date-picker v-model:value="recordedAt" type="datetime" class="interrupt-time-row__start" />
+        <n-date-picker
+          v-stamp-field="formField('interrupt-recorded-at')"
+          v-model:value="recordedAt"
+          type="datetime"
+          class="interrupt-time-row__start"
+        />
         <n-input-number
+          :input-props="formField('interrupt-duration')"
           v-model:value="durationMinutes"
           :min="1"
           :precision="0"
@@ -23,7 +29,13 @@
           class="interrupt-time-row__duration"
         />
       </div>
-      <n-input v-model:value="description" placeholder="请输入打扰内容" maxlength="40" show-count />
+      <n-input
+        :input-props="formField('interrupt-description')"
+        v-model:value="description"
+        placeholder="请输入打扰内容"
+        maxlength="40"
+        show-count
+      />
       <n-space vertical>
         <n-text>转换为活动：</n-text>
         <n-radio-group v-model:value="activityType" name="activityType">
@@ -35,7 +47,13 @@
       <!-- 待办事项的截止日期（可选） -->
       <n-space vertical v-if="activityType === 'T'">
         <n-text>截止日期（可选）：</n-text>
-        <n-date-picker v-model:value="todoDueDate" type="date" clearable placeholder="选择截止日期" />
+        <n-date-picker
+          v-stamp-field="formField('interrupt-todo-due')"
+          v-model:value="todoDueDate"
+          type="date"
+          clearable
+          placeholder="选择截止日期"
+        />
       </n-space>
     </n-space>
     <template #action>
@@ -49,6 +67,7 @@
 import { ref, computed, watch } from "vue";
 import { flushPickerValueToVue, pickRecordedAtMs, isEventFromDateTimePickerDeep } from "@/utils/recordedAtPick";
 import { NModal, NSpace, NRadioGroup, NRadio, NInput, NInputNumber, NButton, NText, NDatePicker } from "naive-ui";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   show: boolean;

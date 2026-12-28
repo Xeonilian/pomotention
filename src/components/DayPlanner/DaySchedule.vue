@@ -148,6 +148,7 @@
             >
               <input
                 class="start-input time-input"
+                v-bind="formField('day-schedule-edit')"
                 v-if="editingRowId === schedule.id && editingField === 'start'"
                 :ref="(el: any) => (startInputRef = el)"
                 v-model="editingValue"
@@ -173,6 +174,7 @@
             >
               <input
                 class="done-input time-input"
+                v-bind="formField('day-schedule-edit')"
                 v-if="editingRowId === schedule.id && editingField === 'done'"
                 :ref="(el: any) => (doneInputRef = el)"
                 v-model="editingValue"
@@ -199,6 +201,7 @@
             >
               <input
                 class="duration-input time-input"
+                v-bind="formField('day-schedule-edit')"
                 v-if="editingRowId === schedule.id && editingField === 'duration'"
                 :ref="(el: any) => (durationInputRef = el)"
                 v-model="editingValue"
@@ -226,6 +229,7 @@
               <div class="title-cell-inner">
                 <input
                   class="title-input"
+                  v-bind="formField('day-schedule-edit')"
                   v-if="editingRowId === schedule.id && editingField === 'title'"
                   :ref="(el: any) => (titleInputRef = el)"
                   v-model="editingValue"
@@ -292,6 +296,7 @@
             >
               <input
                 class="location-input"
+                v-bind="formField('day-schedule-edit')"
                 v-if="editingRowId === schedule.id && editingField === 'location'"
                 :ref="(el: any) => (locationInputRef = el)"
                 v-model="editingValue"
@@ -342,6 +347,7 @@
 <script setup lang="ts">
 import type { Schedule } from "@/core/types/Schedule";
 import { normalizeTimeInput, parseTimesFromTitle, timestampToTimeString } from "@/core/utils";
+import { formField } from "@/core/utils/formField";
 import { NCheckbox, NButton, NIcon, NPopover } from "naive-ui";
 import {
   Add20Regular,

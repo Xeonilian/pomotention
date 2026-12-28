@@ -45,6 +45,7 @@
             v-if="item.month === progressMonth && editingProgress"
             :ref="bindProgressInput"
             v-model="progressDraft"
+            v-bind="formField('chart-project-progress')"
             class="long-progress-input"
             maxlength="3"
             inputmode="numeric"
@@ -80,6 +81,7 @@ import type { RepeatFreq } from "@/services/project/repeatRule";
 import ProjectMonthDetailTable from "@/components/chart/ProjectMonthDetailTable.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
 import { useDevice } from "@/composables/platform/useDevice";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   title: string;

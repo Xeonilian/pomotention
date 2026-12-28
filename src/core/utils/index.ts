@@ -17,3 +17,5 @@ export { convertTimestampToISO } from "./convertTimestampToISO";
 export { normalizeTimeInput } from "./normalizeTimeInput";
 export { parseTimesFromTitle } from "./parseTimesFromTitle";
 export type { ParsedTitleTimes } from "./parseTimesFromTitle";
+export { formField, vStampField } from "./formField";
+export type { FormFieldAttrs } from "./formField";
