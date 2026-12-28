@@ -306,6 +306,8 @@ const activitySeries = computed<CustomMetricSeries[]>(() => [
 .trend-column :deep(.metric-row) {
   flex: 1 1 0;
   min-height: var(--chart-metric-row-min-h);
+  /* 略高于 8 行均分：8 张仍能铺满，关掉一块时单图不再被拉高 */
+  max-height: calc(100% / 8 + 8px);
   align-items: stretch;
 }
 

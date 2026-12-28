@@ -39,13 +39,7 @@
                 @keydown.enter.prevent="commitUntil(row)"
                 @keydown.esc.prevent="cancelUntil"
               />
-              <button
-                v-else-if="row.untilIso"
-                type="button"
-                class="checkin-until-btn"
-                title="完成日期"
-                @click="startUntilEdit(row)"
-              >
+              <button v-else-if="row.untilIso" type="button" class="checkin-until-btn" title="完成日期" @click="startUntilEdit(row)">
                 {{ formatMd(row.untilIso) }}
               </button>
             </span>
@@ -346,8 +340,8 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   min-width: 0;
   min-height: 0;
   /* 左右 padding 放到行上，选中底色才能与下方展开同宽 */
-  padding: 4px 0;
-  border-radius: 10px;
+  padding: 0;
+
   background: transparent;
   box-sizing: border-box;
 }

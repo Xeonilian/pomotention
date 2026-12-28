@@ -202,9 +202,10 @@
   margin: 0 0 1em;
 }
 
-/* 压过各主题 h* 的 margin，避免首行标题上方空一大截 */
-.md-reader[class*="md-theme-"] > :first-child {
-  margin-top: 0;
+/* 只压篇首 H1/H2 上边距。正文常包在 v-html 的一层 div 里，:first-child 要打到标题本身 */
+.md-reader.md-reader[class*="md-theme-"] > :is(h1, h2):first-child,
+.md-reader.md-reader[class*="md-theme-"] > :first-child > :is(h1, h2):first-child {
+  margin-top: 6px;
 }
 
 /* 各主题任务列表勾选框：相对文字略下移 */

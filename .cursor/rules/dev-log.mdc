@@ -10,4 +10,4 @@ alwaysApply: true
 3. Lost → `docs/dev-log/README.md`  
 4. **`roadmap.md`** — only for next level or queue/direction questions  
 
-Stay within `current.md` scope. Remind user to update 停在哪 when done.
+Stay within `current.md` scope. After finishing a piece of work, **Agent updates** [`docs/dev-log/current.md`](docs/dev-log/current.md)「停在哪」. Do not remind the user to update it.

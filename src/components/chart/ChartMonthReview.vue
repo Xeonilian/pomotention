@@ -1,14 +1,23 @@
 <template>
-  <section class="month-review" :class="{ 'is-mobile': isMobile }">
+  <section class="month-review" :class="{ 'is-mobile': isMobile }" :style="markdownReaderStyle">
     <div class="month-review__head">
-      <span class="month-review__title">Review</span>
       <div class="month-review__actions">
-        <n-button size="tiny" :disabled="busy" @mousedown.prevent @click="downloadJson">JSON</n-button>
+        <n-button text circle size="small" title="书写模板" @mousedown.prevent @click="openTemplateDialog">
+          <template #icon>
+            <n-icon><BookAdd20Regular /></n-icon>
+          </template>
+        </n-button>
+        <n-button text circle size="small" title="下载 CSV" :disabled="busy" @mousedown.prevent @click="downloadCsv">
+          <template #icon>
+            <n-icon><ArrowDownload20Regular /></n-icon>
+          </template>
+        </n-button>
       </div>
     </div>
     <div
       v-if="!editing"
-      class="month-review__body"
+      class="month-review__body md-reader"
+      :class="`md-theme-${settingStore.settings.markdownReaderTheme || 'classic'}`"
       title="单击启动编辑"
       @click="startEdit"
     >
@@ -23,31 +32,44 @@
       class="month-review__textarea"
       @blur="finishEdit"
     ></textarea>
+    <TemplateDialog
+      :show="showTemplateDialog"
+      :templates="templateStore.allTemplates"
+      @update:show="showTemplateDialog = $event"
+      @confirm="handleTemplateConfirm"
+      @delete="handleDeleteTemplate"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, toValue, watch } from "vue";
-import { NButton, useNotification } from "naive-ui";
+import { computed, nextTick, onMounted, ref, toValue, watch } from "vue";
+import { NButton, NIcon, useNotification } from "naive-ui";
+import { ArrowDownload20Regular, BookAdd20Regular } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { monthReviewTitle } from "@/core/monthReview";
 import { monthKeyFromTs } from "@/services/project/projectProgress";
-import { formatMessage } from "@/core/utils/formatMessage";
 import { formField } from "@/core/utils/formField";
+import { markdownReaderCssVars } from "@/core/utils/markdownReaderStyle";
+import { useTaskRecordMarkdown } from "@/composables/task/useTaskRecordMarkdown";
+import "highlight.js/styles/github.css";
 import { saveTextFile } from "@/core/utils/saveTextFile";
 import { useDevice } from "@/composables/platform/useDevice";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useTagStore } from "@/stores/useTagStore";
+import { useTemplateStore } from "@/stores/useTemplateStore";
 import { taskService } from "@/services/task/taskService";
+import TemplateDialog from "@/components/TaskTracker/TemplateDialog.vue";
+import type { Template } from "@/core/types/Template";
 import type { MonthCheckinRow } from "@/services/chart/reviewStatsService";
 import {
-  buildMonthReviewJson,
+  buildMonthReviewCsv,
   buildMonthReviewMarkdown,
-  monthReviewJsonFilename,
+  monthReviewCsvFilename,
   type MonthReviewBuildInput,
 } from "@/services/chart/monthReviewFacts";
 
@@ -62,6 +84,15 @@ const dataStore = useDataStore();
 const projectStore = useProjectStore();
 const settingStore = useSettingStore();
 const tagStore = useTagStore();
+const templateStore = useTemplateStore();
+const { ensureMarkdownEngine, parseMarkdown, markdownLoaded } = useTaskRecordMarkdown();
+const markdownReaderStyle = computed(() =>
+  markdownReaderCssVars({
+    fontSize: settingStore.settings.markdownReaderFontSize,
+    lineHeight: settingStore.settings.markdownReaderLineHeight,
+    maxWidthRem: settingStore.settings.markdownReaderMaxWidthRem,
+  }),
+);
 
 const monthKey = computed(() => monthKeyFromTs(getDateRangeBounds(props.dateRange).start));
 const editing = ref(false);
@@ -69,6 +100,7 @@ const draft = ref("");
 const baseline = ref("");
 const busy = ref(false);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const showTemplateDialog = ref(false);
 
 function findReviewActivity() {
   const title = monthReviewTitle(monthKey.value);
@@ -87,8 +119,7 @@ function saveMarkdown(markdown: string) {
   const existing = findReviewActivity();
   const now = Date.now();
   if (existing) {
-    const task =
-      existing.taskId != null ? dataStore.taskById.get(existing.taskId) : dataStore.taskByActivityId.get(existing.id);
+    const task = existing.taskId != null ? dataStore.taskById.get(existing.taskId) : dataStore.taskByActivityId.get(existing.id);
     if (task) {
       task.description = markdown;
       task.synced = false;
@@ -118,7 +149,14 @@ function saveMarkdown(markdown: string) {
 }
 
 const saved = computed(() => readSaved());
-const html = computed(() => formatMessage(draft.value || ""));
+const html = computed(() => {
+  void markdownLoaded.value;
+  return parseMarkdown(draft.value || "");
+});
+
+onMounted(() => {
+  void ensureMarkdownEngine();
+});
 
 function ledgerQuery(): MonthReviewBuildInput["ledger"] {
   const activityMap = toValue(dataStore.activityById) as Map<number, Activity>;
@@ -160,12 +198,16 @@ function syncFromMonth() {
   editing.value = false;
 }
 
+function isBlankReview(text: string | null | undefined): boolean {
+  return !text || !text.trim();
+}
+
 function startEdit() {
-  // 首次点击才抽统计；已有稿只打开原文
-  if (!saved.value && !draft.value) {
+  // 空白（含用户删空）再点，重新抽当月事实稿
+  if (isBlankReview(saved.value) && isBlankReview(draft.value)) {
     draft.value = freshMarkdown();
-  } else if (saved.value) {
-    draft.value = saved.value;
+  } else if (!isBlankReview(saved.value)) {
+    draft.value = saved.value ?? "";
   }
   baseline.value = draft.value;
   editing.value = true;
@@ -174,28 +216,49 @@ function startEdit() {
 
 function finishEdit() {
   if (!editing.value) return;
-  // 首次生成的统计也要落盘，避免失焦后又变空白
-  if (draft.value && (draft.value !== baseline.value || !saved.value)) {
+  // 删空也要落盘，否则下次点击仍读到旧稿
+  if (draft.value !== (saved.value ?? "") && (!isBlankReview(draft.value) || !isBlankReview(saved.value))) {
     saveMarkdown(draft.value);
   }
   editing.value = false;
 }
 
-async function downloadJson() {
+function openTemplateDialog() {
+  templateStore.reloadTemplates();
+  showTemplateDialog.value = true;
+}
+
+function handleTemplateConfirm(template: Template) {
+  const exists = templateStore.allTemplates.some((t) => t.id === template.id);
+  if (!exists) {
+    templateStore.addTemplate(template.title, template.content);
+  } else {
+    templateStore.updateTemplate(template.id, {
+      title: template.title,
+      content: template.content,
+    });
+  }
+}
+
+function handleDeleteTemplate(templateId: number) {
+  templateStore.removeTemplate(templateId);
+}
+
+async function downloadCsv() {
   busy.value = true;
   try {
     const markdown = saved.value || draft.value || freshMarkdown();
     const result = await saveTextFile({
-      contents: buildMonthReviewJson(buildInput(), markdown),
-      filename: monthReviewJsonFilename(monthKey.value),
-      mime: "application/json;charset=utf-8",
+      contents: buildMonthReviewCsv(buildInput(), markdown),
+      filename: monthReviewCsvFilename(monthKey.value),
+      mime: "text/plain;charset=utf-8",
     });
     if (!result.ok && result.reason === "cancelled") return;
     if (!result.ok) {
-      notification.error({ content: result.detail || "JSON 导出失败", duration: 4000 });
+      notification.error({ content: result.detail || "CSV 导出失败", duration: 4000 });
       return;
     }
-    notification.success({ content: "已导出当月 JSON", duration: 2500 });
+    notification.success({ content: "已导出当月 CSV", duration: 2500 });
   } finally {
     busy.value = false;
   }
@@ -228,20 +291,17 @@ watch(saved, (text) => {
   max-width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 4px 0 0;
+  padding: 4px 0 0; /* 按钮与上方再拉开 2px，不挤占上方区域 */
   overflow: hidden;
   box-sizing: border-box;
+  margin-bottom: 4px;
 }
 .month-review__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   flex-shrink: 0;
-}
-.month-review__title {
-  font-size: 13px;
-  font-weight: 600;
 }
 .month-review__actions {
   display: flex;
@@ -253,24 +313,142 @@ watch(saved, (text) => {
   min-width: 0;
   min-height: 0;
   max-width: 100%;
-  font-size: 13px;
-  line-height: 1.45;
   cursor: text;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-.month-review__body :deep(h2),
-.month-review__body :deep(h3) {
-  margin: 0.4em 0 0.2em;
-  font-size: 13px;
+.month-review__body.md-reader :deep(> :first-child) {
+  margin-top: 0;
 }
-.month-review__body :deep(ul) {
-  margin: 0.2em 0;
-  padding-left: 1.2em;
+/* 经典主题与任务正文同一套；其它主题走 markdown-reader-themes.css */
+.month-review__body.md-theme-classic {
+  line-height: var(--md-line-height, 1.6);
+}
+.month-review__body.md-theme-classic :deep(h1) {
+  font-size: 22px;
+  margin-top: 0.3em;
+  margin-bottom: 0.1em;
+}
+.month-review__body.md-theme-classic :deep(h2) {
+  font-size: 18px;
+  margin-top: 0.3em;
+  margin-bottom: 0.1em;
+}
+.month-review__body.md-theme-classic :deep(h3) {
+  font-size: 16px;
+  margin-top: 0.1em;
+  margin-bottom: 0.1em;
+}
+.month-review__body.md-theme-classic :deep(h4),
+.month-review__body.md-theme-classic :deep(h5),
+.month-review__body.md-theme-classic :deep(h6) {
+  margin-top: 0.1em;
+  margin-bottom: 0.1em;
+}
+.month-review__body.md-theme-classic :deep(p) {
+  margin: 2px;
+}
+.month-review__body.md-theme-classic :deep(pre) {
+  margin: 2px;
+  border-radius: 8px;
+  padding: 8px;
+  font-family: "Consolas", "Monaco", "Courier New", monospace;
+}
+.month-review__body.md-theme-classic :deep(code) {
+  background-color: var(--color-blue-light);
+  font-family: "Consolas", "Monaco", "Courier New", monospace;
+  border-radius: 4px;
+  margin: 2px;
+  padding: 2px;
+  line-height: inherit;
+}
+.month-review__body.md-theme-classic :deep(pre code) {
+  background-color: var(--color-background-light-transparent);
+  font-family: "Consolas", "Monaco", "Courier New", monospace;
+  padding: 8px;
+}
+.month-review__body.md-theme-classic :deep(blockquote) {
+  background-color: var(--color-background-light-transparent);
+  border-radius: 4px;
+  margin: 2px;
+  padding: 2px;
+}
+.month-review__body.md-theme-classic :deep(table) {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5em 0;
+  background-color: var(--color-background-light-transparent);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.month-review__body.md-theme-classic :deep(th) {
+  background-color: var(--color-background-light);
+  padding: 4px 8px;
+  text-align: left;
+  font-weight: 600;
+  border: 1px solid var(--color-background-dark);
+}
+.month-review__body.md-theme-classic :deep(td) {
+  padding: 4px 8px;
+  border: 1px solid var(--color-background-dark);
+  background-color: var(--color-background);
+}
+.month-review__body.md-theme-classic :deep(tr:nth-child(even) td) {
+  background-color: var(--color-background-light-light);
+}
+.month-review__body.md-theme-classic :deep(ul),
+.month-review__body.md-theme-classic :deep(ol) {
+  padding-left: 2em;
+  margin: 0.5em 0;
+}
+.month-review__body :deep(.markdown-checkbox),
+.month-review__body :deep(li input[type="checkbox"]) {
+  margin-right: 4px;
+  width: 16px;
+  height: 16px;
+  vertical-align: -0.35em;
+  pointer-events: none;
+  cursor: not-allowed;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--color-background-dark);
+  background-color: var(--color-background-light);
+  border-radius: 3px;
+  position: relative;
+  display: inline-block;
+}
+.month-review__body :deep(.markdown-checkbox:checked) {
+  background-color: var(--color-blue);
+  border-color: var(--color-blue);
+}
+.month-review__body :deep(.markdown-checkbox:checked::after) {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: -1px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--color-background);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.month-review__body :deep(.highlight-text) {
+  background-color: var(--color-yellow-light);
+  border-radius: 4px;
+  padding: 2px 0;
+  line-height: inherit;
+}
+.month-review__body :deep(.highlight-post.highlight-r) {
+  background-color: color-mix(in srgb, var(--color-red) 35%, transparent);
+}
+.month-review__body :deep(.highlight-post.highlight-g) {
+  background-color: color-mix(in srgb, var(--color-green) 40%, transparent);
+}
+.month-review__body :deep(.highlight-post.highlight-b) {
+  background-color: color-mix(in srgb, var(--color-blue) 35%, transparent);
 }
 .month-review__placeholder {
   color: var(--color-text-secondary, #8b949e);
-  font-size: 13px;
 }
 .month-review__textarea {
   flex: 1 1 auto;
@@ -284,8 +462,8 @@ watch(saved, (text) => {
   resize: none;
   outline: none;
   font-family: inherit;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--md-font-size, 14px);
+  line-height: var(--md-line-height, 1.6);
   box-sizing: border-box;
   background-color: var(--color-background-light-transparent);
 }
@@ -303,5 +481,29 @@ watch(saved, (text) => {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+
+/* 选中项目后 Review 在右列，滚动条仍与任务正文一致 */
+.month-review__body,
+.month-review__textarea {
+  scrollbar-width: auto;
+}
+
+.month-review__body::-webkit-scrollbar,
+.month-review__textarea::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.month-review__body::-webkit-scrollbar-thumb,
+.month-review__textarea::-webkit-scrollbar-thumb {
+  background-color: var(--color-background-dark);
+  border-radius: 3px;
+}
+
+.month-review__body::-webkit-scrollbar-track,
+.month-review__textarea::-webkit-scrollbar-track {
+  background: var(--color-background);
+  border-radius: 3px;
 }
 </style>

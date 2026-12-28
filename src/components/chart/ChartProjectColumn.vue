@@ -2,7 +2,8 @@
   <div
     class="col col-projects"
     :class="{
-      'has-month-review': selectedProjectId == null,
+      'has-month-review': selectedProjectId == null && inlineReview,
+      'is-list-capped': selectedProjectId == null && inlineReview && checkinRows.length >= 8,
       'is-detail': selectedProjectId != null,
       'is-split': selectedProjectId != null && previewActivityId != null,
       'is-mobile': isMobile,
@@ -20,7 +21,7 @@
           @progress="onProjectProgress"
         />
       </div>
-      <ChartMonthReview :date-range="dateRange" :checkin-rows="checkinRows" />
+      <ChartMonthReview v-if="inlineReview" :date-range="dateRange" :checkin-rows="checkinRows" />
     </template>
     <template v-else-if="selectedLong">
       <ProjectLongView
@@ -69,12 +70,17 @@ import ChartActivityPreview from "@/components/chart/ChartActivityPreview.vue";
 import ChartMonthReview from "@/components/chart/ChartMonthReview.vue";
 import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivityDetail";
 
-const props = defineProps<{
-  monthOffset: number;
-  dateRange: DateRange;
-  selectedProjectId: number | null;
-  previewActivityId: number | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    monthOffset: number;
+    dateRange: DateRange;
+    selectedProjectId: number | null;
+    previewActivityId: number | null;
+    /** false：Review 已在右列，列表不再限高 */
+    inlineReview?: boolean;
+  }>(),
+  { inlineReview: true },
+);
 
 const emit = defineEmits<{
   select: [projectId: number];
@@ -246,7 +252,6 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   min-height: 0;
   overflow: hidden;
   align-self: stretch;
-  margin-bottom: 0px;
 }
 
 .col-projects-main {
@@ -255,6 +260,13 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
+}
+
+/* Review 在右列：列表吃满左列，超出在表内滚 */
+.col-projects:not(.has-month-review):not(.is-detail) :deep(.checkin-grid) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* 点开项目：左列只留细节；再点 todo 则上 1 下 2 */
@@ -270,14 +282,22 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   overflow: auto;
 }
 
-/* 列表态：项目最多 1/3，少则收拢；回顾填满下方剩余 */
+/* 列表态：不足 8 条按内容收拢；满 8 条起固定 8 行高，其余滚动 */
 .col-projects.has-month-review {
+  --checkin-8rows: calc(8 * 23px + 7 * 1px);
   justify-content: flex-start;
 }
 
 .col-projects.has-month-review .col-projects-main {
   flex: 0 1 auto;
-  max-height: 33.333%;
+  max-height: none;
+}
+
+.col-projects.has-month-review.is-list-capped .col-projects-main {
+  flex: 0 0 auto;
+  height: var(--checkin-8rows);
+  max-height: var(--checkin-8rows);
+  overflow: hidden;
 }
 
 .col-projects.has-month-review :deep(.checkin-grid) {
@@ -302,34 +322,72 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   overflow: visible;
 }
 
-/* 手机：项目表固定高度，超出在表内滚 */
-.col-projects.is-mobile.has-month-review .col-projects-main {
-  flex: 0 0 230px;
-  height: 230px;
-  max-height: 230px;
-  min-height: 230px;
-  overflow: hidden;
-}
-
+/* 手机：项目表跟内容长高，整页滚 */
+.col-projects.is-mobile.has-month-review .col-projects-main,
+.col-projects.is-mobile.has-month-review.is-list-capped .col-projects-main,
 .col-projects.is-mobile.has-month-review :deep(.checkin-grid) {
-  flex: 1 1 auto;
-  height: 100%;
-  max-height: 280px;
+  flex: 0 0 auto;
+  height: auto;
+  max-height: none;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
-.col-projects.is-mobile.has-month-review :deep(.checkin-scroll) {
-  overflow-x: hidden;
-  overflow-y: auto;
-  min-height: 0;
-  flex: 1 1 auto;
-  scrollbar-width: thin;
+/* 与任务正文同一套：6px、浅灰条；盖过明细表 Naive 滚动条 */
+.col-projects :deep(.checkin-scroll),
+.col-projects :deep(.long-view),
+.col-projects :deep(.long-dots),
+.col-projects :deep(.act-preview),
+.col-projects :deep(.act-preview__timeline),
+.col-projects :deep(.month-review__body),
+.col-projects :deep(.month-review__textarea) {
+  scrollbar-width: auto;
 }
 
-.col-projects.is-mobile.has-month-review :deep(.checkin-scroll)::-webkit-scrollbar {
-  display: block;
-  width: 4px;
+.col-projects :deep(.checkin-scroll)::-webkit-scrollbar,
+.col-projects :deep(.long-view)::-webkit-scrollbar,
+.col-projects :deep(.long-dots)::-webkit-scrollbar,
+.col-projects :deep(.act-preview)::-webkit-scrollbar,
+.col-projects :deep(.act-preview__timeline)::-webkit-scrollbar,
+.col-projects :deep(.month-review__body)::-webkit-scrollbar,
+.col-projects :deep(.month-review__textarea)::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.col-projects :deep(.checkin-scroll)::-webkit-scrollbar-thumb,
+.col-projects :deep(.long-view)::-webkit-scrollbar-thumb,
+.col-projects :deep(.long-dots)::-webkit-scrollbar-thumb,
+.col-projects :deep(.act-preview)::-webkit-scrollbar-thumb,
+.col-projects :deep(.act-preview__timeline)::-webkit-scrollbar-thumb,
+.col-projects :deep(.month-review__body)::-webkit-scrollbar-thumb,
+.col-projects :deep(.month-review__textarea)::-webkit-scrollbar-thumb {
+  background-color: var(--color-background-dark);
+  border-radius: 3px;
+}
+
+.col-projects :deep(.checkin-scroll)::-webkit-scrollbar-track,
+.col-projects :deep(.long-view)::-webkit-scrollbar-track,
+.col-projects :deep(.long-dots)::-webkit-scrollbar-track,
+.col-projects :deep(.act-preview)::-webkit-scrollbar-track,
+.col-projects :deep(.act-preview__timeline)::-webkit-scrollbar-track,
+.col-projects :deep(.month-review__body)::-webkit-scrollbar-track,
+.col-projects :deep(.month-review__textarea)::-webkit-scrollbar-track {
+  background: var(--color-background);
+  border-radius: 3px;
+}
+
+.col-projects :deep(.n-scrollbar-rail--vertical) {
+  width: 6px;
+}
+
+.col-projects :deep(.n-scrollbar-rail--horizontal) {
+  height: 6px;
+}
+
+.col-projects :deep(.n-scrollbar-rail__scrollbar) {
+  background-color: var(--color-background-dark);
+  border-radius: 3px;
 }
 
 .col-projects.is-mobile :deep(.checkin-grid) {

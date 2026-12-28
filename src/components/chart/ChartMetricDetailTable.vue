@@ -13,11 +13,27 @@
       :scroll-x="scrollX"
       :max-height="detailMaxHeight"
     />
+    <!-- 手机：格子显示不全时点击弹出全文，水平贴屏 -->
+    <Teleport to="body">
+      <div v-if="mobilePopover" class="detail-ellipsis-mask" @click="closeMobilePopover" />
+      <div
+        v-if="mobilePopover"
+        class="detail-ellipsis-panel"
+        :class="{ 'is-below': mobilePopover.placement === 'below' }"
+        :style="
+          mobilePopover.placement === 'below'
+            ? { top: `${mobilePopover.edge}px` }
+            : { bottom: `${mobilePopover.edge}px` }
+        "
+      >
+        <p class="detail-ellipsis-text">{{ mobilePopover.text }}</p>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, h } from "vue";
+import { computed, h, onUnmounted, ref, watch, type CSSProperties } from "vue";
 import { NDataTable, NEllipsis, NEmpty } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 import type { MetricDetailTable } from "@/services/chart/monthMetricDetailRows";
@@ -55,15 +71,62 @@ function colWidth(key: string): number | undefined {
   return COL_MEDIUM;
 }
 
-/** 表头与日期/时间格不省略；其余格子过长再 tooltip */
-function renderCell(row: Row, key: string) {
-  const text = row[key] ?? "";
-  if (DATE_TIME.has(key) || key === "type") return text;
-  return h(NEllipsis, { tooltip: true }, { default: () => text });
+/** 桌面 ellipsis popover：限制宽度，长文换行 */
+const DESKTOP_TOOLTIP: { style: CSSProperties; contentStyle: CSSProperties } = {
+  style: { maxWidth: "min(20rem, calc(100vw - 32px))" },
+  contentStyle: { whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "break-word" },
+};
+
+type MobilePopover = { text: string; placement: "above" | "below"; edge: number };
+const mobilePopover = ref<MobilePopover | null>(null);
+const MOBILE_FLIP_TOP = 96;
+const MOBILE_PANEL_GAP = 6;
+
+function closeMobilePopover() {
+  mobilePopover.value = null;
 }
 
-const columns = computed<DataTableColumns<Row>>(() =>
-  props.table.columns.map((col) => {
+function ellipsisRoot(el: HTMLElement): HTMLElement {
+  return (el.closest(".n-ellipsis") as HTMLElement | null) ?? el;
+}
+
+function isTruncated(el: HTMLElement): boolean {
+  const root = ellipsisRoot(el);
+  if (root.scrollWidth > root.clientWidth + 1) return true;
+  const inner = root.firstElementChild as HTMLElement | null;
+  return !!inner && inner.scrollWidth > inner.clientWidth + 1;
+}
+
+function onMobileEllipsisClick(e: MouseEvent, text: string) {
+  if (!text.trim()) return;
+  const hit = e.currentTarget as HTMLElement | null;
+  const el = hit?.querySelector<HTMLElement>(".n-ellipsis") ?? hit;
+  if (!el || !isTruncated(el)) return;
+  e.stopPropagation();
+  const rect = ellipsisRoot(el).getBoundingClientRect();
+  const placement = rect.top < MOBILE_FLIP_TOP ? "below" : "above";
+  const edge = placement === "below" ? rect.bottom + MOBILE_PANEL_GAP : window.innerHeight - rect.top + MOBILE_PANEL_GAP;
+  mobilePopover.value = { text, placement, edge };
+}
+
+/** 表头与日期/时间格不省略；其余格子过长：桌面限宽 tooltip，手机点击弹出 */
+function renderCell(row: Row, key: string, mobile: boolean) {
+  const text = row[key] ?? "";
+  if (DATE_TIME.has(key) || key === "type") return text;
+  if (mobile) {
+    // NEllipsis inheritAttrs=false，且内部 onClick 会覆盖 attrs，点击挂在外层
+    return h(
+      "span",
+      { class: "detail-ellipsis-hit", onClick: (e: MouseEvent) => onMobileEllipsisClick(e, text) },
+      [h(NEllipsis, { tooltip: false }, { default: () => text })],
+    );
+  }
+  return h(NEllipsis, { tooltip: DESKTOP_TOOLTIP }, { default: () => text });
+}
+
+const columns = computed<DataTableColumns<Row>>(() => {
+  const mobile = isMobile.value;
+  return props.table.columns.map((col) => {
     const width = colWidth(col.key);
     // 任务/内容/备注列不写死宽，吃剩余；其余列宽=最小=最大，避免被重新分配
     if (isFlexCol(col.key)) {
@@ -71,7 +134,7 @@ const columns = computed<DataTableColumns<Row>>(() =>
         title: col.label,
         key: col.key,
         minWidth: COL_MEDIUM,
-        render: (row: Row) => renderCell(row, col.key),
+        render: (row: Row) => renderCell(row, col.key, mobile),
       };
     }
     return {
@@ -80,10 +143,10 @@ const columns = computed<DataTableColumns<Row>>(() =>
       width,
       minWidth: width,
       maxWidth: width,
-      render: (row: Row) => renderCell(row, col.key),
+      render: (row: Row) => renderCell(row, col.key, mobile),
     };
-  }),
-);
+  });
+});
 
 const data = computed<Row[]>(() =>
   props.table.rows.map((row) => ({
@@ -100,6 +163,13 @@ const detailMaxHeight = 280;
 function rowKey(row: Row) {
   return row.id;
 }
+
+watch(
+  () => props.table,
+  () => closeMobilePopover(),
+);
+watch(isMobile, () => closeMobilePopover());
+onUnmounted(() => closeMobilePopover());
 </script>
 
 <style scoped>
@@ -173,5 +243,38 @@ function rowKey(row: Row) {
 
 .detail-table-wrap.is-mobile :deep(.n-scrollbar-container)::-webkit-scrollbar {
   display: none;
+}
+
+.detail-ellipsis-hit {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 手机全文弹出：水平贴屏、垂直跟着格子，点空白关闭 */
+.detail-ellipsis-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+}
+
+.detail-ellipsis-panel {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  z-index: 10001;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--color-bg-base, #fff);
+  color: var(--color-text-primary, #333);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.16);
+}
+
+.detail-ellipsis-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 </style>

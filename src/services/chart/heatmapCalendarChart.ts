@@ -31,6 +31,38 @@ const VISUAL_PIECES = [
   { min: 16, color: "#196127" },
 ] as const;
 
+/** 下方不够就翻到格子上方，并夹在图内，避免被热图 overflow 裁切 */
+function heatmapTooltipPosition(
+  point: number[],
+  _params: unknown,
+  _dom: unknown,
+  _rect: unknown,
+  size: { contentSize: number[]; viewSize: number[] },
+): number[] {
+  const gap = 8;
+  const cw = size.contentSize[0] ?? 0;
+  const ch = size.contentSize[1] ?? 0;
+  const vw = size.viewSize[0] ?? 0;
+  const vh = size.viewSize[1] ?? 0;
+  let x = (point[0] ?? 0) + gap;
+  let y = (point[1] ?? 0) + gap;
+  if (x + cw > vw) x = (point[0] ?? 0) - cw - gap;
+  if (y + ch > vh) y = (point[1] ?? 0) - ch - gap;
+  x = Math.max(0, Math.min(x, Math.max(0, vw - cw)));
+  y = Math.max(0, Math.min(y, Math.max(0, vh - ch)));
+  return [x, y];
+}
+
+const HEATMAP_TOOLTIP_CHROME = {
+  appendTo: "body" as const,
+  confine: true,
+  position: heatmapTooltipPosition,
+  backgroundColor: "rgba(0,0,0,0.8)",
+  borderColor: "transparent",
+  textStyle: { color: "#fff", fontSize: 12 },
+  padding: 8,
+};
+
 export function calendarWeekCount(year: number): number {
   const jan1 = new Date(year, 0, 1);
   const dec31 = new Date(year, 11, 31);
@@ -250,11 +282,8 @@ export function buildCalendarHeatmapOption(
   const marks = calendarMonthMarks(year, cell, mobile);
   return {
     tooltip: {
+      ...HEATMAP_TOOLTIP_CHROME,
       formatter: (p: { data: [string, number] }) => `${p.data[0]}<br/><strong>${p.data[1]}</strong> pomodoros`,
-      backgroundColor: "rgba(0,0,0,0.8)",
-      borderColor: "transparent",
-      textStyle: { color: "#fff", fontSize: 12 },
-      padding: 8,
     },
     visualMap: {
       show: false,
@@ -327,16 +356,13 @@ export function buildFortnightYearHeatmapOption(
 
   return {
     tooltip: {
+      ...HEATMAP_TOOLTIP_CHROME,
       formatter: (p: { data: [number, number, number] }) => {
         const [col, row, v] = p.data;
         const iso = isoAt[col]?.[row] ?? "";
         if (v < 0) return `${iso}<br/>—`;
         return `${iso}<br/><strong>${v}</strong> pomodoros`;
       },
-      backgroundColor: "rgba(0,0,0,0.8)",
-      borderColor: "transparent",
-      textStyle: { color: "#fff", fontSize: 12 },
-      padding: 8,
     },
     visualMap: {
       show: false,

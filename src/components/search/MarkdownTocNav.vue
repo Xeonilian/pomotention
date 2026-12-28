@@ -87,6 +87,8 @@ watch(collapsed, (v) => {
   min-width: 5rem;
   max-width: 10rem;
   align-self: stretch;
+  /* 开合钮绝对定位，收起后靠自身撑住，避免高度塌掉看不见 icon */
+  min-height: 2rem;
 }
 
 @media (min-width: 431px) {
@@ -112,7 +114,8 @@ watch(collapsed, (v) => {
 .md-toc--side .md-toc-nav {
   flex: 1 1 auto;
   min-width: 0;
-  max-height: 100%;
+  min-height: 0;
+  align-self: stretch;
   overflow-x: hidden;
   overflow-y: auto;
   padding: 10px 4px 8px 1.25rem;

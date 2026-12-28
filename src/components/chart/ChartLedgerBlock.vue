@@ -21,7 +21,7 @@
           v-if="dockable"
           type="button"
           class="ledger-stat ledger-stat--count"
-          :class="{ 'is-open': showEntries }"
+          :class="{ 'is-open': docked }"
           title="笔数"
           @click="emit('toggle-entries')"
         >
@@ -155,8 +155,10 @@ const props = withDefaults(
     showEntries?: boolean;
     /** 点笔数可展开/收回，由父级改布局 */
     dockable?: boolean;
+    /** 账本已挪到展开布局，再点一次退回 */
+    docked?: boolean;
   }>(),
-  { showEntries: false, dockable: false },
+  { showEntries: false, dockable: false, docked: false },
 );
 
 const emit = defineEmits<{
@@ -340,7 +342,7 @@ watch(
 }
 
 .ledger-stat--count.is-open {
-  background: var(--color-background-light-light);
+  background: color-mix(in srgb, var(--color-red, #f56c6c) 22%, var(--color-background, #fff));
 }
 
 .ledger-stat__value {

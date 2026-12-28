@@ -3,6 +3,7 @@
     有趋势：有 P → 顶 H|L（无明细）+ 底 P|T；无 P → 顶 H + 底 L|T（L 含明细）
     无趋势：顶 H 独占；L 沉底右列并显示明细（有 P 则 P|L）
     有趋势且有 P 无 H：L 叠在趋势上（无明细）
+    趋势和收支都藏：宽屏 P | Review，项目表不限高
     点项目：左列改项目细节、藏表，Review 去趋势侧；再点 todo 左列上下 1:1
     点账本笔数：整块账本去趋势侧
   -->
@@ -14,6 +15,7 @@
       'top-with-ledger': topWithLedger,
       'split-pt': splitPt,
       'split-pl': splitPl,
+      'split-pr': splitPr,
       'split-lt': splitLt,
       'split-l-right': splitLRight,
     }"
@@ -30,7 +32,7 @@
           />
         </div>
         <section v-if="topWithLedger" class="ledger-slot">
-          <ChartLedgerBlock :date-range="monthRange" dockable :show-entries="stacked && ledgerDocked" @toggle-entries="toggleLedgerDock" />
+          <ChartLedgerBlock :date-range="monthRange" dockable :docked="ledgerDocked" :show-entries="stacked && ledgerDocked" @toggle-entries="toggleLedgerDock" />
         </section>
       </div>
       <div v-else class="month-nav" :class="{ 'is-mobile': isMobile }">
@@ -58,21 +60,23 @@
           @select="onSelectProject"
           @close="onCloseProject"
           @select-row="onSelectActivityRow"
+          :inline-review="!reviewBesideList"
           @select-dot="onLongDotSelect"
         />
 
         <!-- 无趋势，或无 P：L 在底（右列 / 左列）并带明细 -->
         <section v-if="ledgerAtBottom" class="col col-ledger">
-          <ChartLedgerBlock :date-range="monthRange" show-entries :dockable="showTrends" @toggle-entries="toggleLedgerDock" />
+          <ChartLedgerBlock :date-range="monthRange" show-entries :dockable="showTrends" :docked="ledgerDocked" @toggle-entries="toggleLedgerDock" />
         </section>
 
-        <div v-if="showChartsCol" class="col col-charts" :class="{ 'is-review': hasProjectDetail, 'is-detail': ledgerDockedWide }">
-          <ChartMonthReview v-if="hasProjectDetail" :date-range="monthRange" :checkin-rows="reviewCheckinRows" />
+        <div v-if="showChartsCol" class="col col-charts" :class="{ 'is-review': hasProjectDetail || reviewBesideList, 'is-detail': ledgerDockedWide }">
+          <ChartMonthReview v-if="hasProjectDetail || reviewBesideList" :date-range="monthRange" :checkin-rows="reviewCheckinRows" />
           <ChartLedgerBlock
             v-else-if="ledgerDockedWide"
             :date-range="monthRange"
             show-entries
             dockable
+            :docked="ledgerDocked"
             @toggle-entries="toggleLedgerDock"
           />
           <template v-else>
@@ -81,6 +85,7 @@
               <ChartLedgerBlock
                 :date-range="monthRange"
                 dockable
+                :docked="ledgerDocked"
                 :show-entries="stacked && ledgerDocked"
                 @toggle-entries="toggleLedgerDock"
               />
@@ -158,16 +163,20 @@ const topWithLedger = computed(
 /** 两趋势都关：L 沉底并显示明细；右侧被细节占用时先藏起 */
 const ledgerAtBottom = computed(() => showL.value && (!showP.value || !showTrends.value) && !ledgerDocked.value && !rightShowsDetail.value);
 
-/** 有 P：底栏 P | 趋势（或右侧细节） */
+/** 宽屏且趋势、收支都关：Review 直接占右列 */
+const reviewBesideList = computed(() => showP.value && !showTrends.value && !showL.value && !stacked.value);
+/** 有 P：底栏 P | 趋势（或右侧细节 / 单独 Review） */
 const splitPt = computed(() => showP.value && (showTrends.value || rightShowsDetail.value));
 /** 有 P 无趋势：底栏 P | L（明细）；右侧有细节时让位 */
 const splitPl = computed(() => showP.value && showL.value && !showTrends.value && !rightShowsDetail.value);
+/** 有 P 且趋势收支都关：P | Review */
+const splitPr = computed(() => reviewBesideList.value);
 /** 无 P 有趋势：底栏 L | 趋势 */
 const splitLt = computed(() => !showP.value && showL.value && showTrends.value && !rightShowsDetail.value);
 /** 无 P 无趋势仅 L：L 占右轨 */
 const splitLRight = computed(() => !showP.value && showL.value && !showTrends.value && !rightShowsDetail.value);
-/** 趋势列，或右侧细节出现 */
-const showChartsCol = computed(() => showTrends.value || rightShowsDetail.value);
+/** 趋势列，或右侧细节 / 单独 Review 出现 */
+const showChartsCol = computed(() => showTrends.value || rightShowsDetail.value || reviewBesideList.value);
 
 function clearDetail() {
   viewState.chartDetailKind = null;
@@ -417,7 +426,8 @@ onBeforeUnmount(() => {
 
 /* 有 P：P | 趋势 或 P | L；项目列封顶 */
 .chart-container.split-pt .month-board,
-.chart-container.split-pl .month-board {
+.chart-container.split-pl .month-board,
+.chart-container.split-pr .month-board {
   grid-template-columns: minmax(0, var(--chart-projects-max)) minmax(0, var(--chart-board-right-w));
 }
 
@@ -530,6 +540,7 @@ onBeforeUnmount(() => {
 
   .chart-container.split-pt .month-board,
   .chart-container.split-pl .month-board,
+  .chart-container.split-pr .month-board,
   .chart-container.split-lt .month-board,
   .chart-container.split-l-right .month-board,
   .month-board {
