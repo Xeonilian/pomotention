@@ -1,4 +1,4 @@
-// 待办 / 日程的勾选与时间：空值不能盖掉已有值；ongoing 不能盖掉 done；主动清空或其它明确状态仍可改 done。
+// 待办 / 日程的勾选与时间：空值不能盖掉已有值；ongoing / delayed 不能盖掉 done；主动清空或其它明确状态仍可改 done。
 
 /** 上传「用户主动取消勾选」时写入 status，下载再还原成空 */
 export const CLEARED_STATUS = "cleared";
@@ -73,13 +73,13 @@ export function mergePlannerFields(local: PlannerFields, cloud: PlannerCloudFiel
   if (mode === "cloud-wins" && cloudStatus === CLEARED_STATUS) {
     status = "";
     statusCleared = false;
-  } else if (isDoneStatus(local.status) && realStatus(cloudStatus) === "ongoing") {
-    // 默认在办不能盖完成；本地 done 回传
+  } else if (isDoneStatus(local.status) && (realStatus(cloudStatus) === "ongoing" || realStatus(cloudStatus) === "delayed")) {
+    // 默认在办 / 跨天 delayed 不能盖完成；本地 done 回传
     status = "done";
     statusCleared = false;
     reupload = true;
-  } else if (isDoneStatus(cloudStatus) && realStatus(local.status) === "ongoing") {
-    // 默认在办让位给完成（含 fill-only：否则 ongoing 会挡住云端 done）
+  } else if (isDoneStatus(cloudStatus) && (realStatus(local.status) === "ongoing" || realStatus(local.status) === "delayed")) {
+    // 默认在办 / 跨天 delayed 让位给完成（含 fill-only：否则会挡住云端 done）
     status = "done";
     statusCleared = false;
   } else if (realStatus(cloudStatus) && (mode === "cloud-wins" || !realStatus(local.status))) {
