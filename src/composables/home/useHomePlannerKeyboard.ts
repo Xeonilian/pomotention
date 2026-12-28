@@ -145,6 +145,7 @@ export function useHomePlannerKeyboard(options: UseHomePlannerKeyboardOptions) {
       isTargetDayToday: true,
       activityOnly: true,
       combineDateAndTime: options.dateService.combineDateAndTime,
+      activities: options.activityList.value,
     });
     options.activityList.value.push(result.activity);
     options.taskList.value = [...options.taskList.value, result.task];

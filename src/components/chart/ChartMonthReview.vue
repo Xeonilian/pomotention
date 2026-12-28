@@ -2,6 +2,9 @@
   <section class="month-review" :class="{ 'is-mobile': isMobile }">
     <div class="month-review__head">
       <span class="month-review__title">Review</span>
+      <div class="month-review__actions">
+        <n-button size="tiny" :disabled="busy" @mousedown.prevent @click="downloadJson">JSON</n-button>
+      </div>
     </div>
     <div
       v-if="!editing"
@@ -23,28 +26,46 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, toValue, watch } from "vue";
+import { NButton, useNotification } from "naive-ui";
 import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { monthReviewTitle } from "@/core/monthReview";
 import { monthKeyFromTs } from "@/services/project/projectProgress";
 import { formatMessage } from "@/core/utils/formatMessage";
+import { saveTextFile } from "@/core/utils/saveTextFile";
 import { useDevice } from "@/composables/platform/useDevice";
 import { useDataStore } from "@/stores/useDataStore";
+import { useProjectStore } from "@/stores/useProjectStore";
+import { useSettingStore } from "@/stores/useSettingStore";
+import { useTagStore } from "@/stores/useTagStore";
 import { taskService } from "@/services/task/taskService";
+import type { MonthCheckinRow } from "@/services/chart/reviewStatsService";
+import {
+  buildMonthReviewJson,
+  buildMonthReviewMarkdown,
+  monthReviewJsonFilename,
+  type MonthReviewBuildInput,
+} from "@/services/chart/monthReviewFacts";
 
 const props = defineProps<{
   dateRange: DateRange;
+  checkinRows: MonthCheckinRow[];
 }>();
 
 const { isMobile } = useDevice();
+const notification = useNotification();
 const dataStore = useDataStore();
+const projectStore = useProjectStore();
+const settingStore = useSettingStore();
+const tagStore = useTagStore();
 
 const monthKey = computed(() => monthKeyFromTs(getDateRangeBounds(props.dateRange).start));
 const editing = ref(false);
 const draft = ref("");
 const baseline = ref("");
+const busy = ref(false);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
 function findReviewActivity() {
@@ -97,13 +118,53 @@ function saveMarkdown(markdown: string) {
 const saved = computed(() => readSaved());
 const html = computed(() => formatMessage(draft.value || ""));
 
+function ledgerQuery(): MonthReviewBuildInput["ledger"] {
+  const activityMap = toValue(dataStore.activityById) as Map<number, Activity>;
+  return {
+    entries: dataStore.ledgerList ?? [],
+    filterTagIds: [],
+    filterStarredOnly: false,
+    getTodoById: (todoId) => dataStore.todoById.get(todoId),
+    getTodoByActivityId: (activityId) => dataStore.todoByActivityId.get(activityId),
+    getScheduleById: (scheduleId) => dataStore.scheduleById.get(scheduleId),
+    getScheduleByActivityId: (activityId) => dataStore.scheduleByActivityId.get(activityId),
+    getActivity: (activityId) => activityMap.get(activityId),
+    getActivityTagIds: (activityId) => activityMap.get(activityId)?.tagIds,
+    hasStarredTaskForActivity: (id) => dataStore.hasStarredTaskForActivity(id),
+    getTagName: (id) => tagStore.getTag(id)?.name,
+  };
+}
+
+function buildInput(): MonthReviewBuildInput {
+  return {
+    range: props.dateRange,
+    activities: dataStore.activityList,
+    todos: dataStore.todoList,
+    tasks: dataStore.taskList,
+    projects: projectStore.allProjects,
+    checkinRows: props.checkinRows,
+    activityById: toValue(dataStore.activityById) as Map<number, Activity>,
+    drinkCupMl: settingStore.settings.drinkCupMl ?? 200,
+    ledger: ledgerQuery(),
+  };
+}
+
+function freshMarkdown(): string {
+  return buildMonthReviewMarkdown(buildInput());
+}
+
 function syncFromMonth() {
   draft.value = saved.value ?? "";
   editing.value = false;
 }
 
 function startEdit() {
-  draft.value = saved.value ?? draft.value;
+  // 首次点击才抽统计；已有稿只打开原文
+  if (!saved.value && !draft.value) {
+    draft.value = freshMarkdown();
+  } else if (saved.value) {
+    draft.value = saved.value;
+  }
   baseline.value = draft.value;
   editing.value = true;
   nextTick(() => textareaRef.value?.focus());
@@ -111,10 +172,31 @@ function startEdit() {
 
 function finishEdit() {
   if (!editing.value) return;
-  if (draft.value !== baseline.value) {
+  // 首次生成的统计也要落盘，避免失焦后又变空白
+  if (draft.value && (draft.value !== baseline.value || !saved.value)) {
     saveMarkdown(draft.value);
   }
   editing.value = false;
+}
+
+async function downloadJson() {
+  busy.value = true;
+  try {
+    const markdown = saved.value || draft.value || freshMarkdown();
+    const result = await saveTextFile({
+      contents: buildMonthReviewJson(buildInput(), markdown),
+      filename: monthReviewJsonFilename(monthKey.value),
+      mime: "application/json;charset=utf-8",
+    });
+    if (!result.ok && result.reason === "cancelled") return;
+    if (!result.ok) {
+      notification.error({ content: result.detail || "JSON 导出失败", duration: 4000 });
+      return;
+    }
+    notification.success({ content: "已导出当月 JSON", duration: 2500 });
+  } finally {
+    busy.value = false;
+  }
 }
 
 watch(monthKey, () => {
@@ -158,6 +240,10 @@ watch(saved, (text) => {
 .month-review__title {
   font-size: 13px;
   font-weight: 600;
+}
+.month-review__actions {
+  display: flex;
+  gap: 6px;
 }
 .month-review__body {
   flex: 1 1 auto;

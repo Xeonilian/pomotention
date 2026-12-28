@@ -246,7 +246,7 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   min-height: 0;
   overflow: hidden;
   align-self: stretch;
-  margin-bottom: 20px;
+  margin-bottom: 0px;
 }
 
 .col-projects-main {

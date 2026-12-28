@@ -189,6 +189,20 @@
             <n-input v-model:value="location" size="small" placeholder="location" style="flex: 1; min-width: 0" @blur="commitDraft" />
           </n-space>
         </n-form-item>
+        <n-form-item label="Task">
+          <n-select
+            :key="templateOptionKey"
+            v-model:value="templateId"
+            :options="templateOptions"
+            size="small"
+            clearable
+            placeholder="writing template"
+            :consistent-menu-width="false"
+            :to="'body'"
+            :menu-props="{ class: 'project-attach-template-menu' }"
+            @update:show="onTemplateMenuShow"
+          />
+        </n-form-item>
         <n-form-item label="Next">
           <n-space justify="space-between" align="center" style="width: 100%" :wrap="false">
             <n-text style="padding-left: 2px; white-space: nowrap; flex-shrink: 0" depth="3">{{ nextDueDisplay }}</n-text>
@@ -245,11 +259,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NButton, NCheckbox, NEllipsis, NForm, NFormItem, NIcon, NInput, NInputNumber, NPopselect, NSpace, NSwitch, NText } from "naive-ui";
+import { NButton, NCheckbox, NEllipsis, NForm, NFormItem, NIcon, NInput, NInputNumber, NPopselect, NSelect, NSpace, NSwitch, NText } from "naive-ui";
 import { Delete20Regular, PlugDisconnected20Regular, Tag16Regular } from "@vicons/fluent";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useTagStore } from "@/stores/useTagStore";
+import { useTemplateStore } from "@/stores/useTemplateStore";
 import {
   ALL_WEEKDAYS,
   localIsoToTs,
@@ -306,6 +321,7 @@ const emit = defineEmits<{
 const dataStore = useDataStore();
 const projectStore = useProjectStore();
 const tagStore = useTagStore();
+const templateStore = useTemplateStore();
 
 /** ISO 1=周一…7=周日 → 圆圈英文缩写 */
 const WEEKDAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -496,6 +512,16 @@ const estPomoI = ref("");
 const durationMin = ref("");
 const startTime = ref("");
 const location = ref("");
+/** 书写模板；空 = 生成时用默认 `# 标题` */
+const templateId = ref<number | null>(null);
+const templateOptions = computed(() => templateStore.allTemplates.map((t) => ({ label: t.title, value: t.id })));
+const templateOptionKey = computed(() => templateOptions.value.map((o) => o.value).join(","));
+
+/** 打开下拉时重读本地，避免面板先开、模板后建时选项仍是空的 */
+function onTemplateMenuShow(open: boolean) {
+  if (!open) return;
+  templateStore.reloadTemplates();
+}
 
 const currentRule = computed(() => parseRepeatRule(targetProject.value?.description));
 const hasRule = computed(() => currentRule.value != null);
@@ -550,6 +576,7 @@ const draftRule = computed<RepeatRule | null>(() => {
   } else if (/^[1-5]$/.test(estPomoI.value)) {
     rule.estPomoI = estPomoI.value;
   }
+  if (templateId.value != null) rule.templateId = templateId.value;
   return rule;
 });
 
@@ -647,6 +674,7 @@ function initDraft() {
   durationMin.value = rule?.durationMin ?? "";
   startTime.value = rule?.time ?? "";
   location.value = rule?.location ?? "";
+  templateId.value = rule?.templateId ?? null;
   // 基准 JSON：自动保存只写真变化
   lastSyncedJson.value = rule ? buildRepeatRuleJsonKeepPaint(rule, targetProject.value?.description) : null;
 }
@@ -901,5 +929,15 @@ const showTagStripToggle = computed(() => props.activityId != null);
 
 .freq-popselect-grid .n-base-select-option {
   justify-content: center;
+}
+
+/* n-select 菜单 teleport 到 body，组件本身没有 z-index；默认 2000 会被 Activity Attach 的 10001 盖住 */
+.v-binder-follower-container:has(.project-attach-template-menu) {
+  z-index: 10010 !important;
+}
+
+/* 最多 6 行；上下各 4px 内边距，超出走菜单自带滚动条。naive 把 --n-height 写在行内，须 !important */
+.project-attach-template-menu {
+  --n-height: calc(var(--n-option-height) * 6 + 8px) !important;
 }
 </style>

@@ -6,6 +6,7 @@ import { startOfDay } from "@/core/utils/weekDays";
 import { countCompletedPomos } from "@/services/timer/realPomoState";
 import { convertToSchedule, passPickedActivity } from "@/services/activity/activityService";
 import { taskService } from "@/services/task/taskService";
+import { countedTitleForProject } from "@/services/project/titleSerial";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EST_POMO_CAP = 5;
@@ -24,6 +25,8 @@ export type RepeatActivityToDayInput = {
   /** 覆盖 now（单测） */
   now?: number;
   combineDateAndTime: (dayTs: number, clockTs: number) => number;
+  /** 同项目计数用；有 projectId 时传入当前活动列表 */
+  activities?: readonly Activity[];
 };
 
 export type RepeatActivityToDayResult = {
@@ -83,7 +86,8 @@ export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActi
   } = input;
   const now = input.now ?? Date.now();
 
-  const title = sourceActivity.title;
+  // 有项目且标题带序号：同项目最大号 +1；否则保持原标题
+  const title = countedTitleForProject(sourceActivity.title, sourceActivity.projectId, input.activities ?? []);
 
   const newActivity: Activity = {
     ...sourceActivity,

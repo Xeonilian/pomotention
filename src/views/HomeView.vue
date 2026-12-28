@@ -1028,6 +1028,7 @@ function onRepeatActivity(noTodoRepeat: boolean) {
       isTargetDayToday: isViewDateToday.value,
       activityOnly: noTodoRepeat && sourceActivity.class === "T",
       combineDateAndTime: dateService.combineDateAndTime,
+      activities: activityList.value,
     });
 
     activityList.value.push(result.activity);
@@ -1051,6 +1052,7 @@ function onRepeatActivity(noTodoRepeat: boolean) {
       isTargetDayToday: isViewDateToday.value,
       activityOnly: true,
       combineDateAndTime: dateService.combineDateAndTime,
+      activities: activityList.value,
     });
     activityList.value.push(result.activity);
     taskList.value = [...taskList.value, result.task];

@@ -30,12 +30,7 @@
           />
         </div>
         <section v-if="topWithLedger" class="ledger-slot">
-          <ChartLedgerBlock
-            :date-range="monthRange"
-            dockable
-            :show-entries="stacked && ledgerDocked"
-            @toggle-entries="toggleLedgerDock"
-          />
+          <ChartLedgerBlock :date-range="monthRange" dockable :show-entries="stacked && ledgerDocked" @toggle-entries="toggleLedgerDock" />
         </section>
       </div>
       <div v-else class="month-nav" :class="{ 'is-mobile': isMobile }">
@@ -73,7 +68,13 @@
 
         <div v-if="showChartsCol" class="col col-charts" :class="{ 'is-review': hasProjectDetail, 'is-detail': ledgerDockedWide }">
           <ChartMonthReview v-if="hasProjectDetail" :date-range="monthRange" :checkin-rows="reviewCheckinRows" />
-          <ChartLedgerBlock v-else-if="ledgerDockedWide" :date-range="monthRange" show-entries dockable @toggle-entries="toggleLedgerDock" />
+          <ChartLedgerBlock
+            v-else-if="ledgerDockedWide"
+            :date-range="monthRange"
+            show-entries
+            dockable
+            @toggle-entries="toggleLedgerDock"
+          />
           <template v-else>
             <!-- 有趋势 + 有 P 无 H：L 叠趋势上（无明细） -->
             <section v-if="showP && showL && !showH && showTrends" class="chart-section">
@@ -469,7 +470,7 @@ onBeforeUnmount(() => {
   width: 100%;
   max-width: var(--chart-board-right-w);
   margin-top: 10px;
-  margin-bottom: 20px;
+  margin-bottom: 0px;
   box-sizing: border-box;
 }
 
@@ -582,7 +583,6 @@ onBeforeUnmount(() => {
     margin-right: 8px;
     width: auto;
   }
-
 }
 
 /* 手机：热图与收支上下叠；项目/趋势锁屏宽，明细表内部横滑 */

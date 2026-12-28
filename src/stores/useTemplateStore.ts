@@ -107,6 +107,11 @@ export const useTemplateStore = defineStore("template", () => {
     return allTemplates.value.find((t) => t.id === id);
   }
 
+  /** 从本地重新装入；面板开着时新建的模板也能进下拉 */
+  function reloadTemplates(): void {
+    rawTemplates.value = loadTemplates();
+  }
+
   /**
    * 清空模板数据
    */
@@ -133,6 +138,7 @@ export const useTemplateStore = defineStore("template", () => {
     removeTemplate,
     findById,
     findTemplateIndex,
+    reloadTemplates,
 
     // 保存到 localStorage
     saveTemplates,

@@ -8,9 +8,11 @@ import type { Schedule } from "@/core/types/Schedule";
 import type { Task } from "@/core/types/Task";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
+import { useTemplateStore } from "@/stores/useTemplateStore";
 import { getDayStartTimestamp, getDateKey } from "@/core/utils";
 import { handleAddActivity } from "@/services/activity/activityService";
 import { taskService } from "@/services/task/taskService";
+import { countedTitleForProject } from "@/services/project/titleSerial";
 import {
   collectDueRepeatInstances,
   localDayTimeToTs,
@@ -22,6 +24,7 @@ import {
 export function ensureRepeatActivities(now: number = Date.now()): number {
   const dataStore = useDataStore();
   const projectStore = useProjectStore();
+  const templateStore = useTemplateStore();
   const todayIso = getDateKey(now);
   const due = collectDueRepeatInstances(projectStore.allProjects, dataStore.activityList, todayIso);
   if (!due.length) return 0;
@@ -49,9 +52,11 @@ export function ensureRepeatActivities(now: number = Date.now()): number {
     const p = projectStore.projectById.get(d.projectId);
     const rule = parseRepeatRule(p?.description);
     const kind = rule ? repeatKindOf(rule) : "T";
+    // 同项目已有序号则最大号 +1；本批已建条也算进去
+    const title = countedTitleForProject(d.title, d.projectId, [...dataStore.activityList, ...createdActs]);
     const base = {
       id: allocId(),
-      title: d.title,
+      title,
       parentId: null as null,
       projectId: d.projectId,
       status: "" as const,
@@ -83,6 +88,9 @@ export function ensureRepeatActivities(now: number = Date.now()): number {
 
     const task = taskService.createTaskFromActivity(activity.id, activity.title);
     task.id = allocId();
+    // 绑了模板且还在：正文用模板；删了则保持默认 `# 标题`
+    const tpl = rule?.templateId != null ? templateStore.findById(rule.templateId) : undefined;
+    if (tpl?.content) task.description = tpl.content;
     activity.taskId = task.id;
     createdTasks.push(task);
     createdActs.push(activity);
