@@ -73,6 +73,7 @@ export function estPomoFromSourceReal(sourceTodo?: Todo | null): number {
 
 /**
  * 复制到目标日：类型守恒；标题不加 re；Task 写 >来自；Todo 可抄 startTime 与 estPomo。
+ * 同日且源有 startTime：新 Todo 开始写成落点日当前钟点（不能和源同一时刻开始）。
  */
 export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActivityToDayResult {
   const {
@@ -82,6 +83,7 @@ export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActi
     targetDayStart,
     isTargetDayToday,
     activityOnly = false,
+    sourceDayTs,
     combineDateAndTime,
   } = input;
   const now = input.now ?? Date.now();
@@ -134,9 +136,14 @@ export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActi
     const { newTodo } = passPickedActivity(newActivity, targetDayStart, isTargetDayToday);
     newTodo.taskId = task.id;
     newTodo.activityTitle = title;
-    // 有源 startTime → 抄到落点日同钟点；无则保持空
+    // 有源 startTime：跨日抄钟点；同日改成落点日当前钟点。无则保持空
     if (sourceTodo?.startTime != null) {
-      newTodo.startTime = combineDateAndTime(targetDayStart, sourceTodo.startTime);
+      const sourceDay = startOfDay(sourceDayTs ?? sourceTodo.startTime);
+      if (sourceDay === startOfDay(targetDayStart)) {
+        newTodo.startTime = isTargetDayToday ? now : combineDateAndTime(targetDayStart, now);
+      } else {
+        newTodo.startTime = combineDateAndTime(targetDayStart, sourceTodo.startTime);
+      }
     }
     return { activity: newActivity, task, todo: newTodo };
   }
