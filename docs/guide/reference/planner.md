@@ -32,7 +32,7 @@
   <img src="/planner-day.png" alt="日视图" width="600">
 - **周视图**：展示一周日期、每日累计番茄/葡萄与全局累计。  
   <img src="/planner-week.png" alt="周视图" width="600">
-- **月视图**：展示日期与累计番茄分布。  
+- **月视图**：展示日期与累计番茄分布。某一天条目较多时，该日列表可在格内滚动。  
   <img src="/planner-month.png" alt="月视图" width="600">
 - **年视图**：4×3 月格概览；点击月份标题进入月视图，点击周编号进入周视图，点击日期进入日视图。  
   <img src="/planner-year.png" alt="年视图" width="600">
@@ -48,9 +48,9 @@
 
 ## 通用操作
 
-- **复制**：在周或月视图中选中日期，并选中一条预约或待办，点击 <img src="/icons/ArrowRepeatAll24Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;border-radius: 6px;">，可将该事项复制到选中的日期。日视图中可在当日完成复制。
+- **复制**：在周或月视图中选中日期，并选中一条预约或待办，点击 <img src="/icons/ArrowRepeatAll24Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;border-radius: 6px;">，可将该事项复制到选中的日期。日视图中可在当日完成复制。同项目且标题带序号时，新条序号加一。同一天复制且源待办有开始时间时，新条开始时间写成当前钟点。
 - **周视图拖拽**：
-  - **横拖**到其他日：按源日复制一条到目标日（时段相对关系保持）。
+  - **横拖**到其他日：按源日复制一条到目标日（时段相对关系保持）。同项目且标题带序号时，新条序号加一。
   - **纵拖**：在当日改开始 / 结束时间（不会越过日界）。
   - 手机请先 **长按** 再拖，避免和滚动抢手势。
 - **导出日程**：选择一条预约或待办，点击 <img src="/icons/QrCode24Regular.svg" width="20" style="display:inline-block;vertical-align:middle;margin:0;border-radius: 6px;">，弹出二维码；用手机扫描可将该条活动导入手机。
