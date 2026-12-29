@@ -30,7 +30,7 @@ export interface ReviewOverview {
 
 export interface ProjectReview {
   projectId: number;
-  /** rule.name ?? P 标题 */
+  /** P 标题 */
   title: string;
   freq: RepeatFreq;
   /** 实到：窗内 done 的根 T 条数（不封顶，同日多条如实呈现） */
@@ -154,7 +154,7 @@ export function computeReview(input: {
 
     projects.push({
       projectId: p.id,
-      title: rule.name ?? p.title,
+      title: p.title,
       freq: rule.freq,
       actual: doneRoots.length,
       expected,
@@ -405,7 +405,7 @@ export function computeMonthCheckin(input: {
 
       rows.push({
         projectId: p.id,
-        title: rule.name ?? p.title,
+        title: p.title,
         kind: "cyclic",
         freq: rule.freq,
         tagId: p.tagId,
