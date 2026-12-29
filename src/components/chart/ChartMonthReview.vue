@@ -414,6 +414,7 @@ watch(saved, (text) => {
 }
 .month-review__placeholder {
   color: var(--color-text-secondary, #8b949e);
+  box-sizing: border-box;
   height: 100%;
   display: flex;
   padding-top: 20px;
@@ -451,6 +452,24 @@ watch(saved, (text) => {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+
+/* 900px 起单列：尚未算手机时也给同样默认高度，避免缩成内容高 */
+@media (max-width: 900px) {
+  .month-review {
+    flex: 0 0 280px;
+    height: 280px;
+    max-height: 280px;
+    min-height: 280px;
+    overflow: hidden;
+  }
+
+  .month-review__body,
+  .month-review__textarea {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
 }
 
 /* Review 在右列时也走同一套：能滚，条只在 hover 时出现 */

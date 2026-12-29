@@ -477,5 +477,13 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   .col-projects.has-month-review {
     --checkin-8rows: calc(8 * var(--checkin-row-h) + 4px);
   }
+
+  /* 盖过宽屏 flex:1 / min-height:0，单列时 Review 保持 280px */
+  .col-projects.has-month-review :deep(.month-review) {
+    flex: 0 0 280px;
+    height: 280px;
+    max-height: 280px;
+    min-height: 280px;
+  }
 }
 </style>

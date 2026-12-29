@@ -610,6 +610,14 @@ onBeforeUnmount(() => {
     margin-right: 8px;
     width: auto;
   }
+
+  /* 项目细节旁的 Review 在单列时同样给默认高度 */
+  .col-charts.is-review :deep(.month-review) {
+    flex: 0 0 280px;
+    height: 280px;
+    max-height: 280px;
+    min-height: 280px;
+  }
 }
 
 /* 手机：热图与收支上下叠；项目/趋势锁屏宽，明细表内部横滑 */
