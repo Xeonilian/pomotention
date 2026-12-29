@@ -2,6 +2,7 @@
 // 幂等键 = projectId + 主到期日（含已删，当天删了不再补）；不补历史漏日；不写 urgent tag
 // ensureRepeatActivities 只看本机列表。已登录时跨天 / 写规则走 AfterPull：先下再补。
 // 每条都挂 Task；S 再同步建 Schedule；T 的 Todo 仍靠 Convert
+// Activity/Task/Schedule 用项目+到期日的稳定组号，双机同号才能合成一条
 
 import type { Activity } from "@/core/types/Activity";
 import type { Schedule } from "@/core/types/Schedule";
@@ -12,6 +13,7 @@ import { useTemplateStore } from "@/stores/useTemplateStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useSyncStore } from "@/stores/useSyncStore";
 import { getDayStartTimestamp, getDateKey } from "@/core/utils";
+import { pickRepeatStableIds } from "@/core/repeatStableId";
 import { handleAddActivity } from "@/services/activity/activityService";
 import { taskService } from "@/services/task/taskService";
 import { countedTitleForProject } from "@/services/project/titleSerial";
@@ -81,13 +83,29 @@ export function ensureRepeatActivities(now: number = Date.now()): number {
     ...dataStore.taskList.map((t) => t.id),
     ...dataStore.scheduleList.map((s) => s.id),
   ]);
+  // 含已删项目：开关/删除不改其它项目组号
+  const projectIds = projectStore.rawProjects.map((p) => p.id);
   let nextId = now;
-  const allocId = (): number => {
+  const allocFallbackId = (): number => {
     while (used.has(nextId)) nextId++;
     const id = nextId;
     used.add(id);
     nextId++;
     return id;
+  };
+  const takeIds = (projectId: number): { activityId: number; taskId: number; scheduleId: number } => {
+    const stable = pickRepeatStableIds(dayStart, projectId, projectIds, used);
+    if (stable) {
+      used.add(stable.activityId);
+      used.add(stable.taskId);
+      used.add(stable.scheduleId);
+      return stable;
+    }
+    return {
+      activityId: allocFallbackId(),
+      taskId: allocFallbackId(),
+      scheduleId: allocFallbackId(),
+    };
   };
 
   const createdActs: Activity[] = [];
@@ -100,8 +118,9 @@ export function ensureRepeatActivities(now: number = Date.now()): number {
     const kind = rule ? repeatKindOf(rule) : "T";
     // 同项目带序号最近 5 条则最大号 +1；本批已建条也算进去
     const title = countedTitleForProject(d.title, d.projectId, [...dataStore.activityList, ...createdActs]);
+    const ids = takeIds(d.projectId);
     const base = {
-      id: allocId(),
+      id: ids.activityId,
       title,
       parentId: null as null,
       projectId: d.projectId,
@@ -133,7 +152,7 @@ export function ensureRepeatActivities(now: number = Date.now()): number {
     if (p?.tagId != null) activity.tagIds = [p.tagId];
 
     const task = taskService.createTaskFromActivity(activity.id, activity.title);
-    task.id = allocId();
+    task.id = ids.taskId;
     // 绑了模板且还在：正文用模板；删了则保持默认 `# 标题`
     const tpl = rule?.templateId != null ? templateStore.findById(rule.templateId) : undefined;
     if (tpl?.content) task.description = tpl.content;
@@ -146,7 +165,7 @@ export function ensureRepeatActivities(now: number = Date.now()): number {
       byId.set(activity.id, activity);
       const sch = handleAddActivity(createdSchedules, activity, { activityById: byId });
       if (sch) {
-        sch.id = allocId();
+        sch.id = ids.scheduleId;
         sch.taskId = task.id;
       }
     }

@@ -36,6 +36,11 @@ function ensureRepeatAfterSuccessfulPull(result: { success?: boolean; skipped?: 
       m.collapseAllMonthReviews();
     })
     .catch((e) => console.warn("[Sync] 下载后收口月回顾跳过:", e));
+  void import("@/services/activity/collapseDuplicateTodos")
+    .then((m) => {
+      m.collapseDuplicateActivityTodos();
+    })
+    .catch((e) => console.warn("[Sync] 下载后收口重复待办跳过:", e));
 }
 
 /** 用 todos/schedules 现有 last_modified 探云端是否新于本地游标（不改表结构） */

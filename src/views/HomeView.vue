@@ -227,6 +227,7 @@ import {
   togglePomoType,
 } from "@/services/activity/activityService";
 import { repeatActivityToDay } from "@/services/activity/repeatActivityToDay";
+import { findLiveTodoForActivity } from "@/services/activity/collapseDuplicateTodos";
 import { updateScheduleStatus, updateTodoStatus, handleSuspendTodo } from "@/services/planner/plannerService";
 import { handleExportOrQR, type DataRow } from "@/services/planner/icsService";
 import { taskService } from "@/services/task/taskService";
@@ -955,6 +956,16 @@ function onPickActivity(activity: Activity) {
     selectedActivityId.value = activity.id;
     selectedRowId.value = sch?.id ?? null;
     selectedTaskId.value = activity.taskId ?? sch?.taskId ?? null;
+    saveAllDebounced();
+    return;
+  }
+
+  // 已有未删 Todo 则复用，避免双机 Convert 后再各建一条
+  const existingTodo = findLiveTodoForActivity(activity.id);
+  if (existingTodo) {
+    selectedActivityId.value = activity.id;
+    selectedRowId.value = existingTodo.id;
+    selectedTaskId.value = existingTodo.taskId ?? activity.taskId ?? null;
     saveAllDebounced();
     return;
   }
