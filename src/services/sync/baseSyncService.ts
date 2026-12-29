@@ -2,7 +2,7 @@
 
 import { supabase } from "@/core/services/supabase";
 import { getCurrentUser } from "@/core/services/authService";
-import { logDownloadMergeSkip, type SyncSkip } from "./plannerFieldMerge";
+import { cloudNewerThanLocal, logDownloadMergeSkip, type SyncSkip } from "./plannerFieldMerge";
 
 /**
  * 可同步的实体接口（本地数据必须有这些字段）
@@ -345,7 +345,8 @@ export abstract class BaseSyncService<TLocal extends SyncableEntity, TCloud> {
         }
 
         // 3. 本地存在：增量且未同步时，仅当云端不比本机记下的版本新才跳过；全量仍放行
-        const cloudWins = isFullDownload || !localItem.cloudModified || cloudTimestamp > localItem.cloudModified;
+        // 没有 cloudModified 且未同步：保本机，不把缺戳当成云端必胜
+        const cloudWins = cloudNewerThanLocal(localItem, cloudTimestamp, { fullDownload: isFullDownload });
         if (!isFullDownload && !localItem.synced && !cloudWins) {
           skipped.push({ id: cloudId, reason: "unsynced", detail: "本地未同步" });
           logDownloadMergeSkip(this.tableName, cloudId, "未同步", cloudTimestamp, localItem.cloudModified, "本地未同步");

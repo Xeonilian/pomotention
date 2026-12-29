@@ -1,4 +1,6 @@
-// 待办 / 日程的勾选与时间：空值不能盖掉已有值；ongoing / delayed 不能盖掉 done；主动清空或其它明确状态仍可改 done。
+// 待办 / 日程的勾选与时间：空值不能盖掉已有值。
+// 人改只认 done 与 cleared；ongoing / delayed 是机器状态，不参与胜负。
+// delayed 行仍可收下对端 done，也可把本机 done 回传。
 
 /** 上传「用户主动取消勾选」时写入 status，下载再还原成空 */
 export const CLEARED_STATUS = "cleared";
@@ -55,6 +57,24 @@ function isDoneStatus(value: unknown): boolean {
   return realStatus(value) === "done";
 }
 
+/**
+ * 云端是否新于本机记下的版本。
+ * 没有 cloudModified：已同步则允许收下并补戳；未同步则只在云端时间晚于本机 lastModified 时收下。
+ */
+export function cloudNewerThanLocal(
+  local: { cloudModified?: number; lastModified?: number; synced: boolean },
+  cloudTimestamp: number,
+  opts?: { fullDownload?: boolean },
+): boolean {
+  if (opts?.fullDownload) return true;
+  if (typeof local.cloudModified === "number" && Number.isFinite(local.cloudModified)) {
+    return cloudTimestamp > local.cloudModified;
+  }
+  if (local.synced) return true;
+  const localTs = typeof local.lastModified === "number" && Number.isFinite(local.lastModified) ? local.lastModified : 0;
+  return cloudTimestamp > localTs;
+}
+
 function isClearedTime(value: unknown): boolean {
   return value === CLEARED_TIME;
 }
@@ -70,22 +90,37 @@ export function mergePlannerFields(local: PlannerFields, cloud: PlannerCloudFiel
   let status = realStatus(local.status) ?? "";
   let statusCleared = local.statusCleared === true;
   const cloudStatus = cloud.status;
-  if (mode === "cloud-wins" && cloudStatus === CLEARED_STATUS) {
+  const cloudReal = realStatus(cloudStatus);
+  const localReal = realStatus(local.status);
+  // 对端完成：delayed / ongoing / 空都收下；未同步的取消完成、取消待办在 fill-only 下保住
+  if (
+    isDoneStatus(cloudReal) &&
+    !(statusCleared && mode === "fill-only") &&
+    !(localReal === "cancelled" && mode === "fill-only")
+  ) {
+    status = "done";
+    statusCleared = false;
+  } else if (isDoneStatus(localReal) && cloudStatus !== CLEARED_STATUS) {
+    // 本机完成：机器状态不能盖掉；云端不是 done 则回传
+    status = "done";
+    statusCleared = false;
+    if (!isDoneStatus(cloudReal)) reupload = true;
+  } else if (mode === "cloud-wins" && cloudStatus === CLEARED_STATUS) {
     status = "";
     statusCleared = false;
-  } else if (isDoneStatus(local.status) && (realStatus(cloudStatus) === "ongoing" || realStatus(cloudStatus) === "delayed")) {
-    // 默认在办 / 跨天 delayed 不能盖完成；本地 done 回传
-    status = "done";
+  } else if (statusCleared) {
+    status = "";
+    if (cloudStatus !== CLEARED_STATUS) reupload = true;
+  } else if (cloudReal === "cancelled" && (mode === "cloud-wins" || !localReal)) {
+    status = "cancelled";
     statusCleared = false;
-    reupload = true;
-  } else if (isDoneStatus(cloudStatus) && (realStatus(local.status) === "ongoing" || realStatus(local.status) === "delayed")) {
-    // 默认在办 / 跨天 delayed 让位给完成（含 fill-only：否则会挡住云端 done）
-    status = "done";
+  } else if (localReal === "cancelled" && mode === "fill-only") {
+    status = "cancelled";
+  } else if (mode === "cloud-wins" && cloudReal) {
+    // 整行套云端时可以带上机器状态；ongoing / delayed 本身不争胜负
+    status = cloudReal;
     statusCleared = false;
-  } else if (realStatus(cloudStatus) && (mode === "cloud-wins" || !realStatus(local.status))) {
-    status = realStatus(cloudStatus) as string;
-    statusCleared = false;
-  } else if (!realStatus(cloudStatus) && cloudStatus !== CLEARED_STATUS && realStatus(local.status)) {
+  } else if (!cloudReal && cloudStatus !== CLEARED_STATUS && localReal) {
     reupload = true;
   }
 

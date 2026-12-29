@@ -9,6 +9,7 @@ import {
   CLEARED_STATUS,
   CLEARED_TIME,
   logDownloadMergeSkip,
+  cloudNewerThanLocal,
   mergePlannerFields,
   plannerSkipDetail,
   type SyncSkip,
@@ -219,6 +220,7 @@ export class ScheduleSyncService extends BaseSyncService<Schedule, CloudSchedule
         // --- B. 本地不存在：新增 ---
         if (!localItem) {
           const newItem = this.mapCloudToLocal(cloudItem);
+          newItem.cloudModified = cloudTimestamp;
           localItems.push(newItem);
           localMap.set(newItem.id, newItem);
 
@@ -233,7 +235,7 @@ export class ScheduleSyncService extends BaseSyncService<Schedule, CloudSchedule
           doneTime: cloudItem.doneTime as number | null,
         };
         const detail = plannerSkipDetail(localItem, cloudFields);
-        const cloudWins = !localItem.cloudModified || cloudTimestamp > localItem.cloudModified;
+        const cloudWins = cloudNewerThanLocal(localItem, cloudTimestamp);
         // 未同步且云端并不更新：不整行套云端，只 fill 空勾选/时间；云端更新则走下方 cloud-wins
         if (!localItem.synced && !cloudWins) {
           const merged = mergePlannerFields(localItem, cloudFields, "fill-only");
