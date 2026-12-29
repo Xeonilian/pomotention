@@ -1,6 +1,6 @@
 // ensureRepeatActivities.ts — 打开 App / 跨天 / 规则写回：给命中规则的 P 补当日根 Activity
 // 幂等键 = projectId + 主到期日（含已删，当天删了不再补）；不补历史漏日；不写 urgent tag
-// 纯本地补条（不在此拉/推云）。启动顺序由 App：先 syncAll 下完再调用本函数。
+// ensureRepeatActivities 只看本机列表。已登录时跨天 / 写规则走 AfterPull：先下再补。
 // 每条都挂 Task；S 再同步建 Schedule；T 的 Todo 仍靠 Convert
 
 import type { Activity } from "@/core/types/Activity";
@@ -9,6 +9,8 @@ import type { Task } from "@/core/types/Task";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useTemplateStore } from "@/stores/useTemplateStore";
+import { useSettingStore } from "@/stores/useSettingStore";
+import { useSyncStore } from "@/stores/useSyncStore";
 import { getDayStartTimestamp, getDateKey } from "@/core/utils";
 import { handleAddActivity } from "@/services/activity/activityService";
 import { taskService } from "@/services/task/taskService";
@@ -19,6 +21,50 @@ import {
   parseRepeatRule,
   repeatKindOf,
 } from "./repeatRule";
+
+const PULL_WAIT_MS = 20_000;
+const PULL_POLL_MS = 50;
+
+function canPullCloudBeforeEnsure(): boolean {
+  const settingStore = useSettingStore();
+  const syncStore = useSyncStore();
+  if (settingStore.settings.localOnlyMode) return false;
+  if (!settingStore.settings.autoSupabaseSync) return false;
+  if (!syncStore.isLoggedIn || !syncStore.syncInitialized) return false;
+  return true;
+}
+
+async function waitUntilSyncIdle(timeoutMs: number): Promise<void> {
+  const syncStore = useSyncStore();
+  const started = Date.now();
+  while (syncStore.isSyncing || syncStore.bootSyncPending) {
+    if (Date.now() - started >= timeoutMs) return;
+    await new Promise((r) => setTimeout(r, PULL_POLL_MS));
+  }
+}
+
+/** 已登录则等当前同步结束再增量下载；失败/超时仍返回，由调用方本地补条 */
+async function pullCloudBeforeEnsure(): Promise<void> {
+  if (!canPullCloudBeforeEnsure()) return;
+  try {
+    await waitUntilSyncIdle(PULL_WAIT_MS);
+    const syncStore = useSyncStore();
+    const { downloadAllWithDiagnostics } = await import("@/services/sync");
+    let result = await downloadAllWithDiagnostics(syncStore.lastSyncTimestamp);
+    if (result.skipped) {
+      await waitUntilSyncIdle(PULL_WAIT_MS);
+      result = await downloadAllWithDiagnostics(syncStore.lastSyncTimestamp);
+    }
+  } catch (e) {
+    console.warn("[ensureRepeat] 补条前拉取跳过:", e);
+  }
+}
+
+/** 已登录先拉云端再补当日；离线 / 仅本地直接本地补 */
+export async function ensureRepeatActivitiesAfterPull(now: number = Date.now()): Promise<number> {
+  await pullCloudBeforeEnsure();
+  return ensureRepeatActivities(now);
+}
 
 /** 返回补建条数；0 = 今日全部已到或无命中规则 */
 export function ensureRepeatActivities(now: number = Date.now()): number {

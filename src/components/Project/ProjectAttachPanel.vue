@@ -333,7 +333,7 @@ import {
 } from "@/services/project/projectColor";
 import { hasProjectProgress } from "@/services/project/projectProgress";
 import { formField } from "@/core/utils/formField";
-import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
+import { ensureRepeatActivitiesAfterPull } from "@/services/project/ensureRepeatActivities";
 import ProjectSelector from "@/components/Project/ProjectSelector.vue";
 import TagPickerPopover from "@/components/TagSystem/TagPickerPopover.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
@@ -695,8 +695,8 @@ function commitDraft() {
   if (json === lastSyncedJson.value) return;
   projectStore.updateProjectById(p.id, { description: json });
   lastSyncedJson.value = json;
-  // 规则写回后立刻本地幂等补当日（不拉/推云：单机操作中）
-  ensureRepeatActivities();
+  // 规则写回后：已登录先拉再补当日，避免他端已有实例时再造一条
+  void ensureRepeatActivitiesAfterPull();
 }
 
 function initDraft() {
@@ -769,7 +769,7 @@ function addRule() {
   const json = buildRepeatRuleJsonKeepPaint(rule, p.description);
   projectStore.updateProjectById(p.id, { description: json });
   lastSyncedJson.value = json;
-  ensureRepeatActivities();
+  void ensureRepeatActivitiesAfterPull();
 }
 
 function unbind() {

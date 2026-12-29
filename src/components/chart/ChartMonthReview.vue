@@ -47,7 +47,11 @@ import { ArrowDownload20Regular, BookAdd20Regular } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
-import { monthReviewTitle } from "@/core/monthReview";
+import {
+  collapseMonthReview,
+  readMonthReviewMarkdown,
+  saveMonthReviewMarkdown,
+} from "@/services/chart/monthReviewRecord";
 import { monthKeyFromTs } from "@/services/project/projectProgress";
 import { formField } from "@/core/utils/formField";
 import { markdownReaderCssVars } from "@/core/utils/markdownReaderStyle";
@@ -60,7 +64,6 @@ import { useProjectStore } from "@/stores/useProjectStore";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { useTemplateStore } from "@/stores/useTemplateStore";
-import { taskService } from "@/services/task/taskService";
 import TemplateDialog from "@/components/TaskTracker/TemplateDialog.vue";
 import type { Template } from "@/core/types/Template";
 import type { MonthCheckinRow } from "@/services/chart/reviewStatsService";
@@ -100,50 +103,13 @@ const busy = ref(false);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const showTemplateDialog = ref(false);
 
-function findReviewActivity() {
-  const title = monthReviewTitle(monthKey.value);
-  return dataStore.activityList.find((a) => !a.deleted && a.title === title);
-}
-
 function readSaved(): string | null {
-  const act = findReviewActivity();
-  if (!act) return null;
-  const task = act.taskId != null ? dataStore.taskById.get(act.taskId) : dataStore.taskByActivityId.get(act.id);
-  return task?.description ?? null;
+  return readMonthReviewMarkdown(monthKey.value);
 }
 
-/** 无则建隐藏 T 类回顾；有则只改正文。不写 dueDate、不建 Todo。 */
+/** 无则建隐藏 T 类回顾；有则只改正文。写前先收口同月多余条。 */
 function saveMarkdown(markdown: string) {
-  const existing = findReviewActivity();
-  const now = Date.now();
-  if (existing) {
-    const task = existing.taskId != null ? dataStore.taskById.get(existing.taskId) : dataStore.taskByActivityId.get(existing.id);
-    if (task) {
-      task.description = markdown;
-      task.synced = false;
-      task.lastModified = now;
-    }
-    existing.synced = false;
-    existing.lastModified = now;
-    dataStore.saveAllDebounced();
-    return;
-  }
-  const activity: Activity = {
-    id: now,
-    class: "T",
-    title: monthReviewTitle(monthKey.value),
-    status: "done",
-    parentId: null,
-    synced: false,
-    deleted: false,
-    lastModified: now,
-  };
-  dataStore.activityList.push(activity);
-  const task = taskService.createTaskFromActivity(activity.id, activity.title);
-  task.description = markdown;
-  dataStore.taskList = [...dataStore.taskList, task];
-  activity.taskId = task.id;
-  dataStore.saveAllDebounced();
+  saveMonthReviewMarkdown(monthKey.value, markdown);
 }
 
 const saved = computed(() => readSaved());
@@ -192,6 +158,7 @@ function freshMarkdown(): string {
 }
 
 function syncFromMonth() {
+  collapseMonthReview(monthKey.value);
   draft.value = saved.value ?? "";
   editing.value = false;
 }
@@ -201,6 +168,7 @@ function isBlankReview(text: string | null | undefined): boolean {
 }
 
 function startEdit() {
+  collapseMonthReview(monthKey.value);
   // 空白（含用户删空）再点，重新抽当月事实稿
   if (isBlankReview(saved.value) && isBlankReview(draft.value)) {
     draft.value = freshMarkdown();
@@ -245,6 +213,7 @@ function handleDeleteTemplate(templateId: number) {
 async function downloadCsv() {
   busy.value = true;
   try {
+    collapseMonthReview(monthKey.value);
     const markdown = saved.value || draft.value || freshMarkdown();
     const result = await saveTextFile({
       contents: buildMonthReviewCsv(buildInput(), markdown),
