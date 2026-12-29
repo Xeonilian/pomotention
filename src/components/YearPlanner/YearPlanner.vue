@@ -102,8 +102,7 @@ const monthNames = [
 ];
 
 const dataStore = useDataStore();
-const { selectedTaskId, firstTaggedTaskIdForAppDate, selectedDate, taskList, activityById } =
-  storeToRefs(dataStore);
+const { selectedTaskId, firstTaggedTaskIdForAppDate, selectedDate, taskList, activityById } = storeToRefs(dataStore);
 const dateService = dataStore.dateService;
 const { isMobile } = useDevice();
 
@@ -541,12 +540,12 @@ function handleWeekClick(weekStartTs: number) {
 }
 
 .day-dot {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   flex-shrink: 0;
-  min-width: 20px;
-  min-height: 20px;
+  min-width: 18px;
+  min-height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;

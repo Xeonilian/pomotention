@@ -6,6 +6,7 @@ import { startOfDay } from "@/core/utils/weekDays";
 import { countCompletedPomos } from "@/services/timer/realPomoState";
 import { convertToSchedule, passPickedActivity } from "@/services/activity/activityService";
 import { taskService } from "@/services/task/taskService";
+import { countedTitleForProject } from "@/services/project/titleSerial";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EST_POMO_CAP = 5;
@@ -24,6 +25,8 @@ export type RepeatActivityToDayInput = {
   /** 覆盖 now（单测） */
   now?: number;
   combineDateAndTime: (dayTs: number, clockTs: number) => number;
+  /** 同项目计数用；有 projectId 时传入当前活动列表 */
+  activities?: readonly Activity[];
 };
 
 export type RepeatActivityToDayResult = {
@@ -70,6 +73,7 @@ export function estPomoFromSourceReal(sourceTodo?: Todo | null): number {
 
 /**
  * 复制到目标日：类型守恒；标题不加 re；Task 写 >来自；Todo 可抄 startTime 与 estPomo。
+ * 同日且源有 startTime：新 Todo 开始写成落点日当前钟点（不能和源同一时刻开始）。
  */
 export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActivityToDayResult {
   const {
@@ -79,11 +83,13 @@ export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActi
     targetDayStart,
     isTargetDayToday,
     activityOnly = false,
+    sourceDayTs,
     combineDateAndTime,
   } = input;
   const now = input.now ?? Date.now();
 
-  const title = sourceActivity.title;
+  // 有项目且标题带序号：同项目带序号最近 5 条（含自身）最大号 +1；否则保持原标题
+  const title = countedTitleForProject(sourceActivity.title, sourceActivity.projectId, input.activities ?? []);
 
   const newActivity: Activity = {
     ...sourceActivity,
@@ -130,9 +136,14 @@ export function repeatActivityToDay(input: RepeatActivityToDayInput): RepeatActi
     const { newTodo } = passPickedActivity(newActivity, targetDayStart, isTargetDayToday);
     newTodo.taskId = task.id;
     newTodo.activityTitle = title;
-    // 有源 startTime → 抄到落点日同钟点；无则保持空
+    // 有源 startTime：跨日抄钟点；同日改成落点日当前钟点。无则保持空
     if (sourceTodo?.startTime != null) {
-      newTodo.startTime = combineDateAndTime(targetDayStart, sourceTodo.startTime);
+      const sourceDay = startOfDay(sourceDayTs ?? sourceTodo.startTime);
+      if (sourceDay === startOfDay(targetDayStart)) {
+        newTodo.startTime = isTargetDayToday ? now : combineDateAndTime(targetDayStart, now);
+      } else {
+        newTodo.startTime = combineDateAndTime(targetDayStart, sourceTodo.startTime);
+      }
     }
     return { activity: newActivity, task, todo: newTodo };
   }

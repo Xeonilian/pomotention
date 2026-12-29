@@ -28,6 +28,7 @@
       <textarea
         ref="textarea"
         v-model="content"
+        v-bind="formField('task-record-body')"
         class="task-textarea"
         @keydown="handleKeydown"
         @input="onTextareaInput"
@@ -46,6 +47,7 @@ import { storeToRefs } from "pinia";
 import { getClickContextFragments, findFragmentSequenceInSource, toggleBodyCheckboxInDescription } from "@/services/task/taskRecordService";
 import { replaceNoteInner, splitTaskNotes } from "@/services/task/taskNoteBlocks";
 import { fillEmptyTaskHeading, readTaskHeadingTitle } from "@/services/task/taskHeadingTitle";
+import { formField } from "@/core/utils/formField";
 import { useCaretFlash } from "@/composables/task/useCaretFlash";
 import { useDevice } from "@/composables/platform/useDevice";
 import { useTaskRecordShortcuts } from "@/composables/task/useTaskRecordShortcuts";

@@ -25,7 +25,7 @@
 import { computed } from "vue";
 import type { EnergyRecord, InterruptionRecord, RewardRecord, Task } from "@/core/types/Task";
 import type { Activity } from "@/core/types/Activity";
-import type { TabItem } from "@/stores/useSearchUiStore";
+import type { TabItem } from "@/stores/useViewStateStore";
 import { useDataStore } from "@/stores/useDataStore";
 import { countCompletedPomos } from "@/services/timer/realPomoState";
 import TabPaneContent from "@/components/search/TabPaneContent.vue";

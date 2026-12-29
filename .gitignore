@@ -61,3 +61,6 @@ supabase/.branches
 supabase/.env
 supabase/.temp
 
+# 本地单测：只给本机 / AI 用，不进仓库
+src/__tests__/
+

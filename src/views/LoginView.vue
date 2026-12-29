@@ -13,22 +13,22 @@
         <!-- 用原生 form 包裹密码框，消除 Chrome「Password field is not contained in a form」提示，并支持回车提交 -->
         <form v-if="!isResetMode" class="login-form" @submit.prevent="handleSignIn">
           <n-input
+            :input-props="formField('login-email', 'username')"
             v-model:value="email"
             type="text"
             placeholder="邮箱地址"
             size="large"
             class="form-input"
-            autocomplete="username"
           />
 
           <n-input
+            :input-props="formField('login-password', 'current-password')"
             v-model:value="password"
             class="form-input"
             type="password"
             placeholder="密码 (至少6位)"
             size="large"
             show-password-on="click"
-            autocomplete="current-password"
           />
 
           <n-alert v-if="errorMessage" type="error" :title="errorMessage" style="margin-bottom: 15px" />
@@ -78,12 +78,12 @@
 
         <form v-else class="login-form" @submit.prevent="handleResetPassword">
           <n-input
+            :input-props="formField('login-reset-email', 'email')"
             v-model:value="email"
             type="text"
             placeholder="邮箱地址"
             size="large"
             class="form-input"
-            autocomplete="email"
           />
 
           <n-alert v-if="errorMessage" type="error" :title="errorMessage" style="margin-bottom: 15px" />
@@ -130,6 +130,7 @@ import { applySignedInSession, subscribeAuthStateChanges } from "@/core/auth/sig
 import { supabase } from "@/core/services/supabase";
 import { marked } from "marked";
 import { useSettingStore } from "@/stores/useSettingStore";
+import { formField } from "@/core/utils/formField";
 
 const email = ref("");
 const password = ref("");

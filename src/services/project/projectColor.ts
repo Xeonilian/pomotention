@@ -3,6 +3,7 @@
 
 import type { Project } from "@/core/types/Project";
 import { parseRepeatRule, buildRepeatRuleJson, type RepeatRule } from "@/services/project/repeatRule";
+import { mergeProgressIntoDescription, readProjectProgress, type ProjectProgressMap } from "@/services/project/projectProgress";
 
 export type ProjectPaint = {
   color?: string;
@@ -42,11 +43,13 @@ export function isProjectColorOnlyDescription(description?: string | null): bool
   return paint.color != null || paint.colorLock === true;
 }
 
-function colorOnlyJson(paint: ProjectPaint): string {
+function colorOnlyJson(paint: ProjectPaint, progress: ProjectProgressMap = {}): string {
   const out: Record<string, unknown> = {};
   if (paint.color) out.color = paint.color;
   if (paint.colorLock) out.colorLock = true;
-  return Object.keys(out).length ? JSON.stringify(out) : "";
+  const json = Object.keys(out).length ? JSON.stringify(out) : "";
+  if (Object.keys(progress).length === 0) return json;
+  return mergeProgressIntoDescription(json || "{}", progress);
 }
 
 /** 写入项目色；有规则则并进规则 JSON，否则写成仅含 color 的 JSON */
@@ -60,13 +63,13 @@ export function writeProjectPaint(description: string | null | undefined, paint:
     else delete next.colorLock;
     return buildRepeatRuleJson(next);
   }
-  // 无周期：写成仅含 color 的 JSON；清空颜色则回到空 description
-  return colorOnlyJson(paint);
+  // 无周期：写成 color + 已有 progress；都空则回到空 description
+  return colorOnlyJson(paint, readProjectProgress(description));
 }
 
-/** 删周期规则时留下颜色 */
+/** 删周期规则时留下颜色和手填进度 */
 export function stripRepeatRuleKeepPaint(description?: string | null): string {
-  return colorOnlyJson(readProjectPaint(description));
+  return colorOnlyJson(readProjectPaint(description), readProjectProgress(description));
 }
 
 /** 把已有 description 上的色并进即将写出的规则 */
@@ -78,9 +81,12 @@ function mergePaintIntoRule(rule: RepeatRule, description?: string | null): Repe
   return next;
 }
 
-/** 写规则 JSON 时带上已有项目色，避免改规则把色冲掉 */
+/** 写规则 JSON 时带上已有项目色和手填进度，避免改规则冲掉 */
 export function buildRepeatRuleJsonKeepPaint(rule: RepeatRule, description?: string | null): string {
-  return buildRepeatRuleJson(mergePaintIntoRule(rule, description));
+  const json = buildRepeatRuleJson(mergePaintIntoRule(rule, description));
+  const progress = readProjectProgress(description);
+  if (Object.keys(progress).length === 0) return json;
+  return mergeProgressIntoDescription(json, progress);
 }
 
 /** 标签默认色：与旧打卡圈同一口径，先底色再字色 */

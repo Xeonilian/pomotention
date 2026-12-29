@@ -21,6 +21,7 @@
         :ref="setTitleInputRef"
         :value="titleDraft"
         type="text"
+        :input-props="rowFieldInputProps('title')"
         :readonly="isMobile && !titleEditAllowed"
         :placeholder="item.isUntaetigkeit ? '无所事事' : '任务描述'"
         style="flex: 1"
@@ -175,6 +176,7 @@
       <n-input
         v-if="item.class === 'S'"
         v-model:value="item.location"
+        :input-props="rowFieldInputProps('place')"
         style="max-width: 50px"
         class="input-focus-none activity-field-place"
         @focus="notifyRowFocused(item.id)"
@@ -195,6 +197,7 @@
         v-if="item.class === 'T'"
         :ref="setPomoInputRef"
         maxlength="1"
+        :input-props="rowFieldInputProps('pomo')"
         :value="pomoDisplayValue"
         :placeholder="item.pomoType"
         :title="pomoInputTitleText"
@@ -219,6 +222,7 @@
       />
       <n-input
         v-else
+        :input-props="rowFieldInputProps('duration')"
         style="max-width: 32px; font-size: 14px; margin: 0 auto"
         :value="item.dueRange ? item.dueRange[1] : ''"
         @update:value="
@@ -239,6 +243,7 @@
       <!-- 日期选择 -->
       <n-date-picker
         v-if="item.class === 'T'"
+        v-stamp-field="rowFieldInputProps('dueDate')"
         v-model:value="item.dueDate"
         type="date"
         clearable
@@ -259,6 +264,7 @@
       />
       <n-date-picker
         v-else
+        v-stamp-field="rowFieldInputProps('scheduleTime')"
         :value="item.dueRange ? item.dueRange[0] : 0"
         @update:value="
           (val) => {
@@ -321,7 +327,9 @@ export const activitySectionRowInjectKey: InjectionKey<ActivitySectionRowInject>
 </script>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, useId, watch } from "vue";
+import { formField } from "@/core/utils/formField";
+
 import { NInput, NDatePicker, NIcon } from "naive-ui";
 import {
   VideoPersonCall24Regular,
@@ -377,6 +385,14 @@ const { activityById } = storeToRefs(dataStore);
 const titleInputRef = ref<InputInst | null>(null);
 const pomoInputRef = ref<InputInst | null>(null);
 const tagPickerRef = ref<InstanceType<typeof TagPickerPopover> | null>(null);
+
+/** 同一活动可能出现在多列，用实例 id 保证内层 input 全局唯一 */
+const rowFieldUid = useId();
+type RowFieldKey = "title" | "place" | "pomo" | "duration" | "dueDate" | "scheduleTime";
+
+function rowFieldInputProps(field: RowFieldKey) {
+  return formField(`activity-row-${rowFieldUid}-${field}`);
+}
 
 const titleEditAllowed = ref(false);
 /** 与 DayTodo 相同：标题先改草稿，失焦再写 item，避免每键牵动整表 */

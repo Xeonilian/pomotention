@@ -32,6 +32,7 @@ import { collectPomodoroData, collectTaskRecordData, aggregateByTime } from "@/s
 import { getLifeRecordDef, isLifeRecordActivity, lifeRecordPlaceholderTitle, pickFirstNonLifeRecordTagId, LIFE_RECORD_DEFS, type LifeRecordKind } from "@/core/lifeRecord";
 import { isDayEnergyTask } from "@/core/dayEnergy";
 import { isLedgerDayStubActivity } from "@/core/ledger/ledgerDayStub";
+import { isMonthReviewActivity } from "@/core/monthReview";
 import { replaceTaskHeadingFromActivity } from "@/services/task/taskHeadingTitle";
 import {
   buildLifeRecordEntities,
@@ -1353,7 +1354,12 @@ export const useDataStore = defineStore(
           if (relatedTask && relatedTask.activityTitle !== activity.title) {
             const nextTitle = activity.title;
             // 副本还停在旧标题，说明这次是 activity.title 变了：# 行跟着改。描述里改过的标题不会走这里。
-            if (!isDayEnergyTask(relatedTask) && !isLifeRecordActivity(activity) && !isLedgerDayStubActivity(activity)) {
+            if (
+              !isDayEnergyTask(relatedTask) &&
+              !isLifeRecordActivity(activity) &&
+              !isLedgerDayStubActivity(activity) &&
+              !isMonthReviewActivity(activity)
+            ) {
               const prev = relatedTask.description ?? "";
               const nextDesc = replaceTaskHeadingFromActivity(prev, nextTitle);
               if (nextDesc !== prev) {

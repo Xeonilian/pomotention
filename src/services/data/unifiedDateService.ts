@@ -10,7 +10,7 @@ import type { Todo } from "@/core/types/Todo";
 import { useSettingStore } from "@/stores/useSettingStore";
 import { useDataStore } from "@/stores/useDataStore";
 import { useDevice } from "@/composables/platform/useDevice";
-import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
+import { ensureRepeatActivitiesAfterPull } from "@/services/project/ensureRepeatActivities";
 
 const { isMobile } = useDevice();
 
@@ -303,9 +303,11 @@ export function unifiedDateService({ activityList, scheduleList, todoList }: Uni
     dateState.system = newSystemTimestamp;
     processTodoForNewDay();
     processActivityForNewDay();
-    // 周期补条纯本地；跨天落盘+防抖同步照旧
-    ensureRepeatActivities();
-    persistAndSyncAfterCrossDay();
+    // 跨天状态先落盘；已登录则先拉云端再补条，避免他端已有当日实例时本地空表误补
+    dataStore.saveAllDebounced();
+    void ensureRepeatActivitiesAfterPull()
+      .catch((e) => console.warn("[cross-day] 周期补条失败:", e))
+      .finally(() => persistAndSyncAfterCrossDay());
     return true;
   };
 

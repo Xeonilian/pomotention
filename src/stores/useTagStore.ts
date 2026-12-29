@@ -3,7 +3,7 @@ import { defineStore } from "pinia";
 import { loadTags, saveTags } from "@/services/data/localStorageService";
 import { scheduleDebouncedCloudUpload } from "@/core/utils";
 import { useDataStore } from "./useDataStore"; // 依赖 activity 数据
-import { useSearchUiStore } from "./useSearchUiStore";
+import { useViewStateStore } from "./useViewStateStore";
 import type { Tag } from "@/core/types/Tag";
 
 export type TagWithCount = Tag & { count: number };
@@ -177,7 +177,7 @@ export const useTagStore = defineStore("tagStore", () => {
     updateTagById(id, { deleted: true });
     dataStore.stripTagIdFromReferences(id);
     // 搜索页 filterTagIds 仍可能保留已删 id；getTag 已查不到标签导致筛选栏消失但列表仍被筛选
-    useSearchUiStore().removeFilterTagId(id);
+    useViewStateStore().removeFilterTagId(id);
   }
 
   /**

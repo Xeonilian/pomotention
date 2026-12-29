@@ -4,6 +4,7 @@
     <div v-if="!isCompactMode" class="state-text" @click.stop="startEditing" @pointerdown.stop title="可编辑，回车保存，删除内容恢复默认">
       <n-input
         v-if="isEditing"
+        :input-props="formField('timer-state-message')"
         v-model:value="editingMessage"
         @keydown.enter="saveMessage"
         @keydown.esc="cancelEditing"
@@ -120,6 +121,7 @@ import { useTimerStore } from "@/stores/useTimerStore.ts";
 import { NText, NProgress, NButton, NDropdown, NInput } from "naive-ui";
 import { clickStatsStore } from "@/stores/useClickStatsStore";
 import { useSettingStore } from "@/stores/useSettingStore";
+import { formField } from "@/core/utils/formField";
 
 const clickStore = clickStatsStore();
 const timerStore = useTimerStore();

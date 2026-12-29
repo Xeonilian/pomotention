@@ -16,6 +16,7 @@
       <div class="tag-search">
         <n-input
           ref="searchInputRef"
+          :input-props="formField('tag-manager-search')"
           primary
           v-model:value="inputText"
           placeholder="搜索或新建标签"
@@ -56,6 +57,7 @@
               <!-- 标签名编辑输入框（编辑态） - 简化版 -->
               <n-input
                 v-else
+                :input-props="formField('tag-manager-rename')"
                 v-model:value="editValue"
                 size="tiny"
                 placeholder="编辑标签名"
@@ -75,7 +77,12 @@
                     <n-icon><Heart16Filled /></n-icon>
                   </n-button>
                 </template>
-                <n-color-picker :value="t.color" :show-alpha="false" @update:value="(color) => onColorUpdate(t.id, 'fg', color)" />
+                <n-color-picker
+                  v-stamp-field="formField(`tag-manager-fg-${t.id}`)"
+                  :value="t.color"
+                  :show-alpha="false"
+                  @update:value="(color) => onColorUpdate(t.id, 'fg', color)"
+                />
               </n-popover>
 
               <!-- 背景颜色选择器 -->
@@ -86,6 +93,7 @@
                   </n-button>
                 </template>
                 <n-color-picker
+                  v-stamp-field="formField(`tag-manager-bg-${t.id}`)"
                   :value="t.backgroundColor"
                   :show-alpha="false"
                   @update:value="(color) => onColorUpdate(t.id, 'bg', color)"
@@ -165,6 +173,7 @@ import {
 import { NInput, NButton, NPopover, NColorPicker, NIcon } from "naive-ui";
 import { useDevice } from "@/composables/platform/useDevice";
 import { TAG_IDS_HIDDEN_IN_TAG_RENDERER } from "@/core/constants";
+import { formField } from "@/core/utils/formField";
 
 // ================================================================
 // 初始化

@@ -4,7 +4,7 @@ import { useNotification } from "naive-ui";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useDataStore } from "@/stores/useDataStore";
 import { useTagStore } from "@/stores/useTagStore";
-import { useSearchUiStore } from "@/stores/useSearchUiStore";
+import { useViewStateStore } from "@/stores/useViewStateStore";
 import { descriptionAfterTagColor } from "@/services/project/projectColor";
 import type { Project } from "@/core/types/Project";
 import type { ActivityRow } from "@/composables/search/useSearchFilter";
@@ -65,13 +65,12 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
   const projectStore = useProjectStore();
   const dataStore = useDataStore();
   const tagStore = useTagStore();
-  const searchUiStore = useSearchUiStore();
+  const viewState = useViewStateStore();
   const { allProjects } = storeToRefs(projectStore);
-  const { filterTagIds } = storeToRefs(searchUiStore);
-
-  const selectedProjectId = ref<number | null>(null);
-  const expandedIds = ref<Set<number>>(new Set());
-  const monthGroupIds = ref<Set<number>>(new Set());
+  const { filterTagIds } = storeToRefs(viewState);
+  const selectedProjectId = ref<number | null>(viewState.searchProjectId);
+  const expandedIds = ref<Set<number>>(new Set(viewState.searchExpandedIds));
+  const monthGroupIds = ref<Set<number>>(new Set(viewState.searchMonthGroupIds));
 
   const editingProjectId = ref<number | null>(null);
   const editingTitle = ref("");
@@ -479,6 +478,8 @@ export function useSearchProjects(filteredActivities: Ref<ActivityRow[]>) {
 
   return {
     selectedProjectId,
+    expandedIds,
+    monthGroupIds,
     projectTreeRows,
     orphanActivities,
     exportableActivities,

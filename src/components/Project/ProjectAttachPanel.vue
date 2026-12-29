@@ -6,6 +6,7 @@
       <!-- 不用 n-space：其子项包一层导致 flex:1 失效，会把右侧 tag 钮挤出视口 -->
       <div class="select-search-row">
         <n-input
+          :input-props="formField('project-attach-search')"
           v-model:value="searchTerm"
           size="small"
           clearable
@@ -160,9 +161,17 @@
             </n-popselect>
           </template>
           <n-space align="center" :size="6" :wrap="false" style="width: 100%">
-            <n-input v-model:value="ruleName" size="small" placeholder="activity..." style="flex: 1; min-width: 0" @blur="commitDraft" />
+            <n-input
+              :input-props="formField('project-attach-rule-name')"
+              v-model:value="ruleName"
+              size="small"
+              placeholder="activity..."
+              style="flex: 1; min-width: 0"
+              @blur="commitDraft"
+            />
             <n-input
               v-if="kind === 'T'"
+              :input-props="formField('project-attach-est-pomo')"
               maxlength="1"
               :value="estPomoI"
               placeholder="🍅"
@@ -173,6 +182,7 @@
             />
             <n-input
               v-else
+              :input-props="formField('project-attach-duration')"
               :value="durationMin"
               placeholder="min"
               title="持续时间(分钟)"
@@ -185,9 +195,37 @@
         <!-- 仅 Schedule：开始时间 + 地点；空 label 占位，与上行输入列对齐 -->
         <n-form-item v-if="kind === 'S'" label=" ">
           <n-space :size="6" :wrap="false" style="width: 100%">
-            <n-input v-model:value="startTime" size="small" placeholder="HH:mm" style="width: 70px" @blur="commitDraft" />
-            <n-input v-model:value="location" size="small" placeholder="location" style="flex: 1; min-width: 0" @blur="commitDraft" />
+            <n-input
+              :input-props="formField('project-attach-start-time')"
+              v-model:value="startTime"
+              size="small"
+              placeholder="HH:mm"
+              style="width: 70px"
+              @blur="commitDraft"
+            />
+            <n-input
+              :input-props="formField('project-attach-location')"
+              v-model:value="location"
+              size="small"
+              placeholder="location"
+              style="flex: 1; min-width: 0"
+              @blur="commitDraft"
+            />
           </n-space>
+        </n-form-item>
+        <n-form-item label="Task">
+          <n-select
+            :key="templateOptionKey"
+            v-model:value="templateId"
+            :options="templateOptions"
+            size="small"
+            clearable
+            placeholder="writing template"
+            :consistent-menu-width="false"
+            :to="'body'"
+            :menu-props="{ class: 'project-attach-template-menu' }"
+            @update:show="onTemplateMenuShow"
+          />
         </n-form-item>
         <n-form-item label="Next">
           <n-space justify="space-between" align="center" style="width: 100%" :wrap="false">
@@ -196,16 +234,38 @@
           </n-space>
         </n-form-item>
         <n-form-item label="From">
-          <n-input v-model:value="startIso" size="small" placeholder="yyyy-mm-dd" style="width: 100%" @blur="onStartIsoBlur" />
+          <n-input
+            :input-props="formField('project-attach-start-iso')"
+            v-model:value="startIso"
+            size="small"
+            placeholder="yyyy-mm-dd"
+            style="width: 100%"
+            @blur="onStartIsoBlur"
+          />
         </n-form-item>
         <n-form-item label="To">
-          <n-input v-model:value="untilIso" size="small" placeholder="yyyy-mm-dd" style="width: 100%" @blur="onUntilIsoBlur" />
+          <n-input
+            :input-props="formField('project-attach-until-iso')"
+            v-model:value="untilIso"
+            size="small"
+            placeholder="yyyy-mm-dd"
+            style="width: 100%"
+            @blur="onUntilIsoBlur"
+          />
         </n-form-item>
 
         <n-form-item label="Every">
           <!-- number 吃剩余宽；频次钮固定，避免手机变宽时裁切 -->
           <div class="every-row">
-            <n-input-number v-model:value="interval" :min="1" :max="99" size="small" class="every-interval" style="width: 100%" />
+            <n-input-number
+              :input-props="formField('project-attach-interval')"
+              v-model:value="interval"
+              :min="1"
+              :max="99"
+              size="small"
+              class="every-interval"
+              style="width: 100%"
+            />
             <n-popselect
               :value="freq"
               :options="FREQ_OPTIONS"
@@ -245,11 +305,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NButton, NCheckbox, NEllipsis, NForm, NFormItem, NIcon, NInput, NInputNumber, NPopselect, NSpace, NSwitch, NText } from "naive-ui";
+import { NButton, NCheckbox, NEllipsis, NForm, NFormItem, NIcon, NInput, NInputNumber, NPopselect, NSelect, NSpace, NSwitch, NText } from "naive-ui";
 import { Delete20Regular, PlugDisconnected20Regular, Tag16Regular } from "@vicons/fluent";
 import { useDataStore } from "@/stores/useDataStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useTagStore } from "@/stores/useTagStore";
+import { useTemplateStore } from "@/stores/useTemplateStore";
 import {
   ALL_WEEKDAYS,
   localIsoToTs,
@@ -270,7 +331,9 @@ import {
   writeProjectPaint,
   projectDotColor,
 } from "@/services/project/projectColor";
-import { ensureRepeatActivities } from "@/services/project/ensureRepeatActivities";
+import { hasProjectProgress } from "@/services/project/projectProgress";
+import { formField } from "@/core/utils/formField";
+import { ensureRepeatActivitiesAfterPull } from "@/services/project/ensureRepeatActivities";
 import ProjectSelector from "@/components/Project/ProjectSelector.vue";
 import TagPickerPopover from "@/components/TagSystem/TagPickerPopover.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
@@ -305,6 +368,7 @@ const emit = defineEmits<{
 const dataStore = useDataStore();
 const projectStore = useProjectStore();
 const tagStore = useTagStore();
+const templateStore = useTemplateStore();
 
 /** ISO 1=周一…7=周日 → 圆圈英文缩写 */
 const WEEKDAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -495,6 +559,16 @@ const estPomoI = ref("");
 const durationMin = ref("");
 const startTime = ref("");
 const location = ref("");
+/** 书写模板；空 = 生成时用默认 `# 标题` */
+const templateId = ref<number | null>(null);
+const templateOptions = computed(() => templateStore.allTemplates.map((t) => ({ label: t.title, value: t.id })));
+const templateOptionKey = computed(() => templateOptions.value.map((o) => o.value).join(","));
+
+/** 打开下拉时重读本地，避免面板先开、模板后建时选项仍是空的 */
+function onTemplateMenuShow(open: boolean) {
+  if (!open) return;
+  templateStore.reloadTemplates();
+}
 
 const currentRule = computed(() => parseRepeatRule(targetProject.value?.description));
 const hasRule = computed(() => currentRule.value != null);
@@ -549,6 +623,7 @@ const draftRule = computed<RepeatRule | null>(() => {
   } else if (/^[1-5]$/.test(estPomoI.value)) {
     rule.estPomoI = estPomoI.value;
   }
+  if (templateId.value != null) rule.templateId = templateId.value;
   return rule;
 });
 
@@ -620,8 +695,8 @@ function commitDraft() {
   if (json === lastSyncedJson.value) return;
   projectStore.updateProjectById(p.id, { description: json });
   lastSyncedJson.value = json;
-  // 规则写回后立刻本地幂等补当日（不拉/推云：单机操作中）
-  ensureRepeatActivities();
+  // 规则写回后：已登录先拉再补当日，避免他端已有实例时再造一条
+  void ensureRepeatActivitiesAfterPull();
 }
 
 function initDraft() {
@@ -646,6 +721,7 @@ function initDraft() {
   durationMin.value = rule?.durationMin ?? "";
   startTime.value = rule?.time ?? "";
   location.value = rule?.location ?? "";
+  templateId.value = rule?.templateId ?? null;
   // 基准 JSON：自动保存只写真变化
   lastSyncedJson.value = rule ? buildRepeatRuleJsonKeepPaint(rule, targetProject.value?.description) : null;
 }
@@ -683,13 +759,17 @@ function deleteRule() {
 function addRule() {
   const p = targetProject.value;
   if (!p || p.status === "done") return;
+  if (hasProjectProgress(p.description)) {
+    const ok = window.confirm("加上周期后将按周期计算百分比。已填的各月进度会保留，删掉周期后恢复。");
+    if (!ok) return;
+  }
   initDraft(); // 防残留：上一轮删掉的旧字段值不带进新规则
   const rule = draftRule.value;
   if (!rule) return;
   const json = buildRepeatRuleJsonKeepPaint(rule, p.description);
   projectStore.updateProjectById(p.id, { description: json });
   lastSyncedJson.value = json;
-  ensureRepeatActivities();
+  void ensureRepeatActivitiesAfterPull();
 }
 
 function unbind() {
@@ -896,5 +976,15 @@ const showTagStripToggle = computed(() => props.activityId != null);
 
 .freq-popselect-grid .n-base-select-option {
   justify-content: center;
+}
+
+/* n-select 菜单 teleport 到 body，组件本身没有 z-index；默认 2000 会被 Activity Attach 的 10001 盖住 */
+.v-binder-follower-container:has(.project-attach-template-menu) {
+  z-index: 10010 !important;
+}
+
+/* 最多 6 行；上下各 4px 内边距，超出走菜单自带滚动条。naive 把 --n-height 写在行内，须 !important */
+.project-attach-template-menu {
+  --n-height: calc(var(--n-option-height) * 6 + 8px) !important;
 }
 </style>

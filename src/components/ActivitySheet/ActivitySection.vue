@@ -7,6 +7,7 @@
     <div v-if="!listOnly" class="section-header">
       <n-input
         ref="searchInputRef"
+        :input-props="formField(`activity-section-search-${props.sectionId}`)"
         :placeholder="currentFilterLabel"
         title="请输入筛选条件..."
         :value="props.search"
@@ -124,6 +125,7 @@
 
 <script setup lang="ts">
 import { computed, inject, nextTick, provide, ref, h } from "vue";
+import { formField } from "@/core/utils/formField";
 import { NInput, NIcon, NDropdown, NButton } from "naive-ui";
 import type { DropdownOption } from "naive-ui";
 import {

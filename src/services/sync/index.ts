@@ -23,6 +23,26 @@ import { findActiveCountLeaks, shouldPullFirstByCursor, type ActiveCountRow } fr
 import { formatDownloadDetails, isTimeoutMessage, type SyncSkip } from "./plannerFieldMerge";
 import { orphanPurgeTotal, purgeOrphanPlannerRows } from "@/services/activity/purgeOrphanPlannerRows";
 
+/** 下载/同步成功后：幂等补周期条，并收口同月多余回顾；动态 import 避免循环依赖 */
+function ensureRepeatAfterSuccessfulPull(result: { success?: boolean; skipped?: boolean }): void {
+  if (!result?.success || result.skipped) return;
+  void import("@/services/project/ensureRepeatActivities")
+    .then((m) => {
+      m.ensureRepeatActivities();
+    })
+    .catch((e) => console.warn("[Sync] 下载后补周期条跳过:", e));
+  void import("@/services/chart/monthReviewRecord")
+    .then((m) => {
+      m.collapseAllMonthReviews();
+    })
+    .catch((e) => console.warn("[Sync] 下载后收口月回顾跳过:", e));
+  void import("@/services/activity/collapseDuplicateTodos")
+    .then((m) => {
+      m.collapseDuplicateActivityTodos();
+    })
+    .catch((e) => console.warn("[Sync] 下载后收口重复待办跳过:", e));
+}
+
 /** 用 todos/schedules 现有 last_modified 探云端是否新于本地游标（不改表结构） */
 async function probePlannerCloudMaxModified(): Promise<number> {
   let cloudMax = 0;
@@ -455,7 +475,7 @@ async function runSyncTask(actionName: string, taskFn: () => Promise<{ success: 
  */
 export async function syncAll() {
   syncDebugLog("🚀 syncAll() 被调用，执行同步...");
-  return runSyncTask("同步", async () => {
+  const result = await runSyncTask("同步", async () => {
     const syncStore = useSyncStore();
     const dataStore = useDataStore();
     const settingStore = useSettingStore();
@@ -531,6 +551,8 @@ export async function syncAll() {
       return { success: false, errors, details: { uploaded: upRes.count, downloaded: downRes.count } };
     }
   });
+  ensureRepeatAfterSuccessfulPull(result);
+  return result;
 }
 
 /**
@@ -538,7 +560,7 @@ export async function syncAll() {
  * 手动触发，不受自动同步开关限制。不改双击账号按钮。
  */
 export async function syncDatabase() {
-  return runSyncTask("同步数据库", async () => {
+  const result = await runSyncTask("同步数据库", async () => {
     const syncStore = useSyncStore();
     const dataStore = useDataStore();
     const errors: string[] = [];
@@ -605,6 +627,8 @@ export async function syncDatabase() {
     if (report) errors.push(report);
     return { success: false, errors, details: { uploaded: upRes.count, downloaded: downRes.count, leaks } };
   });
+  ensureRepeatAfterSuccessfulPull(result);
+  return result;
 }
 
 /**
@@ -670,7 +694,7 @@ export async function uploadAll() {
  */
 export async function downloadAll(lastSync: number) {
   const out = await downloadAllWithDiagnostics(lastSync, { updateTimestamp: true });
-  return { success: out.success, errors: out.errors, downloaded: out.downloaded, denied: out.denied };
+  return { success: out.success, errors: out.errors, downloaded: out.downloaded, denied: out.denied, skipped: out.skipped };
 }
 
 /**
@@ -687,57 +711,70 @@ export async function downloadAllWithDiagnostics(
   skipped?: boolean;
   denied?: boolean;
 }> {
+  type DownloadOut = {
+    success: boolean;
+    errors: string[];
+    downloaded: number;
+    details: { name: string; fetched: number; downloaded: number; cloudDeleted?: number; skipped?: SyncSkip[] }[];
+    skipped?: boolean;
+    denied?: boolean;
+  };
+  let out: DownloadOut;
   if (!ensureInitialized()) {
-    return { success: false, errors: ["未初始化"], downloaded: 0, details: [] };
-  }
-  const syncStore = useSyncStore();
-  if (syncStore.isSyncGateActive) {
-    return { success: false, errors: ["导入后正在人工核对，已暂停下载"], downloaded: 0, details: [] };
-  }
-  if (syncStore.isSyncing) {
-    return { success: true, skipped: true, errors: [], downloaded: 0, details: [] };
-  }
-
-  // 同步权益：试用到期且未付费则拦，不报红字、不删本机数据
-  const ent = await getSyncEntitlement();
-  if (!ent.allowed) {
-    syncStore.syncNeedsSubscription =
-      ent.denyReason === "no-session" ? "云同步需登录" : "云同步试用到期，订购后继续";
-    return { success: false, errors: [], downloaded: 0, details: [], denied: true };
-  }
-  syncStore.syncNeedsSubscription = null;
-
-  await runBeforeSyncHook();
-  syncStore.startDownload();
-
-  try {
-    const { errors, count, details = [] } = await _internalDownload(lastSync);
-
-    if (errors.length === 0) {
-      if (opts?.updateTimestamp !== false) {
-        syncStore.updateLastSyncTimestamp();
-      }
-      const dataStore = useDataStore();
-      dataStore.saveAllAfterSync();
-      console.log("💾 [Sync] 下载成功，数据已保存");
-      syncStore.syncSuccess("下载完成");
-      return { success: true, errors: [], downloaded: count, details };
+    out = { success: false, errors: ["未初始化"], downloaded: 0, details: [] };
+  } else {
+    const syncStore = useSyncStore();
+    if (syncStore.isSyncGateActive) {
+      out = { success: false, errors: ["导入后正在人工核对，已暂停下载"], downloaded: 0, details: [] };
+    } else if (syncStore.isSyncing) {
+      out = { success: true, skipped: true, errors: [], downloaded: 0, details: [] };
     } else {
-      syncStore.downloadFailed = true;
-      const report = formatDownloadDetails(details);
-      syncStore.syncFailed([errors.join("; "), report].filter(Boolean).join("\n"));
-      return { success: false, errors, downloaded: count, details };
-    }
-  } catch (e: any) {
-    syncStore.downloadFailed = true;
-    syncStore.syncFailed(e.message);
-    return { success: false, errors: [e.message], downloaded: 0, details: [] };
-  } finally {
-    if (syncStore.isSyncing) {
-      syncStore.isSyncing = false;
-      if (!syncStore.syncError) {
-        syncStore.syncSuccess("下载完成");
+      // 同步权益：试用到期且未付费则拦，不报红字、不删本机数据
+      const ent = await getSyncEntitlement();
+      if (!ent.allowed) {
+        syncStore.syncNeedsSubscription =
+          ent.denyReason === "no-session" ? "云同步需登录" : "云同步试用到期，订购后继续";
+        out = { success: false, errors: [], downloaded: 0, details: [], denied: true };
+      } else {
+        syncStore.syncNeedsSubscription = null;
+
+        await runBeforeSyncHook();
+        syncStore.startDownload();
+
+        try {
+          const { errors, count, details = [] } = await _internalDownload(lastSync);
+
+          if (errors.length === 0) {
+            if (opts?.updateTimestamp !== false) {
+              syncStore.updateLastSyncTimestamp();
+            }
+            const dataStore = useDataStore();
+            dataStore.saveAllAfterSync();
+            console.log("💾 [Sync] 下载成功，数据已保存");
+            syncStore.syncSuccess("下载完成");
+            out = { success: true, errors: [], downloaded: count, details };
+          } else {
+            syncStore.downloadFailed = true;
+            const report = formatDownloadDetails(details);
+            syncStore.syncFailed([errors.join("; "), report].filter(Boolean).join("\n"));
+            out = { success: false, errors, downloaded: count, details };
+          }
+        } catch (e: any) {
+          syncStore.downloadFailed = true;
+          syncStore.syncFailed(e.message);
+          out = { success: false, errors: [e.message], downloaded: 0, details: [] };
+        } finally {
+          if (syncStore.isSyncing) {
+            syncStore.isSyncing = false;
+            if (!syncStore.syncError) {
+              syncStore.syncSuccess("下载完成");
+            }
+          }
+        }
       }
     }
   }
+  // 须等 isSyncing 落下再补条，否则补条后的 uploadAll 会被同步锁跳过
+  ensureRepeatAfterSuccessfulPull(out);
+  return out;
 }

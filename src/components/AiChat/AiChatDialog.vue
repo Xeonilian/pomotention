@@ -24,6 +24,7 @@
         <div class="input-container">
           <n-input
             ref="inputRef"
+            :input-props="formField('ai-chat-input')"
             v-model:value="inputMessage"
             type="textarea"
             :autosize="{ minRows: 1, maxRows: 4 }"
@@ -57,6 +58,7 @@ import { ref, nextTick, onMounted } from "vue";
 import { NInput } from "naive-ui";
 import { useAiChat } from "@/composables/ai/useAiChat";
 import { formatMessage } from "@/core/utils/formatMessage";
+import { formField } from "@/core/utils/formField";
 import { Question20Filled } from "@vicons/fluent";
 import { marked } from "marked";
 import { ChatDismiss20Regular } from "@vicons/fluent";

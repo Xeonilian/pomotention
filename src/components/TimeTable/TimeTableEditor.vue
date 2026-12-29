@@ -46,6 +46,7 @@
             </td>
             <td style="width: 80px">
               <n-time-picker
+                v-stamp-field="formField(`timetable-start-${block.id}`)"
                 size="small"
                 :value="getTimestampForTimeString(block.start, systemDate)"
                 :show-icon="false"
@@ -55,6 +56,7 @@
             </td>
             <td style="width: 80px">
               <n-time-picker
+                v-stamp-field="formField(`timetable-end-${block.id}`)"
                 size="small"
                 :value="getTimestampForTimeString(block.end, systemDate)"
                 format="HH:mm"
@@ -105,7 +107,7 @@
 import { computed } from "vue";
 import { storeToRefs } from "pinia";
 import { NSelect, NTimePicker, NButton, NIcon, NPopconfirm } from "naive-ui";
-import { getTimestampForTimeString, timestampToTimeString } from "@/core/utils";
+import { formField, getTimestampForTimeString, timestampToTimeString } from "@/core/utils";
 import { useTimetableStore } from "@/stores/useTimetableStore";
 import { CategoryColors } from "@/core/constants";
 import {

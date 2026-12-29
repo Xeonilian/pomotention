@@ -16,14 +16,26 @@
         <n-text class="energy-value-datetime-row__label">
           {{ energyScoreEmoji }}
         </n-text>
-        <n-date-picker v-model:value="recordedAt" type="datetime" size="small" class="energy-value-datetime-row__picker" />
+        <n-date-picker
+          v-stamp-field="formField('energy-recorded-at')"
+          v-model:value="recordedAt"
+          type="datetime"
+          size="small"
+          class="energy-value-datetime-row__picker"
+        />
         <n-button size="small" class="energy-value-datetime-row__help" @click="showHelp = true">
           <template #icon>
             <n-icon><BatterySaver20Regular /></n-icon>
           </template>
         </n-button>
       </div>
-      <n-input v-model:value="description" placeholder="请输入内容" maxlength="40" show-count />
+      <n-input
+        :input-props="formField('energy-description')"
+        v-model:value="description"
+        placeholder="请输入内容"
+        maxlength="40"
+        show-count
+      />
     </n-space>
 
     <template #action>
@@ -44,6 +56,7 @@ import { NModal, NSlider, NSpace, NText, NButton, NIcon, NDatePicker } from "nai
 import type { DataTableColumns } from "naive-ui";
 import { flushPickerValueToVue, pickRecordedAtMs, isEventFromDateTimePickerDeep } from "@/utils/recordedAtPick";
 import { getEnergyScoreEmoji } from "@/core/scoreEmojis";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   show: boolean;

@@ -2,11 +2,36 @@
 <template>
   <n-modal v-model:show="showModal" preset="dialog" title="录入WebDAV信息" :on-after-leave="restoreSettings">
     <n-space vertical>
-      <n-input v-model:value="webdavWebsite" placeholder="WebDAV 网址" maxlength="100" show-count />
-      <n-input v-model:value="webdavPath" placeholder="WebDAV 目录" maxlength="100" show-count />
-      <n-input v-model:value="webdavId" placeholder="WebDAV 用户ID" maxlength="40" show-count />
+      <n-input
+        :input-props="formField('webdav-website')"
+        v-model:value="webdavWebsite"
+        placeholder="WebDAV 网址"
+        maxlength="100"
+        show-count
+      />
+      <n-input
+        :input-props="formField('webdav-path')"
+        v-model:value="webdavPath"
+        placeholder="WebDAV 目录"
+        maxlength="100"
+        show-count
+      />
+      <n-input
+        :input-props="formField('webdav-id', 'username')"
+        v-model:value="webdavId"
+        placeholder="WebDAV 用户ID"
+        maxlength="40"
+        show-count
+      />
 
-      <n-input v-model:value="webdavKey" placeholder="WebDAV 授权码/密码" maxlength="100" type="password" show-count />
+      <n-input
+        :input-props="formField('webdav-key', 'current-password')"
+        v-model:value="webdavKey"
+        placeholder="WebDAV 授权码/密码"
+        maxlength="100"
+        type="password"
+        show-count
+      />
       <n-text>
         {{ passMessage }}
       </n-text>
@@ -31,6 +56,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { readDir } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
 import { useDataExport } from "@/composables/sync/useDataExport";
+import { formField } from "@/core/utils/formField";
 
 // props/emit，支持 v-model:show
 const props = defineProps<{

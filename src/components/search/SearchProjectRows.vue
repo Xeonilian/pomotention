@@ -27,6 +27,7 @@
       <input
         v-if="editingId === item.project.id"
         :ref="(el) => bindRenameInput(el, item.project.id)"
+        v-bind="formField('search-project-rename')"
         class="rename-input"
         :value="editingTitle"
         @click.stop
@@ -188,6 +189,7 @@ import type { ActivityRow } from "@/composables/search/useSearchFilter";
 import type { SearchDragSource, SearchDropTarget } from "@/composables/search/useSearchProjectDrag";
 import { attachHoverTitle, projectAttachIconColor } from "@/services/project/repeatRule";
 import type { Project } from "@/core/types/Project";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   rows: ProjectTreeRow[];

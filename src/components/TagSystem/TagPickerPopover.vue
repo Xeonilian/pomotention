@@ -25,6 +25,7 @@
       <div v-if="inputMode === 'internal'" class="tag-picker-panel__search-row">
         <n-input
           ref="filterInputRef"
+          :input-props="formField(searchFieldId)"
           v-model:value="searchTerm"
           size="small"
           clearable
@@ -53,7 +54,8 @@
 
 <script setup lang="ts">
 // 统一标签浮层：内外部搜索、键盘、外部点击；列表仍用 TagSelector
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, useId, watch } from "vue";
+import { formField } from "@/core/utils/formField";
 import type { InputInst, PopoverProps } from "naive-ui";
 import { useDevice } from "@/composables/platform/useDevice";
 import {
@@ -101,6 +103,8 @@ const emit = defineEmits<{
 }>();
 
 const teleportTo = computed(() => (props.teleportDisabled ? false : undefined));
+/** 多实例弹层同时挂载时，搜索框 id 仍要唯一 */
+const searchFieldId = `tag-picker-search-${useId()}`;
 
 const { isMobile } = useDevice();
 const obscuredBottomPx = ref(0);

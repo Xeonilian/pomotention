@@ -16,6 +16,7 @@
       <n-input
         v-else
         ref="titleInputRef"
+        :input-props="formField(`activity-quadrant-title-${quadrantKey}`)"
         size="small"
         :bordered="false"
         :value="settingStore.settings.kanbanQuadrantUi[quadrantKey]"
@@ -41,6 +42,7 @@ import { DEFAULT_KANBAN_QUADRANT_UI_LABELS } from "@/core/activityQuadrant";
 import { createTouchScheduledSingleAndDouble } from "@/composables/platform/useTouchScheduledSingleAndDouble";
 import { useDevice } from "@/composables/platform/useDevice";
 import { useSettingStore } from "@/stores/useSettingStore";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   quadrantKey: ActivityQuadrantKey;

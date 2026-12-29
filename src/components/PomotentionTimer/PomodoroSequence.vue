@@ -8,6 +8,7 @@
 
     <n-input
       v-if="!isRunning"
+      :input-props="formField('timer-sequence')"
       v-model:value="sequenceInput"
       :placeholder="insertMode === 'hiit' ? 'HIITs=🍅/(40+20) 或 (40+20)x12' : '输入序列，例如：🍅+05'"
       class="sequence-input"
@@ -111,6 +112,7 @@
           =
           <n-input
             ref="pomoDurationInput"
+            :input-props="formField('timer-pomo-duration')"
             v-model:value="defaultPomoDuration"
             placeholder=""
             class="pomo-duration-input"
@@ -136,6 +138,7 @@ import { ref, watch, onMounted, onUnmounted, computed, nextTick } from "vue";
 import { NButton, NIcon, NInput, useDialog } from "naive-ui";
 import { useTimerStore } from "@/stores/useTimerStore";
 import { useSettingStore } from "@/stores/useSettingStore";
+import { formField } from "@/core/utils/formField";
 import { toggleWhiteNoise, stopWhiteNoise, startWhiteNoise } from "@/core/sounds.ts";
 import {
   Speaker224Regular,

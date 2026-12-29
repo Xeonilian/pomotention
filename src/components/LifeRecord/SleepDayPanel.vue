@@ -96,6 +96,7 @@
         </button>
         <textarea
           ref="chartDreamTextareaRef"
+          v-bind="formField('sleep-chart-dream')"
           class="sleep-day-dream__editor"
           :value="lastRecord.description ?? ''"
           placeholder="梦什么"
@@ -217,6 +218,7 @@
         </button>
         <textarea
           ref="dreamTextareaRef"
+          v-bind="formField('sleep-dream')"
           class="sleep-day-dream__editor"
           :value="dreamRecord.description ?? ''"
           placeholder="梦什么"
@@ -248,6 +250,7 @@ import LifeRecordChartNoteBar from "@/components/LifeRecord/LifeRecordChartNoteB
 import LifeRecordScorePop from "@/components/LifeRecord/LifeRecordScorePop.vue";
 import LifeRecordDayFrame from "@/components/LifeRecord/LifeRecordDayFrame.vue";
 import LifeRecordTimePicker from "@/components/LifeRecord/LifeRecordTimePicker.vue";
+import { formField } from "@/core/utils/formField";
 const props = withDefaults(defineProps<{ taskId: number; embedded?: boolean; view?: "chart" | "table" }>(), {
   view: "chart",
 });

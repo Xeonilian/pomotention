@@ -4,7 +4,12 @@
       <div class="setting-field-list">
         <div class="setting-field-item">
           <div class="setting-field-label">工作时长（分钟）</div>
-          <n-input-number v-model:value="settingStore.settings.durations.workDuration" :min="1" :max="60" />
+          <n-input-number
+            :input-props="formField('setting-work-duration')"
+            v-model:value="settingStore.settings.durations.workDuration"
+            :min="1"
+            :max="60"
+          />
         </div>
         <div class="setting-field-item">
           <div class="setting-field-label">休息时长（分钟）</div>
@@ -12,15 +17,15 @@
         </div>
         <div class="setting-field-item">
           <div class="setting-field-label">工作内层进度条颜色</div>
-          <n-color-picker v-model:value="settingStore.settings.style.redBarColor" show-alpha />
+          <n-color-picker v-stamp-field="formField('setting-color-work-inner')" v-model:value="settingStore.settings.style.redBarColor" show-alpha />
         </div>
         <div class="setting-field-item">
           <div class="setting-field-label">工作外层进度条颜色</div>
-          <n-color-picker v-model:value="settingStore.settings.style.blueBarColor" show-alpha />
+          <n-color-picker v-stamp-field="formField('setting-color-work-outer')" v-model:value="settingStore.settings.style.blueBarColor" show-alpha />
         </div>
         <div class="setting-field-item">
           <div class="setting-field-label">休息进度条颜色</div>
-          <n-color-picker v-model:value="settingStore.settings.style.breakBarColor" show-alpha />
+          <n-color-picker v-stamp-field="formField('setting-color-break')" v-model:value="settingStore.settings.style.breakBarColor" show-alpha />
         </div>
         <div class="setting-field-item">
           <n-checkbox :checked="settingStore.settings.isWhiteNoiseEnabled" @update:checked="onWhiteNoiseChecked">
@@ -35,6 +40,7 @@
         <div class="setting-field-item">
           <div class="setting-field-label">默认番茄列车</div>
           <n-input
+            :input-props="formField('setting-default-pomo-sequence')"
             :value="pomoDraft"
             class="sequence-default-input"
             @update:value="(val) => (pomoDraft = val)"
@@ -45,6 +51,7 @@
         <div class="setting-field-item">
           <div class="setting-field-label">默认 HIIT</div>
           <n-input
+            :input-props="formField('setting-default-hiit')"
             :value="hiitDraft"
             class="sequence-default-input"
             @update:value="(val) => (hiitDraft = val)"
@@ -90,6 +97,7 @@
           <div class="setting-field-label">基准字体大小（px）</div>
           <n-input-number
             class="setting-control"
+            :input-props="formField('setting-md-font-size')"
             v-model:value="settingStore.settings.markdownReaderFontSize"
             :min="12"
             :max="24"
@@ -101,6 +109,7 @@
           <div class="setting-field-label">行距</div>
           <n-input-number
             class="setting-control"
+            :input-props="formField('setting-md-line-height')"
             v-model:value="settingStore.settings.markdownReaderLineHeight"
             :min="1.2"
             :max="2.4"
@@ -113,6 +122,7 @@
           <div class="setting-field-label">页面篇幅（rem，0=不限制）</div>
           <n-input-number
             class="setting-control"
+            :input-props="formField('setting-md-max-width')"
             v-model:value="settingStore.settings.markdownReaderMaxWidthRem"
             :min="0"
             :max="80"
@@ -147,6 +157,7 @@ import {
   type MarkdownReaderTheme,
 } from "@/core/types/MarkdownReaderTheme";
 import { markdownReaderCssVars } from "@/core/utils/markdownReaderStyle";
+import { formField } from "@/core/utils/formField";
 
 const settingStore = useSettingStore();
 const timerStore = useTimerStore();

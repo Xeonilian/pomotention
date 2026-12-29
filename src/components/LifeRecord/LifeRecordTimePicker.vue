@@ -5,20 +5,29 @@
 <template>
   <n-time-picker
     ref="pickerRef"
+    v-stamp-field="formField(resolvedFieldId)"
     :show="isMobile ? show : undefined"
     @update:show="onUpdateShow"
   />
 </template>
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, useId } from "vue";
 import { NTimePicker } from "naive-ui";
+import { formField } from "@/core/utils/formField";
 import { useDevice } from "@/composables/platform/useDevice";
 import { createTouchScheduledSingleAndDouble } from "@/composables/platform/useTouchScheduledSingleAndDouble";
 
 const IME_ATTR = "data-lr-time-ime";
 const MOVE_PX = 10;
 
+const props = defineProps<{
+  /** 调用方传入则用固定 id；否则按实例生成，避免多行时间格冲突 */
+  fieldId?: string;
+}>();
+
 const { isMobile } = useDevice();
+const fallbackFieldId = `life-record-time-${useId()}`;
+const resolvedFieldId = computed(() => props.fieldId || fallbackFieldId);
 const pickerRef = ref<{ $el?: unknown } | null>(null);
 const show = ref(false);
 let allowOpen = false;

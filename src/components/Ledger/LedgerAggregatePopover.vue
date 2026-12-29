@@ -218,6 +218,7 @@
                 <td class="ledger-aggregate-table__memo">
                   <input
                     class="ledger-aggregate-table__input"
+                    v-bind="formField(`ledger-memo-${row.id}`)"
                     :value="row.memo ?? ''"
                     @change="onMemoChange(row, ($event.target as HTMLInputElement).value)"
                     @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
@@ -226,6 +227,7 @@
                 <td class="ledger-aggregate-table__col-amount" :class="row.direction === 'income' ? 'ledger-income' : 'ledger-expense'">
                   <input
                     class="ledger-aggregate-table__input ledger-aggregate-table__input--amount"
+                    v-bind="formField(`ledger-amount-${row.id}`)"
                     :value="formatAmountInput(row)"
                     placeholder="-0.00"
                     @change="onAmountChange(row, ($event.target as HTMLInputElement).value)"
@@ -263,12 +265,13 @@
                   </TagPickerPopover>
                 </td>
                 <td class="ledger-aggregate-table__memo">
-                  <input v-model="newRowDraft.memo" class="ledger-aggregate-table__input" />
+                  <input v-model="newRowDraft.memo" v-bind="formField('ledger-new-memo')" class="ledger-aggregate-table__input" />
                 </td>
                 <td class="ledger-aggregate-table__col-amount">
                   <input
                     ref="newAmountInputRef"
                     v-model="newRowDraft.amount"
+                    v-bind="formField('ledger-new-amount')"
                     class="ledger-aggregate-table__input ledger-aggregate-table__input--amount"
                     placeholder="-0.00"
                     @change="commitNewRow"
@@ -301,6 +304,7 @@ import {
 } from "@vicons/fluent";
 import { useDevice } from "@/composables/platform/useDevice";
 import { useLedgerAggregatePanel } from "@/composables/ledger/useLedgerAggregatePanel";
+import { formField } from "@/core/utils/formField";
 import { useLedgerAggregateEdit } from "@/composables/ledger/useLedgerAggregateEdit";
 import { useDataStore } from "@/stores/useDataStore";
 import { useSettingStore } from "@/stores/useSettingStore";

@@ -108,6 +108,7 @@
             </n-descriptions-item>
           </n-descriptions>
           <n-input
+            :input-props="formField('setting-debug-viewport')"
             type="textarea"
             readonly
             :value="viewportDbgTextarea"
@@ -160,6 +161,7 @@
             </n-descriptions-item>
           </n-descriptions>
           <n-input
+            :input-props="formField('setting-debug-boot')"
             type="textarea"
             readonly
             :value="bootTimelineText"
@@ -184,6 +186,7 @@
             <n-button size="small" :loading="envMaskCopyLoading" @click="copyEnvDiagMask">复制脱敏</n-button>
           </n-space>
           <n-input
+            :input-props="formField('setting-debug-env')"
             type="textarea"
             readonly
             :value="envText"
@@ -206,6 +209,7 @@
             <n-button size="small" :loading="localStateCopyLoading" @click="copyLocalStateDiag">复制结果</n-button>
           </n-space>
           <n-input
+            :input-props="formField('setting-debug-local-state')"
             type="textarea"
             readonly
             :value="localStateText"
@@ -246,6 +250,7 @@
           </n-descriptions>
           <p class="audio-dbg-hint audio-dbg-hint--secondary">若一键复制失败，可长按下方文本框全选后复制；三项布尔与导出内容一致。</p>
           <n-input
+            :input-props="formField('setting-debug-audio')"
             type="textarea"
             readonly
             :value="audioDebugText"
@@ -395,6 +400,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, nextTick } from "vue";
+import { formField } from "@/core/utils/formField";
 import {
   NCard,
   NButton,

@@ -75,6 +75,7 @@
       v-else
       v-model="editValue"
       class="marquee marquee-input"
+      v-bind="formField('home-marquee')"
       @keydown.enter="saveEdit"
       @keydown.esc="cancelEdit"
       @blur="cancelEdit"
@@ -115,6 +116,7 @@
         </n-button>
         <n-date-picker
           v-if="!isMobile"
+          v-stamp-field="formField('planner-date')"
           :value="queryDate"
           type="date"
           placeholder="日期选择"
@@ -168,7 +170,7 @@ import HomeToolbarButtons from "@/components/home/HomeToolbarButtons.vue";
 import { useDevice } from "@/composables/platform/useDevice";
 import { usePomodoroStats } from "@/composables/planner/usePomodoroStats";
 import { plannerHolidayMapKey, plannerHolidayRangeKey, type HolidayLoadedRange } from "@/composables/planner/usePublicHolidays";
-import { getDateKey } from "@/core/utils";
+import { formField, getDateKey } from "@/core/utils";
 import type { HolidayDisplay } from "@/services/planner/publicHolidays";
 import { useDataStore } from "@/stores/useDataStore";
 import { useSettingStore } from "@/stores/useSettingStore";

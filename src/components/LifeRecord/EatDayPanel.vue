@@ -146,6 +146,7 @@
             <td class="lr-day-table__col-last">
               <n-input
                 class="lr-day-table__note"
+                :input-props="formField(`eat-note-${record.id}`)"
                 size="tiny"
                 :bordered="false"
                 :value="record.description ?? ''"
@@ -182,6 +183,7 @@ import LifeRecordScorePop from "@/components/LifeRecord/LifeRecordScorePop.vue";
 import { useLifeRecordEditor } from "@/composables/lifeRecord/useLifeRecordEditor";
 import LifeRecordDayFrame from "@/components/LifeRecord/LifeRecordDayFrame.vue";
 import LifeRecordTimePicker from "@/components/LifeRecord/LifeRecordTimePicker.vue";
+import { formField } from "@/core/utils/formField";
 const props = withDefaults(defineProps<{ taskId: number; embedded?: boolean; view?: "chart" | "table" }>(), {
   view: "chart",
 });

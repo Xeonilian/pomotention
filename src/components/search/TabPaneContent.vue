@@ -186,9 +186,9 @@ import { useActivityTagEditor } from "@/composables/activity/useActivityTagEdito
 import { useDevice } from "@/composables/platform/useDevice";
 import { useTaskAnnotationModes } from "@/composables/task/useTaskAnnotationModes";
 import { useDataStore } from "@/stores/useDataStore";
-import { useSearchUiStore } from "@/stores/useSearchUiStore";
+import { useViewStateStore } from "@/stores/useViewStateStore";
 import { useSettingStore } from "@/stores/useSettingStore";
-import type { TabItem } from "@/stores/useSearchUiStore";
+import type { TabItem } from "@/stores/useViewStateStore";
 import { highlightSearchInHtml } from "@/core/utils/highlightSearchQuery";
 import { markdownReaderCssVars } from "@/core/utils/markdownReaderStyle";
 import { parseMarkdownWithToc, type MarkdownTocItem } from "@/core/utils/markdownToc";
@@ -210,10 +210,10 @@ const props = defineProps<{
 
 // 2. 实例化需要的 stores 和 composables
 const dataStore = useDataStore();
-const searchUiStore = useSearchUiStore();
+const viewState = useViewStateStore();
 const settingStore = useSettingStore();
 const { isMobile } = useDevice();
-const { searchQuery } = storeToRefs(searchUiStore);
+const { searchQuery } = storeToRefs(viewState);
 const tocCollapsed = ref(sessionStorage.getItem(TOC_COLLAPSED_KEY) === "1");
 const tagEditor = useActivityTagEditor();
 const markdownReaderStyle = computed(() =>
@@ -224,7 +224,7 @@ const markdownReaderStyle = computed(() =>
   }),
 );
 
-const { toggleFilterTagId } = searchUiStore;
+const { toggleFilterTagId } = viewState;
 
 // 3. 核心：为当前 tab 调用 useTabContent
 // toRef 将 props.tab (一个响应式对象) 转换为 ref，符合 useTabContent 的参数要求

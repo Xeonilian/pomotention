@@ -11,6 +11,7 @@
     <!-- 真正的 naive 触发器盖在圈上，避免外层 popover 套一层再被 Attach 当外点关掉 -->
     <n-color-picker
       class="project-color-dot-picker"
+      v-stamp-field="formField(pickerFieldId)"
       :value="pickerValue"
       :show-alpha="false"
       :to="pickerTo"
@@ -21,8 +22,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, useId } from "vue";
 import { NColorPicker } from "naive-ui";
+import { formField } from "@/core/utils/formField";
 
 const props = withDefaults(
   defineProps<{
@@ -37,6 +39,7 @@ const emit = defineEmits<{
 }>();
 
 const pickerHost = ref<HTMLElement | null>(null);
+const pickerFieldId = `project-color-${useId()}`;
 const pickerTo = computed(() => pickerHost.value ?? true);
 const pickerValue = computed(() => props.color || "#2080f0");
 const letterColor = computed(() => (props.color ? contrastLetterColor(props.color) : undefined));

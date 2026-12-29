@@ -178,6 +178,7 @@ import ActivitySection from "@/components/ActivitySheet/ActivitySection.vue";
 import ActivityQuadrant from "@/components/ActivitySheet/ActivityQuadrant.vue";
 import type { Activity, ActivitySectionConfig } from "@/core/types/Activity";
 import { isDayEnergyActivityTitle } from "@/core/dayEnergy";
+import { isMonthReviewActivity } from "@/core/monthReview";
 import {
   ACTIVITY_QUADRANT_DRAG_END_KEY,
   ACTIVITY_QUADRANT_SOLO_KEY,
@@ -924,7 +925,9 @@ function filteredBySection(section: ActivitySectionConfig) {
   const now = new Date();
   now.setHours(0, 0, 0, 0);
   // 精力桶活动只为同步外键存在，不进活动列表
-  const listedActivities = activeActivities.value.filter((item) => !isDayEnergyActivityTitle(item.title));
+  const listedActivities = activeActivities.value.filter(
+    (item) => !isDayEnergyActivityTitle(item.title) && !isMonthReviewActivity(item),
+  );
 
   // 如果filterKey有（不为null），直接switch分支
   if (section.filterKey) {
@@ -937,7 +940,9 @@ function filteredBySection(section: ActivitySectionConfig) {
         // 需要使用完整的 activityList，因为 activeActivities 已过滤掉 deleted 的活动
         // 注意：cancelled 的活动被删除后仍会显示在这里，这是有意的设计：
         // cancelled 是完成状态的一种，被删除的 cancelled 活动需要在"已删活动"视图中可找回
-        return activityList.value.filter((item: Activity) => item.deleted === true && !isDayEnergyActivityTitle(item.title));
+        return activityList.value.filter(
+          (item: Activity) => item.deleted === true && !isDayEnergyActivityTitle(item.title) && !isMonthReviewActivity(item),
+        );
       case "today":
         return listedActivities.filter((item: Activity) => {
           // 过滤掉已取消的活动

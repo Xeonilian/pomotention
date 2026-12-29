@@ -2,7 +2,7 @@
 
 import { computed, type Ref } from "vue";
 import { useDataStore } from "@/stores/useDataStore";
-import type { TabItem } from "@/stores/useSearchUiStore";
+import type { TabItem } from "@/stores/useViewStateStore";
 import type { Task } from "@/core/types/Task";
 
 /**

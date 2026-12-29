@@ -5,7 +5,7 @@
 -->
 
 <template>
-  <div class="home-root" :class="{ 'home-root--activity-only-mobile': activityOnlyMobile }" :style="rootCssVars">
+  <div ref="homeRoot" class="home-root" :class="{ 'home-root--activity-only-mobile': activityOnlyMobile }" :style="rootCssVars">
     <div class="home-content">
       <!-- 左侧面板 (日程表) -->
       <div v-if="timetableLayoutVisible" class="left" :style="{ width: leftWidth + 'px' }">
@@ -207,6 +207,8 @@
 import { ref, onMounted, onUnmounted, computed, defineAsyncComponent, provide, watch, nextTick } from "vue";
 import { storeToRefs } from "pinia";
 import { onBeforeRouteLeave, useRoute } from "vue-router";
+import { useViewStateStore } from "@/stores/useViewStateStore";
+import { readScroll, restoreScroll } from "@/composables/useViewScroll";
 
 import type { Activity } from "@/core/types/Activity";
 import { ViewType } from "@/core/constants";
@@ -225,6 +227,7 @@ import {
   togglePomoType,
 } from "@/services/activity/activityService";
 import { repeatActivityToDay } from "@/services/activity/repeatActivityToDay";
+import { findLiveTodoForActivity } from "@/services/activity/collapseDuplicateTodos";
 import { updateScheduleStatus, updateTodoStatus, handleSuspendTodo } from "@/services/planner/plannerService";
 import { handleExportOrQR, type DataRow } from "@/services/planner/icsService";
 import { taskService } from "@/services/task/taskService";
@@ -275,6 +278,9 @@ const StateLogModal = defineAsyncComponent(() => import("@/components/TaskTracke
 const settingStore = useSettingStore();
 const dataStore = useDataStore();
 const tagStore = useTagStore();
+const viewState = useViewStateStore();
+const homeRoot = ref<HTMLElement | null>(null);
+const HOME_SCROLL = [".right", ".planner-view-container", ".task-container", ".section-content-container"];
 
 /** 记一句右栏是否实际展示（入口关闭时忽略残留 showAi） */
 const showCaptureUi = computed(() => CAPTURE_UI_ENABLED && settingStore.settings.showAi);
@@ -393,7 +399,7 @@ const { saveAllDebounced, cleanSelection } = dataStore;
 // ======================== 0. UI 更新相关 ========================
 
 /** 月视图：header 🍅 单击切换统计模式（会话级） */
-const monthShowStatsOnly = ref(false);
+const monthShowStatsOnly = ref(viewState.homeMonthStatsOnly);
 const lifePlannerLayerStore = useLifePlannerLayerStore();
 const { lifeView: lifePlannerLifeView, daySheetOpen, daySheetTaskIds, mobilePreviewSolo } =
   storeToRefs(lifePlannerLayerStore);
@@ -954,6 +960,16 @@ function onPickActivity(activity: Activity) {
     return;
   }
 
+  // 已有未删 Todo 则复用，避免双机 Convert 后再各建一条
+  const existingTodo = findLiveTodoForActivity(activity.id);
+  if (existingTodo) {
+    selectedActivityId.value = activity.id;
+    selectedRowId.value = existingTodo.id;
+    selectedTaskId.value = existingTodo.taskId ?? activity.taskId ?? null;
+    saveAllDebounced();
+    return;
+  }
+
   const { newTodo } = passPickedActivity(activity, appDateTimestamp.value, isViewDateToday.value);
   if (activity.taskId != null) newTodo.taskId = activity.taskId;
   todoList.value = [...todoList.value, newTodo];
@@ -1023,6 +1039,7 @@ function onRepeatActivity(noTodoRepeat: boolean) {
       isTargetDayToday: isViewDateToday.value,
       activityOnly: noTodoRepeat && sourceActivity.class === "T",
       combineDateAndTime: dateService.combineDateAndTime,
+      activities: activityList.value,
     });
 
     activityList.value.push(result.activity);
@@ -1046,6 +1063,7 @@ function onRepeatActivity(noTodoRepeat: boolean) {
       isTargetDayToday: isViewDateToday.value,
       activityOnly: true,
       combineDateAndTime: dateService.combineDateAndTime,
+      activities: activityList.value,
     });
     activityList.value.push(result.activity);
     taskList.value = [...taskList.value, result.task];
@@ -1569,8 +1587,13 @@ function plannerKeyboardEditField(field: "title" | "start" | "done" | "duration"
 // ======================== 8. 生命周期 Hook ========================
 onMounted(() => {
   // console.log("HomeView mounted");
-  dateService.navigateByView("today");
+  // 仅首次进首页对齐今天；切走再回来保留当前日期
+  if (!viewState.homeDateReady) {
+    dateService.navigateByView("today");
+    viewState.homeDateReady = true;
+  }
   attachVisualViewportListeners();
+  void restoreScroll(homeRoot.value, viewState.homeScroll);
   unregisterPlannerCommandApi = registerPlannerKeyboardCommandApi(plannerKeyboard.plannerCommandApi);
   unregisterPlannerDaySpaceToggleCheck = registerPlannerDaySpaceToggleCheck(() => {
     if (route.name !== "Home") return false;
@@ -1589,6 +1612,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  viewState.homeMonthStatsOnly = monthShowStatsOnly.value;
+  viewState.homeScroll = readScroll(homeRoot.value, HOME_SCROLL);
   disconnectMiddleResizeObserver();
   if (unregisterPlannerCommandApi) {
     unregisterPlannerCommandApi();

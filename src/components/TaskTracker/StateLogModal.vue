@@ -55,8 +55,22 @@
         </div>
       </div>
 
-      <n-date-picker v-model:value="recordedAt" type="datetime" size="large" class="state-log-input" />
-      <n-input v-model:value="title" placeholder="状态描述" maxlength="60" show-count size="large" class="state-log-input" />
+      <n-date-picker
+        v-stamp-field="formField('state-log-recorded-at')"
+        v-model:value="recordedAt"
+        type="datetime"
+        size="large"
+        class="state-log-input"
+      />
+      <n-input
+        :input-props="formField('state-log-title')"
+        v-model:value="title"
+        placeholder="状态描述"
+        maxlength="60"
+        show-count
+        size="large"
+        class="state-log-input"
+      />
     </n-space>
     <template #action>
       <n-button type="primary" @click="handleConfirm">确认</n-button>
@@ -74,6 +88,7 @@ import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
 import { useDataStore } from "@/stores/useDataStore";
 import { useTagStore } from "@/stores/useTagStore";
 import { getEnergyScoreEmoji, getRewardScoreEmoji } from "@/core/scoreEmojis";
+import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   show: boolean;

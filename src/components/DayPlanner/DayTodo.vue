@@ -220,6 +220,7 @@
             >
               <input
                 class="start-input time-input"
+                v-bind="formField('day-todo-edit')"
                 v-if="editingRowId === todo.id && editingField === 'start'"
                 :ref="(el: any) => (startInputRef = el)"
                 v-model="editingValue"
@@ -244,6 +245,7 @@
             >
               <input
                 class="done-input time-input"
+                v-bind="formField('day-todo-edit')"
                 v-if="editingRowId === todo.id && editingField === 'done'"
                 :ref="(el: any) => (doneInputRef = el)"
                 v-model="editingValue"
@@ -327,6 +329,7 @@
               <div class="title-cell-inner">
                 <input
                   class="title-input"
+                  v-bind="formField('day-todo-edit')"
                   v-if="editingRowId === todo.id && editingField === 'title'"
                   :ref="(el: any) => (titleInputRef = el)"
                   v-model="editingValue"
@@ -488,7 +491,14 @@
     style="width: 300px"
     class="mobile-dialog-top"
   >
-    <n-input-number v-model:value="newEstimate" :min="1" :max="5" placeholder="请输入估计的番茄数" style="width: 100%" />
+    <n-input-number
+      :input-props="formField('day-todo-estimate')"
+      v-model:value="newEstimate"
+      :min="1"
+      :max="5"
+      placeholder="请输入估计的番茄数"
+      style="width: 100%"
+    />
   </n-modal>
   <!-- 排序槽位绑定 tag：单击表头「排序」打开，失去焦点自动保存 -->
   <n-modal
@@ -514,6 +524,7 @@
         />
         <span class="priority-binding-emoji">{{ cat.emoji }}</span>
         <n-select
+          :input-props="formField(`day-todo-priority-${cat.priority}`)"
           v-model:value="priorityBindingDraft[cat.priority]"
           :options="tagOptionsForBinding"
           placeholder="选择标签"
@@ -532,6 +543,7 @@
 import type { Todo } from "@/core/types/Todo";
 import { normalizeTimeInput, parseTimesFromTitle, timestampToTimeString } from "@/core/utils";
 import { sortTodosForDayDisplay } from "@/core/utils/sortTodosForDayDisplay";
+import { formField } from "@/core/utils/formField";
 import {
   PRIORITY_CATEGORIES,
   SPECIAL_PRIORITIES,

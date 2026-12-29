@@ -171,6 +171,7 @@
             <td class="lr-day-table__col-last">
               <n-input
                 class="lr-day-table__note"
+                :input-props="formField(`toilet-note-${record.id}`)"
                 size="tiny"
                 :bordered="false"
                 :value="record.description ?? ''"
@@ -203,6 +204,7 @@ import LifeRecordChartNoteBar from "@/components/LifeRecord/LifeRecordChartNoteB
 import LifeRecordScorePop from "@/components/LifeRecord/LifeRecordScorePop.vue";
 import LifeRecordDayFrame from "@/components/LifeRecord/LifeRecordDayFrame.vue";
 import LifeRecordTimePicker from "@/components/LifeRecord/LifeRecordTimePicker.vue";
+import { formField } from "@/core/utils/formField";
 const props = withDefaults(defineProps<{ taskId: number; embedded?: boolean; view?: "chart" | "table" }>(), {
   view: "chart",
 });

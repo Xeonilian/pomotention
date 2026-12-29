@@ -9,6 +9,7 @@ import { useTimerStore } from "./stores/useTimerStore";
 import { resumeSharedAudioAfterForegroundAsync } from "./core/sounds";
 import router from "./router";
 import { NConfigProvider } from "naive-ui";
+import { vStampField } from "@/core/utils/formField";
 import { zhCN, dateZhCN } from "naive-ui";
 import { dispatchAppNavError } from "@/composables/platform/chunkReloadGuard";
 import {
@@ -59,6 +60,7 @@ import "./styles/markdown-reader-themes.css";
 app.use(pinia);
 persistPwaBootAssetFingerprint();
 app.use(router);
+app.directive("stamp-field", vStampField);
 bootPhase("mount", "挂载界面");
 bootMark("before-mount");
 app.mount("#app");

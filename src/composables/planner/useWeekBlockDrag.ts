@@ -125,6 +125,7 @@ export function useWeekBlockDrag(options: UseWeekBlockDragOptions) {
       isTargetDayToday: isToday,
       sourceDayTs: sourceDay,
       combineDateAndTime: dateService.combineDateAndTime,
+      activities: activityList.value,
     });
 
     activityList.value.push(result.activity);
