@@ -171,15 +171,15 @@ pnpm new:pr
 ## 5. 合并 PR
 
 1.  **审查与自检:** Bugbot 用对话或终端即可（见上节）；合并前仍可在 GitHub 看一眼。
-2.  **合并命令（必须 squash）:**
+2.  **文档（整关完成、merge 前必须）:** 把 `current.md` 快照 + 验收写入 `history/archive/`，再清空 / 重填 `current.md`。提交并推到当前 PR 分支，确认已进这次 PR。见 [`.cursor/rules/pr-merge.mdc`](https://github.com/Xeonilian/pomotention/blob/main/.cursor/rules/pr-merge.mdc)。
+3.  **合并命令（必须 squash）:**
     ```bash
     gh pr merge <PR_number> --squash --delete-branch
     ```
     **禁止** 默认 `--merge`（多 commit 进 main），除非当次明确约定保留历史。
-3.  **收工结尾（必须）:**
+4.  **收工结尾（必须）:**
     - **整支 `dev` 已合进 `main`、远端 `dev` 已删：** 重建本地 + 远端 `dev`（与 `main` 同提交）。见 [`.cursor/rules/pr-merge.mdc`](https://github.com/Xeonilian/pomotention/blob/main/.cursor/rules/pr-merge.mdc) 与 skill `dev-branch`。
     - **`dev` 上还有先不合的提交（收费等）：** **不要** `git branch -f dev main`。从新建 `feat` 到合完把 A 接回、冲突时 `--theirs` / `git add` 含义：[`rebase_sop.md` 场景二](./rebase_sop.md)。
-4.  **文档:** 更新 `current.md`「停在哪」或收关模板。
 
 ---
 

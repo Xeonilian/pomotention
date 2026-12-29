@@ -1,11 +1,22 @@
 ---
-description: PR 合并必须用 squash；合并后重建 dev（删旧远端 dev）
+description: PR 合并必须用 squash；archive 与 current 在 merge 前写入；合并后重建 dev（删旧远端 dev）
 alwaysApply: true
 ---
 
 # PR 合并与收工
 
 **触发：** 用户说「开 PR / 合并 / merge PR / 收工」或 Agent 执行 `gh pr merge` 前 **必须先读本节**。
+
+## 合并前（整关完成时必须先做）
+
+整关 / 发布要合进 `main` 时，**先**把本关文档写进当前 PR 分支（通常 `dev`），**再** squash。不要等 merge 之后再 archive：那时远端 `dev` 已删，文档会落在新建的空 `dev` 上，进不了这次 `main`。
+
+1. 把 [`docs/dev-log/current.md`](docs/dev-log/current.md) 的快照 + 验收写入 [`docs/dev-log/history/archive/YYYY-MM-topic.md`](docs/dev-log/history/archive/README.md)。
+2. 清空 / 重填 `current.md` 模板：「上一关」指向刚写的 archive；「停在哪」写本关已收、待手测项可留一行。
+3. 提交并推到当前 PR 分支，确认 PR 已包含这两处改动。
+4. 然后才执行下面的 squash。
+
+`hotfix` 且 `dev` 上还有未发本关：不要清空本关 `current.md`；只按需补「停在哪」。
 
 ## 合并命令（禁止 merge commit）
 
@@ -54,8 +65,3 @@ git push -u origin dev
 - **不要** 对 `dev` 做 `--force` push。
 - 完整说明：skill [`dev-branch`](../../.cursor/skills/dev-branch/SKILL.md)。
 - **用户不需要也不必手敲** `branch -f`；收工时由 Agent 执行。
-
-## 收工后（若本关完成）
-
-- 更新 [`docs/dev-log/current.md`](docs/dev-log/current.md)「停在哪」或清空模板。
-- 可选：CHANGELOG / archive（见 `current.md` 归档节）。
