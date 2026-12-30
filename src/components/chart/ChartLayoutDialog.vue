@@ -1,5 +1,5 @@
 <template>
-  <n-modal v-model:show="visible" preset="dialog" title="仪表盘布局" style="width: 360px; max-width: 92vw">
+  <n-modal v-model:show="visible" preset="dialog" title="复盘布局" style="width: 360px; max-width: 92vw">
     <n-space vertical :size="10">
       <n-checkbox :checked="blocks.H" @update:checked="(v) => setBlock('H', v)">番茄累积</n-checkbox>
       <n-checkbox :checked="blocks.P" @update:checked="(v) => setBlock('P', v)">项目进展</n-checkbox>

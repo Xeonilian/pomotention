@@ -62,7 +62,7 @@
       </div>
     </SettingSectionCard>
 
-    <SettingSectionCard title="仪表盘显示">
+    <SettingSectionCard title="复盘显示">
       <div class="setting-field-list">
         <div class="setting-field-item">
           <n-checkbox v-model:checked="settingStore.settings.chartShowYearHeatmap">全年番茄热图</n-checkbox>

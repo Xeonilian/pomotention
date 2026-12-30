@@ -141,9 +141,9 @@ flowchart LR
 
 - 当日番茄数、完成率等（见 [软件界面](../reference/interface.md)、[数据查看](../reference/search.md)）
 
-### 方式 4：数据趋势
+### 方式 4：复盘
 
-- 按月热力、项目打卡与番茄等趋势（见 [数据趋势](../reference/chart.md)）
+- 按月热力、项目打卡与番茄等趋势（见 [复盘](../reference/chart.md)）
 
 ---
 

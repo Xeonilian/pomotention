@@ -36,7 +36,7 @@
 
 - [标签系统](reference/tag.md)
 - [数据查看](reference/search.md)
-- [数据趋势](reference/chart.md)
+- [复盘](reference/chart.md)
 
 ### 附录
 

@@ -19,7 +19,7 @@
       title="单击启动编辑"
       @click="startEdit"
     >
-      <div v-if="!draft" class="month-review__placeholder">单击开启本月回顾</div>
+      <div v-if="!draft" class="month-review__placeholder">单击开启月度复盘</div>
       <div v-else v-html="html"></div>
     </div>
     <textarea

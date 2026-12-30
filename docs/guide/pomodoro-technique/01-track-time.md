@@ -116,7 +116,7 @@ flowchart LR
 
 - [数据查看](../reference/search.md)：检索历史任务与记录
 - [数据与迁移](../archive/data.md) 等：备份、导出与数据相关说明
-- [数据趋势](../reference/chart.md)：在「仪表盘」等入口查看趋势（见 [软件界面](../reference/interface.md)）
+- [复盘](../reference/chart.md)：在「复盘」页查看趋势（见 [软件界面](../reference/interface.md)）
 
 ## 第一阶段的常见问题
 
@@ -139,4 +139,4 @@ A: 大任务拆分。在计划表中使用多段预估，把任务拆成 1-3 个
 - [ ] 为每个任务填写预估番茄数
 - [ ] 使用番茄时钟记录实际用时
 - [ ] 在任务追踪中标记完成状态
-- [ ] 每周查看一次 [数据趋势](../reference/chart.md) 的番茄热力与当月趋势
+- [ ] 每周查看一次 [复盘](../reference/chart.md) 的番茄热力与当月趋势

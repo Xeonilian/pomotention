@@ -54,7 +54,7 @@
                 :size="isMobile ? 'large' : 'medium'"
                 tertiary
                 type="default"
-                title="仪表盘布局"
+                title="复盘布局"
                 class="header-button"
                 @click="showChartLayoutDialog = true"
               >
@@ -492,7 +492,7 @@ const currentRoutePath = ref(route.path);
 const baseMenuItems = [
   { label: "首页", key: "/" },
   { label: "数据", key: "/search" },
-  { label: "仪表盘", key: "/chart" },
+  { label: "复盘", key: "/chart" },
   { label: "帮助", key: "/help" },
   { label: "设置", key: "/settings" },
 ];
