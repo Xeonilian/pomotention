@@ -1,5 +1,5 @@
 <template>
-  <div class="checkin-grid" :class="{ 'is-mobile': isMobile }">
+  <div class="checkin-grid" :class="{ 'is-mobile': isMobile, 'is-stacked': stacked }">
     <div v-if="!rows.length" class="checkin-empty">本月暂无项目进度</div>
 
     <div v-else class="checkin-scroll">
@@ -14,7 +14,7 @@
         @keydown.enter.prevent="onRowEnter(row)"
       >
         <!-- 手机：上行勾选+标题+右侧信息，下行点阵 -->
-        <div v-if="isMobile" class="checkin-head">
+        <div v-if="stacked" class="checkin-head">
           <n-checkbox
             class="checkin-done"
             :checked="isDone(row)"
@@ -42,11 +42,9 @@
                 {{ formatMd(row.untilIso) }}
               </button>
             </span>
-            <span class="checkin-ratio">{{ row.doneCount }}/{{ row.expectedCount }}</span>
             <span class="checkin-pct">{{ pctText(row) }}</span>
           </span>
           <span v-else class="checkin-plain-meta" @click.stop>
-            <span class="checkin-plain-count">{{ row.doneCount }}</span>
             <span class="checkin-pct checkin-pct--plain" @click="startPctEdit(row)">
               <n-input
                 v-if="editingPctId === row.projectId"
@@ -80,9 +78,8 @@
             />
           </div>
         </div>
-        <template v-if="!isMobile">
+        <template v-if="!stacked">
           <span class="checkin-stats">
-            <span class="stat-count">{{ row.doneCount }}</span>
             <span
               class="stat-pct"
               :class="{ 'stat-pct--plain': row.kind !== 'cyclic' }"
@@ -150,6 +147,10 @@ const props = defineProps<{
   dayIsos: string[];
   rows: MonthCheckinRow[];
   selectedId: number | null;
+  /** 选中时仍列出全部项目，只高亮当前行 */
+  keepAllRows?: boolean;
+  /** 窄列：上行题目与统计，下行点阵 */
+  stacked?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -161,6 +162,7 @@ const emit = defineEmits<{
 
 const projectStore = useProjectStore();
 const { isMobile } = useDevice();
+const stacked = computed(() => isMobile.value || !!props.stacked);
 const editingUntilId = ref<number | null>(null);
 const untilDraft = ref("");
 const untilInputRef = ref<HTMLInputElement | null>(null);
@@ -203,9 +205,12 @@ function commitUntil(row: MonthCheckinRow) {
   emit("until", row.projectId, v);
 }
 
-/** daily / weekly / … / 无周期；选中时只留当前行 */
+/** daily / weekly / … / 无周期；默认选中时只留当前行 */
 const visibleRows = computed(() => {
-  const list = props.selectedId == null ? props.rows : props.rows.filter((r) => r.projectId === props.selectedId);
+  const list =
+    props.keepAllRows || props.selectedId == null
+      ? props.rows
+      : props.rows.filter((r) => r.projectId === props.selectedId);
   return [...list].sort((a, b) => {
     const d = rowSortKey(a) - rowSortKey(b);
     if (d !== 0) return d;
@@ -310,8 +315,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   --checkin-dot: 10px;
   --checkin-dot-gap: 2px;
   --checkin-dots-w: calc(31 * var(--checkin-dot) + 30 * var(--checkin-dot-gap));
-  --checkin-stats-w: 9ch;
-  --checkin-count-w: 2.5ch;
+  --checkin-stats-w: 4.5ch;
   --checkin-name-min: 5.5em;
   display: flex;
   flex-direction: column;
@@ -386,17 +390,30 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   background: rgba(32, 128, 240, 0.08);
 }
 
-/* 手机：一行勾选+题目+右侧信息，一行整月圈 */
-.checkin-grid.is-mobile {
-  --checkin-dot-gap: 1px;
+/* 窄列 / 手机：一行勾选+题目+右侧信息，一行整月圈 */
+.checkin-grid.is-stacked {
   --checkin-dots-w: 100%;
 }
 
-.checkin-grid.is-mobile .checkin-row {
+.checkin-grid.is-mobile.is-stacked {
+  --checkin-dot-gap: 1px;
+}
+
+.checkin-grid.is-stacked .checkin-row {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
+}
+
+/* 三列两行：组与组之间拉开，避免点阵贴上下一条标题 */
+.checkin-grid.is-stacked:not(.is-mobile) .checkin-scroll {
+  gap: 8px;
+}
+
+.checkin-grid.is-stacked:not(.is-mobile) .checkin-row {
+  gap: 4px;
+  padding: 2px 0;
 }
 
 .checkin-head {
@@ -411,7 +428,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   margin-top: 2px;
 }
 
-.checkin-grid.is-mobile .checkin-name {
+.checkin-grid.is-stacked .checkin-name {
   flex: 1 1 auto;
   font-size: 14px;
 }
@@ -515,12 +532,20 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   outline: 1px solid var(--color-text-secondary);
 }
 
-.checkin-grid.is-mobile .checkin-dots {
+.checkin-grid.is-stacked .checkin-dots,
+.checkin-grid.is-stacked .checkin-dot-line {
   width: 100%;
 }
 
-.checkin-grid.is-mobile .checkin-dot-line {
-  width: 100%;
+/* 三列两行仍用桌面圈，整排靠右 */
+.checkin-grid.is-stacked:not(.is-mobile) .checkin-dots {
+  align-items: flex-end;
+}
+
+.checkin-grid.is-stacked:not(.is-mobile) .checkin-dot-line {
+  width: max-content;
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .checkin-grid.is-mobile .checkin-dot {
@@ -594,9 +619,8 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 .checkin-stats {
   width: var(--checkin-stats-w);
-  display: grid;
-  grid-template-columns: 2.5ch 6ch;
-  column-gap: 2px;
+  display: flex;
+  justify-content: flex-end;
   align-items: baseline;
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
   font-size: 13px;

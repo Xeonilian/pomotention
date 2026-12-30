@@ -2,28 +2,30 @@
   <div
     class="col col-projects"
     :class="{
-      'has-month-review': selectedProjectId == null && inlineReview,
-      'is-list-capped': selectedProjectId == null && inlineReview && checkinRows.length >= 8,
-      'is-detail': selectedProjectId != null,
-      'is-split': selectedProjectId != null && previewActivityId != null,
+      'has-month-review': showList,
+      'is-list-capped': showList && !uncapped && checkinRows.length >= 8,
+      'is-uncapped': showList && uncapped,
+      'is-detail': showDetail,
+      'is-split': showDetail && previewActivityId != null,
       'is-mobile': isMobile,
     }"
   >
-    <template v-if="selectedProjectId == null">
-      <div class="col-projects-main" v-memo="[checkin, selectedProjectId, monthOffset]">
+    <template v-if="showList">
+      <div class="col-projects-main" v-memo="[checkin, selectedProjectId, monthOffset, keepAllRows]">
         <ProjectMonthCheckinGrid
           :day-isos="checkin?.dayIsos ?? emptyDayIsos"
           :rows="checkinRows"
           :selected-id="selectedProjectId"
+          :keep-all-rows="keepAllRows"
+          :stacked="stacked"
           @select="emit('select', $event)"
           @done="onProjectDone"
           @until="onProjectUntil"
           @progress="onProjectProgress"
         />
       </div>
-      <ChartMonthReview v-if="inlineReview" :date-range="dateRange" :checkin-rows="checkinRows" />
     </template>
-    <template v-else-if="selectedLong">
+    <template v-else-if="showDetail && selectedLong">
       <ProjectLongView
         :title="selectedLong.title"
         :color="selectedLong.color"
@@ -67,7 +69,6 @@ import { monthKeyFromTs, readProjectProgress, writeMonthProgress } from "@/servi
 import ProjectMonthCheckinGrid from "@/components/chart/ProjectMonthCheckinGrid.vue";
 import ProjectLongView from "@/components/chart/ProjectLongView.vue";
 import ChartActivityPreview from "@/components/chart/ChartActivityPreview.vue";
-import ChartMonthReview from "@/components/chart/ChartMonthReview.vue";
 import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivityDetail";
 
 const props = withDefaults(
@@ -76,11 +77,19 @@ const props = withDefaults(
     dateRange: DateRange;
     selectedProjectId: number | null;
     previewActivityId: number | null;
-    /** false：Review 已在右列，列表不再限高 */
-    inlineReview?: boolean;
+    /** all：列表与细节互斥；list / detail：三列拆开摆 */
+    pane?: "all" | "list" | "detail";
+    /** 列表全部展开，不按 8 行封顶 */
+    uncapped?: boolean;
+    /** 窄列用上下两行 */
+    stacked?: boolean;
   }>(),
-  { inlineReview: true },
+  { pane: "all", uncapped: false, stacked: false },
 );
+
+const keepAllRows = computed(() => props.pane === "list");
+const showList = computed(() => props.pane === "list" || (props.pane === "all" && props.selectedProjectId == null));
+const showDetail = computed(() => props.pane === "detail" || (props.pane === "all" && props.selectedProjectId != null));
 
 const emit = defineEmits<{
   select: [projectId: number];
@@ -319,6 +328,17 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
+}
+
+/* 三列：全部行按内容长高，不封 8 行，也不把列撑满 */
+.col-projects.is-uncapped,
+.col-projects.is-uncapped .col-projects-main,
+.col-projects.is-uncapped :deep(.checkin-grid),
+.col-projects.is-uncapped :deep(.checkin-scroll) {
+  flex: 0 0 auto;
+  height: auto;
+  max-height: none;
+  overflow: visible;
 }
 
 .col-projects.is-mobile {

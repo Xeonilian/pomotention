@@ -1,47 +1,27 @@
 <template>
   <div class="heatmap-chart" :class="{ 'is-mobile': isMobile }" :style="rootStyle">
+    <!-- 图例先藏着，后面可能还要
     <div v-if="isMobile" class="heatmap-top-bar">
-      <div class="month-nav is-mobile-bar">
-        <n-button text size="tiny" @click="shiftMonth(-1)">
-          <template #icon><n-icon :component="CaretLeft16Filled" /></template>
-        </n-button>
-        <span class="month-label is-mobile-bar">{{ monthLabel }}</span>
-        <n-button text size="tiny" :disabled="atCurrentMonth" @click="shiftMonth(1)">
-          <template #icon><n-icon :component="CaretRight16Filled" /></template>
-        </n-button>
-      </div>
       <div class="custom-legend is-horizontal is-mobile-bar">
         <div v-for="p in HEATMAP_LEGEND" :key="p.title" class="legend-item is-compact" :style="{ background: p.color }" :title="p.title" />
       </div>
     </div>
-
-    <!-- 桌面：数字旁上下 caret 切月；字母点选与热力保留 -->
-    <div v-if="!isMobile" class="month-selector">
-      <n-button text :size="desktopBtnSize" @click="shiftMonth(-1)">
-        <template #icon><n-icon :component="CaretUp20Filled" /></template>
-      </n-button>
-      <span class="month-label is-vertical">{{ monthLabel }}</span>
-      <n-button text :size="desktopBtnSize" :disabled="atCurrentMonth" @click="shiftMonth(1)">
-        <template #icon><n-icon :component="CaretDown20Filled" /></template>
-      </n-button>
-    </div>
+    -->
 
     <div ref="wrapRef" class="chart-wrapper">
       <div ref="chartRef" class="chart-container" :style="chartStyle"></div>
     </div>
 
+    <!-- 图例先藏着，后面可能还要
     <div v-if="!isMobile" class="custom-legend">
-      <span class="legend-label">More</span>
       <div v-for="p in HEATMAP_LEGEND" :key="p.title" class="legend-item" :style="{ background: p.color }" :title="p.title" />
-      <span class="legend-label">Less</span>
     </div>
+    -->
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { NButton, NIcon } from "naive-ui";
-import { CaretLeft16Filled, CaretRight16Filled, CaretUp20Filled, CaretDown20Filled } from "@vicons/fluent";
 import * as echarts from "echarts/core";
 import type { ECElementEvent } from "echarts/core";
 import { HeatmapChart as EHeatmap } from "echarts/charts";
@@ -52,7 +32,7 @@ import { useDataStore } from "@/stores/useDataStore";
 import { useDevice } from "@/composables/platform/useDevice";
 import type { MetricName } from "@/core/types/Chart";
 import {
-  HEATMAP_LEGEND,
+  // HEATMAP_LEGEND, // 图例先藏着，后面可能还要
   HEATMAP_MAX_CELL,
   buildCalendarHeatmapOption,
   buildFortnightYearHeatmapOption,
@@ -60,7 +40,6 @@ import {
   calcFortnightCellSize,
   chartCanvasSize,
   chartCanvasSizeFortnight,
-  layoutInsets,
   FORTNIGHT_DAYS,
   fortnightColToMonth,
   pomodoroByDayForYear,
@@ -77,8 +56,6 @@ const props = defineProps<{
   selectedMonth: number;
   /** 当前选中年（与月一起由 Chart 驱动） */
   selectedYear: number;
-  /** 顶栏只有热图、没有旁挂收支时再矮 15px */
-  soloShorter?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -94,24 +71,9 @@ let chart: echarts.ECharts | undefined;
 const currentYear = ref(props.selectedYear);
 const chartStyle = ref<Record<string, string>>({});
 const uiScale = ref(1);
-/** 图随槽缩放；日期控件另有下限，避免缩太小 */
-const NAV_SCALE_MIN = 0.8;
 const rootStyle = computed(() => ({
   "--hm-scale": String(uiScale.value),
-  "--hm-nav-scale": String(Math.max(NAV_SCALE_MIN, uiScale.value)),
 }));
-const desktopBtnSize = computed(() => (uiScale.value >= 0.95 ? "medium" : "small"));
-
-const monthLabel = computed(() => {
-  const y = props.selectedYear;
-  const m = String(props.selectedMonth + 1).padStart(2, "0");
-  return `${y}-${m}`;
-});
-
-const atCurrentMonth = computed(() => {
-  const now = new Date();
-  return props.selectedYear === now.getFullYear() && props.selectedMonth === now.getMonth();
-});
 
 let lastPaintKey = "";
 let paintRaf = 0;
@@ -178,12 +140,6 @@ function bindChartClicks() {
   });
 }
 
-/** 把格子收到目标高度以内（桌面单独热图少 15px） */
-function fitCellToMaxHeight(cell: number, maxH: number, days: number, top: number): number {
-  const byH = Math.floor((maxH - top - 6) / days);
-  return Math.max(8, Math.min(cell, byH));
-}
-
 function paint(forceData = false) {
   if (!wrapRef.value) return;
   const mobile = isMobile.value;
@@ -191,8 +147,9 @@ function paint(forceData = false) {
   const rootW = measureRootWidth();
   if (rootW <= 0) return;
 
-  // 按槽宽扣两侧 chrome 定格；chrome 估紧一点，H|L 时多把宽留给格子
-  const sideChrome = mobile ? 0 : 72;
+  // 按槽宽扣色块图例定格（图例先藏着，恢复时改回 28）
+  // const sideChrome = mobile ? 0 : 28;
+  const sideChrome = 0;
   const measureW = mobile ? Math.max(rect.width, rootW) : Math.max(200, Math.max(0, rootW - sideChrome));
   const narrow = useNarrowHeatmap(measureW);
 
@@ -207,12 +164,7 @@ function paint(forceData = false) {
 
   if (narrow) {
     cs = calcFortnightCellSize(currentYear.value, measureW);
-    let size = chartCanvasSizeFortnight(cs, currentYear.value);
-    // 单独热图：格子缩小，画布矮 15px
-    if (props.soloShorter && !mobile) {
-      cs = fitCellToMaxHeight(cs, size.height - 15, FORTNIGHT_DAYS, 16);
-      size = chartCanvasSizeFortnight(cs, currentYear.value);
-    }
+    const size = chartCanvasSizeFortnight(cs, currentYear.value);
     width = size.width;
     height = size.height;
     uiScale.value = 1;
@@ -220,11 +172,7 @@ function paint(forceData = false) {
   } else {
     const measureH = Math.max(rect.height, mobile ? 72 : 160);
     cs = calcCellSize(mobile, currentYear.value, measureW, measureH);
-    let size = chartCanvasSize(cs, currentYear.value, mobile);
-    if (props.soloShorter && !mobile) {
-      cs = fitCellToMaxHeight(cs, size.height - 15, 7, layoutInsets(false).top);
-      size = chartCanvasSize(cs, currentYear.value, mobile);
-    }
+    const size = chartCanvasSize(cs, currentYear.value, mobile);
     uiScale.value = mobile ? 1 : Math.max(0.5, Math.min(1, cs / HEATMAP_MAX_CELL));
     const data = yearHeatmapData(currentYear.value, byDay);
     width = size.width;
@@ -264,21 +212,6 @@ function schedulePaint(forceData = false) {
 const paintDebounced = debounce(() => schedulePaint(false), 80);
 const paintDataDebounced = debounce(() => schedulePaint(true), 200);
 
-/** 左右 caret：按月步进（跨年自动换年） */
-function shiftMonth(delta: number) {
-  let y = props.selectedYear;
-  let m = props.selectedMonth + delta;
-  while (m < 0) {
-    m += 12;
-    y -= 1;
-  }
-  while (m > 11) {
-    m -= 12;
-    y += 1;
-  }
-  emitMonth(y, m);
-}
-
 let resizeObs: ResizeObserver | null = null;
 
 onMounted(async () => {
@@ -289,7 +222,7 @@ onMounted(async () => {
   if (typeof ResizeObserver !== "undefined") {
     // 观察左列（或热图容器），勿因 canvas 自身改高反复测宽
     const root =
-      (wrapRef.value?.closest(".heatmap-block, .chart-top, .chart-container") as HTMLElement | null) ||
+      (wrapRef.value?.closest(".heatmap-block, .chart-col, .chart-container") as HTMLElement | null) ||
       wrapRef.value?.parentElement ||
       null;
     if (root) {
@@ -312,10 +245,6 @@ onUnmounted(() => {
 
 watch(currentYear, () => schedulePaint());
 watch(
-  () => props.soloShorter,
-  () => schedulePaint(),
-);
-watch(
   () => [props.selectedMonth, props.selectedYear] as const,
   ([, y]) => {
     if (y !== currentYear.value) currentYear.value = y;
@@ -331,51 +260,17 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
 
 <style scoped>
 .heatmap-chart {
-  /* 月切换 | 图 | More/Less 贴紧；靠左铺满测宽，不拉大三者间距 */
+  /* 图 | 色块图例贴紧 */
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  width: max-content;
+  width: 100%;
   max-width: 100%;
   margin-inline: 0;
   padding: 0;
   gap: calc(10px * var(--hm-scale, 1));
   overflow: hidden;
   box-sizing: border-box;
-}
-
-.month-selector {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(12px * var(--hm-nav-scale, 1));
-  padding-top: calc(24px * var(--hm-nav-scale, 1));
-  flex: 0 0 auto;
-}
-
-.month-nav {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 4px;
-}
-
-.month-label {
-  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: #24292f;
-  min-width: 5.5em;
-  text-align: center;
-}
-
-.month-label.is-vertical {
-  writing-mode: vertical-rl;
-  letter-spacing: 0.12em;
-  min-width: 0;
-  /* 随图缩放，但不低于 --hm-nav-scale 下限 */
-  font-size: calc(18px * var(--hm-nav-scale, 1));
 }
 
 .chart-wrapper {
@@ -409,12 +304,6 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   gap: 3px;
 }
 
-.legend-label {
-  font-size: 1em;
-  color: #767676;
-  margin: 0.35em 0;
-}
-
 .legend-item {
   width: calc(14px * var(--hm-scale, 1));
   height: calc(14px * var(--hm-scale, 1));
@@ -442,17 +331,6 @@ watch(isMobile, () => nextTick(() => schedulePaint()));
   justify-content: flex-end;
   min-height: 28px;
   margin-right: 8px;
-}
-
-.heatmap-top-bar .month-nav {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  gap: 2px;
-}
-
-.month-label.is-mobile-bar {
-  font-size: 16px;
 }
 
 .custom-legend.is-mobile-bar {

@@ -595,10 +595,14 @@ function computeProjectYearPeriodDots(input: ProjectLongDotInput): ProjectYearDo
   return dots;
 }
 
+/** 展开长线只留最近这些天，避免点阵过长 */
+const LONG_DOT_MAX_DAYS = 180;
+
 /** 展开长线：日/周/无周期按天；月按月；年按年 */
 export function computeProjectLongDots(input: ProjectLongDotInput): ProjectYearDot[] {
   const rule = parseRepeatRule(input.project.description);
   if (rule?.freq === "monthly") return computeProjectMonthDots(input);
   if (rule?.freq === "yearly") return computeProjectYearPeriodDots(input);
-  return computeProjectYearDots(input);
+  const dots = computeProjectYearDots(input);
+  return dots.length > LONG_DOT_MAX_DAYS ? dots.slice(-LONG_DOT_MAX_DAYS) : dots;
 }

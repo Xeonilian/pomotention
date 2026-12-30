@@ -4,7 +4,7 @@ import { reactive, computed } from "vue";
 export type ChartLayoutBlocks = {
   /** 热图 */
   H: boolean;
-  /** 项目 */
+  /** 项目列表；月度复盘始终显示 */
   P: boolean;
   /** 收支 */
   L: boolean;

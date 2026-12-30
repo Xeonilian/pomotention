@@ -1,5 +1,5 @@
 <template>
-  <div class="project-detail-wrap" :class="{ 'is-fill': fillHeight, 'is-mobile': isMobile }">
+  <div class="project-detail-wrap" :class="{ 'is-fill': fillHeight, 'is-mobile': isMobile, 'has-table': rows.length }">
     <n-empty v-if="!rows.length" description="本月暂无记录" size="small" class="project-detail-empty" />
     <n-data-table
       v-else
@@ -207,6 +207,13 @@ function rowProps(row: ProjectMonthDetailRow) {
   height: 100%;
 }
 
+/* 与账本明细同一套外框 */
+.project-detail-wrap.has-table {
+  border: 1px solid var(--n-border-color, var(--color-border, #eaeef2));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
 .project-detail-empty {
   margin: auto;
   padding: 12px;
@@ -226,9 +233,13 @@ function rowProps(row: ProjectMonthDetailRow) {
 
 .project-detail-table :deep(.n-data-table-th),
 .project-detail-table :deep(.n-data-table-td) {
-  padding-left: 4px !important;
-  padding-right: 4px !important;
+  padding: 5px 6px !important;
   vertical-align: middle;
+}
+
+/* 表头不用 Naive 灰底；滚动时仍用栏底色挡住行字 */
+.project-detail-table :deep(.n-data-table-th) {
+  background: var(--color-background, #fff) !important;
 }
 
 .project-detail-table :deep(.n-data-table-th__title-wrapper) {

@@ -1,5 +1,5 @@
 <template>
-  <div class="detail-table-wrap" :class="{ 'is-mobile': isMobile }">
+  <div class="detail-table-wrap" :class="{ 'is-mobile': isMobile, 'has-table': table.rows.length }">
     <n-empty v-if="!table.rows.length" description="本月暂无记录" size="small" class="detail-empty" />
     <n-data-table
       v-else
@@ -187,10 +187,17 @@ onUnmounted(() => closeMobilePopover());
   padding: 12px;
 }
 
+/* 与账本明细同一套外框 */
+.detail-table-wrap.has-table {
+  border: 1px solid var(--n-border-color, var(--color-border, #eaeef2));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
 .detail-table {
   flex: 0 1 auto;
   min-height: 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .detail-table :deep(table) {
@@ -200,8 +207,13 @@ onUnmounted(() => closeMobilePopover());
 
 .detail-table :deep(.n-data-table-th),
 .detail-table :deep(.n-data-table-td) {
-  padding-left: 4px !important;
-  padding-right: 4px !important;
+  padding: 5px 6px !important;
+  vertical-align: middle;
+}
+
+/* 表头不用 Naive 灰底；滚动时仍用栏底色挡住行字 */
+.detail-table :deep(.n-data-table-th) {
+  background: var(--color-background, #fff) !important;
 }
 
 /* 表头、日期、时间明明够宽，完整显示，不截成省略号 */

@@ -189,8 +189,8 @@ const metaParts = computed(() => {
 const { isMobile } = useDevice();
 const dotsRef = ref<HTMLElement | null>(null);
 const capHeight = ref<string | null>(null);
-/** 桌面 365；手机半年 183。无结束且超过上限：高度定在上限点，其余滚动 */
-const dotCap = computed(() => (isMobile.value ? 183 : 365));
+/** 展开点阵最多 180 天；超过则高度定在上限，其余滚动 */
+const dotCap = computed(() => 180);
 const dotsCapped = computed(() => props.showYearDots && props.untilIso == null && props.dots.length > dotCap.value);
 
 /** 与当月点阵同一套：做了实心；安排日未做同色空心；没色则空圈，已做灰实心 */
