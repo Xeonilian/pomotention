@@ -7,7 +7,7 @@
       </template>
       <template v-else-if="!userId">
         <n-text>
-          云服务费用：9 元/月，年付 49 元/首年（回馈老用户）
+          云服务费用：9 元/月，年付折扣优惠
           <br />
           14 天免费试用，7 天无理由退款
         </n-text>
@@ -21,10 +21,9 @@
           <n-button size="tiny" type="info" @click="copyUserId">{{ copyHint }}</n-button>
           <n-text type="error" style="font-size: 12px">❗粘贴到【爱发电留言】，开通同步</n-text>
         </n-space>
-        <n-text depth="3" style="font-size: 12px">回馈老用户：年付 49 元/首年 ✨</n-text>
+
         <n-space>
-          <n-button size="small" type="primary" @click="goSubscribe('year')">年付 49 元</n-button>
-          <n-button size="small" type="primary" secondary @click="goSubscribe('month')">月付 9 元</n-button>
+          <n-button size="small" type="primary" @click="goSubscribe('year')">开通服务</n-button>
         </n-space>
       </template>
       <n-text>如果 Pomotention 帮到了你，欢迎给作者投喂 ❤~</n-text>

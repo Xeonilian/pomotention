@@ -166,11 +166,8 @@
                   <div class="ledger-guide">
                     <section class="ledger-guide__section">
                       <div class="ledger-guide__title">日期与视图</div>
-                      <p class="ledger-guide__body">
-                        标题日期与 Planner 相同：点年份 / 日 / Week / 月可切换视图；日历钮非日视图先回日，再日→周→月→年；‹ ›
-                        按当前尺度翻页。
-                      </p>
-                      <p class="ledger-guide__body">日 / 周还可点「收支趋势」上的日期跳到该天。</p>
+                      <p class="ledger-guide__body">标题日期点年 / 日 / 周/ 月可切换视图；日历钮循环切换日→周→月→年；‹ ›按当前尺度翻页。</p>
+                      <p class="ledger-guide__body">日 / 周视图还可点「收支趋势」上的日期跳到该天。</p>
                     </section>
                     <section class="ledger-guide__section">
                       <div class="ledger-guide__title">本表追加</div>
@@ -178,10 +175,11 @@
                       <p class="ledger-guide__body">追加行的日期跟 APP 当前选中日期一致。</p>
                     </section>
                     <section class="ledger-guide__section">
-                      <div class="ledger-guide__title">Todo 标题</div>
-                      <p class="ledger-guide__body">日视图编辑 Todo 标题，以 -金额 / +金额 开头，用 ￥ / $ / % 结束一笔。</p>
+                      <div class="ledger-guide__title">Todo / Schedule 标题</div>
+                      <p class="ledger-guide__body">日视图编辑 Todo/Schedule 标题，以 -金额 / +金额 开头，用 ￥ / $ / % 结束一笔。</p>
                       <p class="ledger-guide__body">可用 #标签 作分类；同段多笔用 ; /空格 分隔。结束编辑后入账。</p>
                       <p class="ledger-guide__example">+5000 奖金 #salary; -25 午饭 #lunch%</p>
+                      <p class="ledger-guide__body">编辑完成后，点击「完成」按钮，将自动生成一条新的账单记录。</p>
                     </section>
                   </div>
                 </td>
@@ -304,6 +302,7 @@ import {
 } from "@vicons/fluent";
 import { useDevice } from "@/composables/platform/useDevice";
 import { useLedgerAggregatePanel } from "@/composables/ledger/useLedgerAggregatePanel";
+import { markPlannerCalendarCycleApply, nextPlannerViewFromCalendarClick } from "@/composables/planner/plannerCalendarCycle";
 import { formField } from "@/core/utils/formField";
 import { useLedgerAggregateEdit } from "@/composables/ledger/useLedgerAggregateEdit";
 import { useDataStore } from "@/stores/useDataStore";
@@ -398,37 +397,36 @@ function onDateNav(direction: "prev" | "next") {
   if (typeof day === "number") dataStore.setSelectedDate(day);
 }
 
-/** 与 HomeView 头部点击跳转同路径（含 topHeight） */
-function onYearJump() {
-  settingStore.settings.viewSet = "year";
-  settingStore.settings.topHeight = isMobile.value ? 440 : 450;
-}
-function onDayJump() {
-  settingStore.settings.viewSet = "day";
-  settingStore.settings.topHeight = isMobile.value ? 305 : 300;
-}
-function onMonthJump() {
-  settingStore.settings.viewSet = "month";
-  settingStore.settings.topHeight = isMobile.value ? 435 : 610;
-}
-function onWeekJump() {
-  settingStore.settings.viewSet = "week";
+/** 收支统计四个精度共用周视图高度，不随内容改 */
+function applyLedgerWeekTopHeight() {
   settingStore.settings.topHeight = isMobile.value ? 435 : 610;
 }
 
-/** 非 day 先回 day；已在 day 再按 day→week→month→year 循环 */
+/** 与 HomeView 头部点击跳转同路径；高度固定为周视图 */
+function onYearJump() {
+  settingStore.settings.viewSet = "year";
+  applyLedgerWeekTopHeight();
+}
+function onDayJump() {
+  settingStore.settings.viewSet = "day";
+  applyLedgerWeekTopHeight();
+}
+function onMonthJump() {
+  settingStore.settings.viewSet = "month";
+  applyLedgerWeekTopHeight();
+}
+function onWeekJump() {
+  settingStore.settings.viewSet = "week";
+  applyLedgerWeekTopHeight();
+}
+
+/** 与计划表日历钮同一套：非日先回日；从日连点则日→周→月→年 */
 function onViewSet() {
-  const order: readonly ViewType[] = ["day", "week", "month", "year"] as const;
   const cur = settingStore.settings.viewSet as ViewType;
-  const next: ViewType = cur === "day" ? order[(order.indexOf(cur) + 1) % order.length]! : "day";
+  const next = nextPlannerViewFromCalendarClick(cur);
+  markPlannerCalendarCycleApply();
   settingStore.settings.viewSet = next;
-  if (next === "day") {
-    settingStore.settings.topHeight = isMobile.value ? 305 : 300;
-  } else if (next === "week" || next === "month") {
-    settingStore.settings.topHeight = isMobile.value ? 435 : 610;
-  } else {
-    settingStore.settings.topHeight = isMobile.value ? 440 : 450;
-  }
+  applyLedgerWeekTopHeight();
 }
 
 const modalStyle = computed(() =>
@@ -442,7 +440,13 @@ const modalStyle = computed(() =>
         display: "flex",
         flexDirection: "column",
       }
-    : { width: "min(1100px, 98vw)" },
+    : {
+        width: "min(1100px, 98vw)",
+        height: "min(86vh, 800px)",
+        maxHeight: "min(86vh, 800px)",
+        display: "flex",
+        flexDirection: "column",
+      },
 );
 
 const modalContentStyle = computed(() =>
@@ -450,12 +454,12 @@ const modalContentStyle = computed(() =>
     ? {
         flex: "1",
         minHeight: "0",
-        overflow: "auto",
+        overflow: "hidden",
         overscrollBehavior: "contain",
         backgroundColor: "var(--n-color-modal)",
         paddingBottom: "12px",
       }
-    : { maxHeight: "min(90vh, 840px)", overflow: "hidden" },
+    : { flex: "1", minHeight: "0", overflow: "hidden" },
 );
 
 const netText = computed(() => {
@@ -968,8 +972,9 @@ watch(
     "charts stats"
     "charts table";
   gap: 10px 20px;
-  min-height: min(76vh, 720px);
-  max-height: min(86vh, 800px);
+  height: 100%;
+  min-height: 0;
+  max-height: none;
 }
 
 .ledger-aggregate--desktop .ledger-aggregate__stats {
@@ -1010,7 +1015,7 @@ watch(
 .ledger-aggregate__title {
   display: inline-flex;
   align-items: baseline;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   min-width: 0;
   line-height: 1.3;
 }
@@ -1063,20 +1068,37 @@ watch(
   .ledger-aggregate-modal .n-card__content {
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    overflow: hidden;
     overscroll-behavior: contain;
     background-color: var(--n-color-modal) !important;
   }
 
+  /* 手机：外层锁高，明细表独自滚动，避免嵌套 overflow 吃掉手指滑动 */
   .ledger-aggregate-modal .ledger-aggregate {
-    min-height: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
     background-color: var(--n-color-modal);
+  }
+
+  .ledger-aggregate-modal .ledger-aggregate__charts {
+    flex-shrink: 0;
+  }
+
+  .ledger-aggregate-modal .ledger-aggregate__table-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .ledger-aggregate-modal .ledger-aggregate__table-scroll {
     max-height: none;
     flex: 1;
-    min-height: 160px;
+    min-height: 0;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     background-color: var(--n-color-modal);
   }
 

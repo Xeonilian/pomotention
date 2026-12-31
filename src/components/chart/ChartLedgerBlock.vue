@@ -1,11 +1,6 @@
 <template>
   <div class="ledger-block" :class="{ 'is-mobile': isMobile }">
     <div class="ledger-charts-row">
-      <div class="ledger-pies">
-        <div ref="expensePieRef" class="ledger-pie" title="支出分类"></div>
-        <div ref="incomePieRef" class="ledger-pie" title="收入分类"></div>
-      </div>
-
       <div class="ledger-stats">
         <div class="ledger-stat ledger-stat--income" title="收入">
           <span class="ledger-stat__value" :style="valueStyle(incomeText)">{{ incomeText }}</span>
@@ -13,10 +8,18 @@
         <div class="ledger-stat ledger-stat--expense" title="支出">
           <span class="ledger-stat__value" :style="valueStyle(expenseText)">{{ expenseText }}</span>
         </div>
+      </div>
+
+      <div class="ledger-pies">
+        <div ref="expensePieRef" class="ledger-pie" title="支出分类"></div>
+        <div ref="incomePieRef" class="ledger-pie" title="收入分类"></div>
+      </div>
+
+      <div class="ledger-stats">
         <div class="ledger-stat" title="结余">
           <span class="ledger-stat__value" :class="netClass" :style="valueStyle(netText)">{{ netText }}</span>
         </div>
-        <!-- 点笔数：交给父级把整块账本挪到趋势位 -->
+        <!-- 点笔数：在本块内展开 / 收起明细 -->
         <button
           v-if="dockable"
           type="button"
@@ -151,11 +154,11 @@ echarts.use([PieChart, TooltipComponent, CanvasRenderer]);
 const props = withDefaults(
   defineProps<{
     dateRange: DateRange;
-    /** 布局要求常驻明细（关趋势或无项目，或已挪到趋势位） */
+    /** 是否显示本月明细表 */
     showEntries?: boolean;
-    /** 点笔数可展开/收回，由父级改布局 */
+    /** 点笔数可展开/收回明细 */
     dockable?: boolean;
-    /** 账本已挪到展开布局，再点一次退回 */
+    /** 明细已展开 */
     docked?: boolean;
   }>(),
   { showEntries: false, dockable: false, docked: false },
@@ -307,7 +310,7 @@ watch(
 .ledger-stats {
   display: grid;
   grid-template-columns: 1fr;
-  grid-template-rows: repeat(4, 1fr);
+  grid-template-rows: 1fr 1fr;
   gap: 4px;
 
   width: 3.75rem;
@@ -517,7 +520,7 @@ watch(
   margin-top: 0;
 }
 
-/* 窄屏单列：表在圈下，左右留边；四个数字 2×2 */
+/* 窄屏单列：表在圈下，左右留边 */
 @media (max-width: 900px) {
   .ledger-block:not(.is-mobile) {
     padding-left: 12px;
@@ -527,15 +530,6 @@ watch(
 
   .ledger-charts-row {
     gap: 48px;
-  }
-
-  .ledger-stats {
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr 1fr;
-    width: 7.5rem;
-    min-width: 7.5rem;
-    max-width: 7.5rem;
-    height: 100px;
   }
 }
 </style>

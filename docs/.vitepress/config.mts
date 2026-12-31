@@ -153,7 +153,7 @@ export default withMermaid(
               items: [
                 { text: "标签系统", link: "/guide/reference/tag" },
                 { text: "数据查看", link: "/guide/reference/search" },
-                { text: "数据趋势", link: "/guide/reference/chart" },
+                { text: "复盘", link: "/guide/reference/chart" },
               ],
             },
             {

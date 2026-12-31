@@ -138,7 +138,7 @@ flowchart TD
 
 3. **当天结束**
    - 对比时间表计划与实际执行
-   - 在数据页 / 仪表盘查看完成率（见 [软件界面](../reference/interface.md)、[数据趋势](../reference/chart.md)）
+   - 在数据页 / 复盘查看完成率（见 [软件界面](../reference/interface.md)、[复盘](../reference/chart.md)）
    - 记录偏差原因
 
 ---

@@ -1,123 +1,155 @@
 <template>
   <!--
-    有趋势：有 P → 顶 H|L（无明细）+ 底 P|T；无 P → 顶 H + 底 L|T（L 含明细）
-    无趋势：顶 H 独占；L 沉底右列并显示明细（有 P 则 P|L）
-    有趋势且有 P 无 H：L 叠在趋势上（无明细）
-    趋势和收支都藏：宽屏 P | Review，项目表不限高
-    点项目：左列改项目细节、藏表，Review 去趋势侧；再点 todo 左列上下 1:1
-    点账本笔数：整块账本去趋势侧
+    栏数只跟宽度：≤900 一栏；更宽最多两栏，不再出三栏。
+    2 栏：左 月度复盘在上、项目列表在下并贴底拉满；右 H + L + T
+    选中项目：列表和 HTL 用 display:none 藏起，细节和 task 预览出现在右列
+    1 栏：L → T → H → 列表/P3 → 月度复盘
   -->
-  <div
-    ref="chartRoot"
-    class="chart-container"
-    :class="{
-      'is-mobile': isMobile,
-      'top-with-ledger': topWithLedger,
-      'split-pt': splitPt,
-      'split-pl': splitPl,
-      'split-pr': splitPr,
-      'split-lt': splitLt,
-      'split-l-right': splitLRight,
-    }"
-  >
+  <div ref="chartRoot" class="chart-container" :class="[`is-cols-${colCount}`, `is-visible-${visibleCols}`, { 'is-mobile': isMobile }]">
     <div class="chart-rail">
-      <div v-if="showH" class="chart-top">
-        <div class="heatmap-block">
-          <HeatmapChart
-            :config="heatmapConfig"
-            :selected-year="heatmapYear"
-            :selected-month="heatmapMonth"
-            :solo-shorter="!topWithLedger"
-            @select-month="onHeatmapSelectMonth"
-          />
-        </div>
-        <section v-if="topWithLedger" class="ledger-slot">
-          <ChartLedgerBlock
-            :date-range="monthRange"
-            dockable
-            :docked="ledgerDocked"
-            :show-entries="stacked && ledgerDocked"
-            @toggle-entries="toggleLedgerDock"
-          />
-        </section>
-      </div>
-      <div v-else class="month-nav" :class="{ 'is-mobile': isMobile }">
-        <n-button class="nav-button" text :size="monthBtnSize" @click="shiftMonth(-1)">
-          <template #icon>
-            <n-icon><ArrowLeft24Filled /></n-icon>
-          </template>
-        </n-button>
-        <span class="month-label">{{ monthLabel }}</span>
-        <n-button class="nav-button" text :size="monthBtnSize" :disabled="monthOffset >= 0" @click="shiftMonth(1)">
-          <template #icon>
-            <n-icon><ArrowRight24Filled /></n-icon>
-          </template>
-        </n-button>
-      </div>
-
-      <div v-if="showP || showL || showTrends" class="month-board">
-        <ChartProjectColumn
-          v-if="showP"
-          ref="projectColumnRef"
-          :month-offset="monthOffset"
-          :date-range="monthRange"
-          :selected-project-id="selectedProjectId"
-          :preview-activity-id="previewActivityId"
-          @select="onSelectProject"
-          @close="onCloseProject"
-          @select-row="onSelectActivityRow"
-          :inline-review="!reviewBesideList"
-          @select-dot="onLongDotSelect"
-        />
-
-        <!-- 无趋势，或无 P：L 在底（右列 / 左列）并带明细 -->
-        <section v-if="ledgerAtBottom" class="col col-ledger">
-          <ChartLedgerBlock
-            :date-range="monthRange"
-            show-entries
-            :dockable="showTrends"
-            :docked="ledgerDocked"
-            @toggle-entries="toggleLedgerDock"
-          />
-        </section>
-
-        <div
-          v-if="showChartsCol"
-          class="col col-charts"
-          :class="{ 'is-review': hasProjectDetail || reviewBesideList, 'is-detail': ledgerDockedWide }"
+      <div class="chart-board">
+        <section
+          v-if="showLeftCol"
+          class="chart-col"
+          :class="{
+            'chart-col-review': colCount === 2,
+            'has-project-list': colCount === 2 && showP && selectedProjectId == null,
+            'has-detail': colCount === 2 && selectedProjectId != null,
+          }"
         >
-          <ChartMonthReview v-if="hasProjectDetail || reviewBesideList" :date-range="monthRange" :checkin-rows="reviewCheckinRows" />
-          <ChartLedgerBlock
-            v-else-if="ledgerDockedWide"
-            :date-range="monthRange"
-            show-entries
-            dockable
-            :docked="ledgerDocked"
-            @toggle-entries="toggleLedgerDock"
-          />
-          <template v-else>
-            <!-- 有趋势 + 有 P 无 H：L 叠趋势上（无明细） -->
-            <section v-if="showP && showL && !showH && showTrends" class="chart-section">
-              <ChartLedgerBlock
-                :date-range="monthRange"
-                dockable
-                :docked="ledgerDocked"
-                :show-entries="stacked && ledgerDocked"
-                @toggle-entries="toggleLedgerDock"
+          <template v-if="colCount === 1">
+            <ChartLedgerBlock
+              v-if="showL"
+              :date-range="monthRange"
+              dockable
+              :docked="ledgerEntriesOpen"
+              :show-entries="ledgerEntriesOpen"
+              @toggle-entries="toggleLedgerEntries"
+            />
+            <ChartTrendColumn
+              v-if="showTrends"
+              v-show="!ledgerEntriesOpen"
+              :date-range="monthRange"
+              :show-focus="showFocus"
+              :show-life="showLife"
+            />
+            <div v-if="showH" class="heatmap-block">
+              <HeatmapChart
+                :config="heatmapConfig"
+                :selected-year="heatmapYear"
+                :selected-month="heatmapMonth"
+                @select-month="onHeatmapSelectMonth"
               />
-            </section>
-            <ChartTrendColumn :date-range="monthRange" :show-focus="showFocus" :show-life="showLife" />
+            </div>
+            <ChartProjectColumn
+              v-if="showP"
+              :month-offset="monthOffset"
+              :date-range="monthRange"
+              :selected-project-id="selectedProjectId"
+              :preview-activity-id="previewActivityId"
+              @select="onSelectProject"
+              @close="onCloseProject"
+              @select-row="onSelectActivityRow"
+              @select-dot="onLongDotSelect"
+            />
+            <ChartMonthReview
+              :date-range="monthRange"
+              :checkin-rows="reviewCheckinRows"
+              :month-label="monthLabel"
+              :can-next-month="monthOffset < 0"
+              @prev-month="shiftMonth(-1)"
+              @next-month="shiftMonth(1)"
+              @open-layout="showLayoutDialog = true"
+              @review-open="reviewPaneOpen = true"
+              @review-close="reviewPaneOpen = false"
+            />
           </template>
-        </div>
+          <!-- 两列：复盘在上，列表在下；选中后列表 display:none，不卸载 -->
+          <ChartMonthReview
+            v-if="colCount === 2"
+            :date-range="monthRange"
+            :checkin-rows="reviewCheckinRows"
+            :month-label="monthLabel"
+            :can-next-month="monthOffset < 0"
+            @prev-month="shiftMonth(-1)"
+            @next-month="shiftMonth(1)"
+            @open-layout="showLayoutDialog = true"
+            @review-open="reviewPaneOpen = true"
+            @review-close="reviewPaneOpen = false"
+          />
+          <ChartProjectColumn
+            v-if="colCount === 2 && showP"
+            v-show="selectedProjectId == null"
+            pane="list"
+            uncapped
+            :month-offset="monthOffset"
+            :date-range="monthRange"
+            :selected-project-id="selectedProjectId"
+            :preview-activity-id="previewActivityId"
+            @select="onSelectProject"
+            @close="onCloseProject"
+            @select-row="onSelectActivityRow"
+            @select-dot="onLongDotSelect"
+          />
+        </section>
+
+        <section
+          v-if="showRightCol"
+          class="chart-col"
+          :class="{
+            'chart-col-ledger': colCount === 2 && selectedProjectId == null,
+            'ledger-open': ledgerEntriesOpen,
+            'has-detail': colCount === 2 && selectedProjectId != null,
+          }"
+        >
+          <!-- 选中后 HTL 用 display:none 藏起，图不卸载 -->
+          <div v-show="selectedProjectId == null" class="chart-hlt">
+            <div v-if="colCount !== 1 && showH" class="heatmap-block">
+              <HeatmapChart
+                :config="heatmapConfig"
+                :selected-year="heatmapYear"
+                :selected-month="heatmapMonth"
+                @select-month="onHeatmapSelectMonth"
+              />
+            </div>
+            <ChartLedgerBlock
+              v-if="showL"
+              :date-range="monthRange"
+              dockable
+              :docked="ledgerEntriesOpen"
+              :show-entries="ledgerEntriesOpen"
+              @toggle-entries="toggleLedgerEntries"
+            />
+            <ChartTrendColumn
+              v-if="showTrends && colCount !== 1"
+              v-show="!ledgerEntriesOpen"
+              :date-range="monthRange"
+              :show-focus="showFocus"
+              :show-life="showLife"
+            />
+          </div>
+          <ChartProjectColumn
+            v-if="colCount === 2 && showP"
+            v-show="selectedProjectId != null"
+            pane="detail"
+            :month-offset="monthOffset"
+            :date-range="monthRange"
+            :selected-project-id="selectedProjectId"
+            :preview-activity-id="previewActivityId"
+            @select="onSelectProject"
+            @close="onCloseProject"
+            @select-row="onSelectActivityRow"
+            @select-dot="onLongDotSelect"
+          />
+        </section>
       </div>
     </div>
+    <ChartLayoutDialog v-model:show="showLayoutDialog" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, defineAsyncComponent, watch, onMounted, onBeforeUnmount } from "vue";
-import { NButton, NIcon } from "naive-ui";
-import { ArrowLeft24Filled, ArrowRight24Filled } from "@vicons/fluent";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { useDevice } from "@/composables/platform/useDevice";
@@ -125,25 +157,18 @@ import ChartLedgerBlock from "@/components/chart/ChartLedgerBlock.vue";
 import ChartProjectColumn from "@/components/chart/ChartProjectColumn.vue";
 import ChartTrendColumn from "@/components/chart/ChartTrendColumn.vue";
 import ChartMonthReview from "@/components/chart/ChartMonthReview.vue";
+import ChartLayoutDialog from "@/components/chart/ChartLayoutDialog.vue";
 import type { ProjectMonthDetailRow } from "@/services/chart/projectMonthActivityDetail";
-import type { MonthCheckinRow } from "@/services/chart/reviewStatsService";
 import { useChartLayoutBlocks } from "@/composables/chart/useChartLayoutBlocks";
+import { useChartBoardCols } from "@/composables/chart/useChartBoardCols";
+import { useMonthCheckinCache } from "@/composables/chart/useMonthCheckinCache";
 import { useViewStateStore } from "@/stores/useViewStateStore";
 import { readScroll, restoreScroll } from "@/composables/useViewScroll";
 
 const HeatmapChart = defineAsyncComponent(() => import("@/components/chart/HeatmapChart.vue"));
 
 const { isMobile } = useDevice();
-const monthBtnSize = computed(() => (isMobile.value ? "tiny" : "small"));
-/** 与底栏堆叠同一断点：单列时账本明细不挪走顶栏 */
-const STACK_MQ = "(max-width: 900px)";
-const stacked = ref(typeof window !== "undefined" && window.matchMedia(STACK_MQ).matches);
-let stackMq: MediaQueryList | null = null;
-
-function onStackMqChange() {
-  stacked.value = stackMq?.matches ?? false;
-}
-
+const { colCount } = useChartBoardCols();
 const { blocks, showTrends } = useChartLayoutBlocks();
 const showH = computed(() => blocks.H);
 const showP = computed(() => blocks.P);
@@ -153,46 +178,32 @@ const showLife = computed(() => blocks.life);
 
 const viewState = useViewStateStore();
 const chartRoot = ref<HTMLElement | null>(null);
-const CHART_SCROLL = [".chart-container", ".checkin-scroll", ".col-charts", ".detail-table-wrap"];
+const CHART_SCROLL = [".chart-container", ".checkin-scroll", ".chart-col", ".detail-table-wrap"];
 const previewActivityId = ref<number | null>(viewState.chartPreviewId);
-const hasActivityPreview = computed(() => previewActivityId.value != null);
-/** 点账本笔数：整块账本挪到趋势位 */
-const ledgerDocked = ref(false);
-const projectColumnRef = ref<{
-  checkinRows: MonthCheckinRow[];
-} | null>(null);
-const reviewCheckinRows = computed(() => projectColumnRef.value?.checkinRows ?? []);
+const showLayoutDialog = ref(false);
+/** 三列点开月度复盘：先藏项目列表，好让写作区露出来 */
+const reviewPaneOpen = ref(false);
+/** 点笔数：明细留在收支块内展开；默认收起。展开时用 display:none 藏趋势，不卸载以免回来重建图 */
+const ledgerEntriesOpen = ref(false);
 
 /** 0 = 本月；负数为历史月 */
 const monthOffset = ref(viewState.chartMonthOffset);
 const selectedProjectId = ref<number | null>(viewState.chartProjectId);
-const hasProjectDetail = computed(() => selectedProjectId.value != null);
-/** 宽屏才把展开账本挪到趋势位；单列留在原位，表在圈下面 */
-const ledgerDockedWide = computed(() => ledgerDocked.value && !stacked.value);
-/** 右侧被预览 / 项目细节 / 展开账本占用 */
-const rightShowsDetail = computed(() => hasActivityPreview.value || hasProjectDetail.value || ledgerDockedWide.value);
+const { checkin } = useMonthCheckinCache(monthOffset);
+const reviewCheckinRows = computed(() => checkin.value?.rows ?? []);
 
-/** 有趋势时才旁挂：有 P+H+L → 顶 H|L（无明细）；宽屏账本展开后让出顶栏 */
-const topWithLedger = computed(
-  () => showTrends.value && showH.value && showL.value && showP.value && (!ledgerDocked.value || stacked.value),
-);
-/** 两趋势都关：L 沉底并显示明细；右侧被细节占用时先藏起 */
-const ledgerAtBottom = computed(() => showL.value && (!showP.value || !showTrends.value) && !ledgerDocked.value && !rightShowsDetail.value);
-
-/** 宽屏且趋势、收支都关：Review 直接占右列 */
-const reviewBesideList = computed(() => showP.value && !showTrends.value && !showL.value && !stacked.value);
-/** 有 P：底栏 P | 趋势（或右侧细节 / 单独 Review） */
-const splitPt = computed(() => showP.value && (showTrends.value || rightShowsDetail.value));
-/** 有 P 无趋势：底栏 P | L（明细）；右侧有细节时让位 */
-const splitPl = computed(() => showP.value && showL.value && !showTrends.value && !rightShowsDetail.value);
-/** 有 P 且趋势收支都关：P | Review */
-const splitPr = computed(() => reviewBesideList.value);
-/** 无 P 有趋势：底栏 L | 趋势 */
-const splitLt = computed(() => !showP.value && showL.value && showTrends.value && !rightShowsDetail.value);
-/** 无 P 无趋势仅 L：L 占右轨 */
-const splitLRight = computed(() => !showP.value && showL.value && !showTrends.value && !rightShowsDetail.value);
-/** 趋势列，或右侧细节 / 单独 Review 出现 */
-const showChartsCol = computed(() => showTrends.value || rightShowsDetail.value || reviewBesideList.value);
+/** 单列整页；两列左列始终放复盘（列表可关） */
+const showLeftCol = computed(() => true);
+const showRightCol = computed(() => {
+  if (colCount.value === 1) return false;
+  return showH.value || showL.value || showTrends.value || selectedProjectId.value != null;
+});
+const visibleCols = computed(() => {
+  let n = 0;
+  if (showLeftCol.value) n += 1;
+  if (showRightCol.value) n += 1;
+  return Math.max(1, n);
+});
 
 function clearDetail() {
   viewState.chartDetailKind = null;
@@ -216,15 +227,8 @@ function onSelectActivityRow(row: ProjectMonthDetailRow) {
   clearDetail();
 }
 
-function toggleLedgerDock() {
-  ledgerDocked.value = !ledgerDocked.value;
-  if (!ledgerDocked.value) return;
-  // 单列只在圈下出表，不挤掉项目细节
-  if (stacked.value) return;
-  // 账本展开与项目细节互斥
-  selectedProjectId.value = null;
-  clearActivityPreview();
-  clearDetail();
+function toggleLedgerEntries() {
+  ledgerEntriesOpen.value = !ledgerEntriesOpen.value;
 }
 
 watch(monthOffset, () => {
@@ -246,7 +250,7 @@ watch(
 watch(
   () => blocks.L,
   (on) => {
-    if (!on) ledgerDocked.value = false;
+    if (!on) ledgerEntriesOpen.value = false;
   },
 );
 
@@ -302,7 +306,6 @@ const heatmapConfig = ref({
 function onSelectProject(projectId: number) {
   const next = selectedProjectId.value === projectId ? null : projectId;
   selectedProjectId.value = next;
-  ledgerDocked.value = false;
   clearActivityPreview();
 }
 
@@ -314,32 +317,27 @@ function saveChartPage() {
 }
 
 onMounted(() => {
-  stackMq = window.matchMedia(STACK_MQ);
-  stacked.value = stackMq.matches;
-  stackMq.addEventListener("change", onStackMqChange);
   void restoreScroll(chartRoot.value, viewState.chartScroll);
 });
 
 onBeforeUnmount(() => {
-  stackMq?.removeEventListener("change", onStackMqChange);
-  stackMq = null;
   saveChartPage();
 });
 </script>
 
 <style scoped>
 .chart-container {
-  --chart-board-right-w: 510px; /* 底栏趋势 / 底栏 L 列宽 */
-  --chart-projects-max: 562px; /* 项目列上限：1080 − 510 − 8 */
   --chart-metric-row-min-h: 40px;
-  --chart-rail-max: 1080px;
-  --chart-col-gap: 8px;
+  --chart-col-gap: 10px;
+  --chart-col-max: 650px;
   display: flex;
   flex-direction: column;
   height: 100%;
   width: 100%;
   max-width: 100%;
   margin: 0;
+  /* 宽屏四周留空，栏不贴窗口边 */
+  padding: 8px 10px 10px;
   gap: 2px;
   min-height: 0;
   box-sizing: border-box;
@@ -348,35 +346,149 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-/* H 与底栏同宽 */
 .chart-rail {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  width: min(var(--chart-rail-max), 100%);
-  max-width: 100%;
-  margin-inline: auto;
-  box-sizing: border-box;
-}
-
-.chart-top {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: center;
   width: 100%;
   max-width: 100%;
-  min-width: 0;
   box-sizing: border-box;
 }
 
-/* 有 P：H|L 同行；L 按内容收窄，把宽让给 H */
-.chart-container.top-with-ledger .chart-top {
+.chart-board {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
   gap: 10px var(--chart-col-gap);
-  align-items: center;
+  align-items: stretch;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.chart-container.is-visible-1 .chart-board {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.chart-container.is-visible-2 .chart-board {
+  /* 两栏各最多 850；多出来的宽度左右留白，两列一起居中 */
+  grid-template-columns: minmax(0, var(--chart-col-max)) minmax(0, var(--chart-col-max));
+  justify-content: center;
+}
+
+.chart-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: var(--chart-col-max);
+  justify-self: stretch;
+  overflow: hidden;
+}
+
+/* 只剩一栏时拉满可用宽度，右侧不再空一大块 */
+.chart-container.is-cols-1 .chart-col,
+.chart-container.is-visible-1 .chart-col {
+  max-width: none;
+}
+
+/* 两列左栏：复盘吃掉列表上方剩余高度，列表按内容贴底 */
+.chart-col-review.has-project-list {
+  align-self: stretch;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 20px 10px 0;
+  box-sizing: border-box;
+}
+
+.chart-col-review.has-project-list :deep(.month-review) {
+  flex: 1 1 auto;
+  min-height: 180px;
+  height: auto;
+  max-height: none;
+  margin-bottom: 0;
+}
+
+.chart-col-review.has-project-list :deep(.month-review__body),
+.chart-col-review.has-project-list :deep(.month-review__textarea),
+.chart-col-review.has-project-list :deep(.month-review__placeholder) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+.chart-col-review.has-project-list :deep(.col-projects),
+.chart-col-review.has-project-list :deep(.col-projects.is-uncapped),
+.chart-col-review.has-project-list :deep(.col-projects-main),
+.chart-col-review.has-project-list :deep(.checkin-grid),
+.chart-col-review.has-project-list :deep(.checkin-scroll) {
+  flex: 0 0 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+/* 列表过高时仍可贴底滚动，不把复盘挤没 */
+.chart-col-review.has-project-list :deep(.col-projects) {
+  flex-shrink: 1;
+  max-height: calc(100% - 180px);
+  overflow: hidden;
+}
+
+.chart-col-review.has-project-list :deep(.checkin-scroll) {
+  overflow: auto;
+}
+
+/* 选中后左栏只留复盘，复盘拉满高度 */
+.chart-col-review.has-detail {
+  align-self: stretch;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.chart-col-review.has-detail :deep(.month-review) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+}
+
+.chart-col-review.has-detail :deep(.month-review__body),
+.chart-col-review.has-detail :deep(.month-review__textarea),
+.chart-col-review.has-detail :deep(.month-review__placeholder) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+/* 编辑区跟细框一起拉满，不被内容高度卡住 */
+.chart-col-review.has-detail :deep(.month-review__textarea) {
+  field-sizing: fixed;
+}
+
+.chart-hlt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chart-col.has-detail :deep(.col-projects.is-detail) {
+  flex: 1 1 auto;
+  min-height: 160px;
+  max-height: none;
+  overflow: hidden;
 }
 
 .heatmap-block {
@@ -385,287 +497,124 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: flex-start;
   overflow: hidden;
-}
-
-/* 单独热图格子变小后，整块在顶栏居中；H|L 仍靠左给收支让位 */
-.chart-container:not(.top-with-ledger) .heatmap-block {
-  justify-content: center;
-}
-
-.ledger-slot {
-  min-width: 0;
-  width: max-content;
-  max-width: 100%;
-  box-sizing: border-box;
-  margin-top: 8px;
-}
-
-.month-nav {
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 2px 0;
-  margin-top: 12px;
 }
 
-.month-nav.is-mobile {
-  gap: 2px;
-}
-
-.month-label {
-  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  min-width: 5.5em;
-  text-align: center;
-  color: #24292f;
-}
-
-.month-nav.is-mobile .month-label {
-  font-size: 16px;
-}
-
-.month-board {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  gap: 10px var(--chart-col-gap);
-  align-items: stretch;
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-/* 有 P：P | 趋势 或 P | L；项目列封顶 */
-.chart-container.split-pt .month-board,
-.chart-container.split-pl .month-board,
-.chart-container.split-pr .month-board {
-  grid-template-columns: minmax(0, var(--chart-projects-max)) minmax(0, var(--chart-board-right-w));
-}
-
-/* 无 P：L | 趋势；趋势列有上限 */
-.chart-container.split-lt .month-board {
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--chart-board-right-w));
-}
-
-/* 无 P 无趋势：仅 L 占右轨 */
-.chart-container.split-l-right .month-board {
-  grid-template-columns: minmax(0, 1fr) var(--chart-board-right-w);
-}
-
-.chart-container.split-l-right .col-ledger {
-  grid-column: 2;
-}
-
-.chart-container.split-lt .col-ledger,
-.chart-container.split-lt .col-charts,
-.chart-container.split-pl .col-ledger,
-.chart-container.split-l-right .col-ledger {
+.chart-col :deep(.ledger-block) {
+  flex: 0 0 auto;
   min-width: 0;
-  overflow: hidden;
 }
 
-.col {
-  min-width: 0;
+.chart-col :deep(.col-projects) {
+  flex: 0 1 auto;
   min-height: 0;
-  margin-top: 12px;
+  max-width: none;
+  margin-top: 0;
 }
 
-.col-ledger {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  min-width: 0;
-  width: 100%;
-  margin-top: 12px;
-  margin-bottom: 0px;
-  box-sizing: border-box;
+.chart-col :deep(.col-projects.is-detail) {
+  flex: 0 1 auto;
+  min-height: 160px;
+  max-height: 100%;
 }
 
-.col-charts {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow: hidden;
-  align-self: stretch;
+.chart-col-ledger :deep(.ledger-block) {
+  flex: 0 1 auto;
   min-height: 0;
-  width: 100%;
-  max-width: var(--chart-board-right-w);
-  margin-top: 10px;
-  margin-bottom: 0px;
-  box-sizing: border-box;
+  max-height: 50%;
 }
 
-.col-charts.is-detail :deep(.ledger-block),
-.col-charts.is-review :deep(.month-review) {
+.chart-col-ledger.ledger-open :deep(.ledger-block) {
   flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  max-width: 100%;
-  overflow: auto;
+  max-height: none;
 }
 
-/* 叠在趋势上的 L 保持普通流 */
-.chart-section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex-shrink: 0;
-  padding: 0;
-  background: transparent;
-  box-sizing: border-box;
+.chart-col-ledger :deep(.ledger-table-wrap) {
+  flex: 1 1 auto;
+  max-height: min(420px, 40vh);
+  min-height: 0;
+}
+
+.chart-col-ledger.ledger-open :deep(.ledger-table-wrap) {
+  max-height: none;
+}
+
+.chart-col :deep(.month-review) {
+  flex: 0 1 auto;
+  min-height: 180px;
+  height: auto;
+  max-height: 100%;
+}
+
+.chart-col-review:not(.has-detail):not(.has-project-list) :deep(.month-review) {
+  flex: 0 1 auto;
+  min-height: 180px;
+  height: auto;
+  max-height: 100%;
+}
+
+
+.chart-col :deep(.trend-column) {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 @media (max-width: 900px) {
   .chart-container {
-    /* 左右 margin 后 width 仍 100% 会向右溢出，表右边贴边 */
     width: auto;
     margin: 6px 2px 0px 4px;
+    padding: 0;
     overflow-x: hidden;
     overflow-y: auto;
   }
 
-  .chart-top {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  /* top-with-ledger 是 grid，只改 flex-direction 仍会挤在同一行 */
-  .chart-container.top-with-ledger .chart-top {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  /* 单列时热图独占一行，整块居中 */
-  .heatmap-block {
-    justify-content: center;
-  }
-
-  .ledger-slot {
-    flex: 0 0 auto;
-    width: 100%;
-    min-width: 0;
-    max-width: none;
-  }
-
-  .chart-container.split-pt .month-board,
-  .chart-container.split-pl .month-board,
-  .chart-container.split-pr .month-board,
-  .chart-container.split-lt .month-board,
-  .chart-container.split-l-right .month-board,
-  .month-board {
+  .chart-board,
+  .chart-container.is-cols-1 .chart-board {
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
     overflow: visible;
-    gap: 2px;
-    align-items: stretch;
-    width: 100%;
-    max-width: 100%;
+    gap: 8px;
     min-height: auto;
     height: auto;
   }
 
-  .col {
+  .chart-col {
     overflow: visible;
-    width: 100%;
-    max-height: none;
-    align-self: auto;
-    /* 一列跟页滚：列高随内容，避免被压矮后和下一块重叠 */
-    flex: 0 0 auto;
     min-height: auto;
+    height: auto;
+    max-width: none;
   }
 
-  :deep(.col-projects) {
-    order: 1;
-    /* 窄屏一列：与手机同样左右留边 */
+  .chart-col :deep(.col-projects) {
     margin-left: 12px;
     margin-right: 8px;
     width: auto;
   }
 
-  .col-ledger {
-    order: 2;
-  }
-
-  .col-charts {
-    order: 3;
-    overflow: visible;
-    padding-bottom: 0px;
-    height: auto;
-    min-height: 0;
-    max-width: none;
-  }
-
-  /* 窄屏一列：项目细节旁的 Review / todo 与项目列同样留边 */
-  .col-charts.is-preview,
-  .col-charts.is-review {
+  .chart-col :deep(.month-review) {
+    flex: 0 0 560px;
+    height: 560px;
+    max-height: 560px;
+    min-height: 560px;
     margin-left: 12px;
     margin-right: 8px;
     width: auto;
   }
 
-  /* 项目细节旁的 Review 在单列时同样给默认高度 */
-  .col-charts.is-review :deep(.month-review) {
-    flex: 0 0 280px;
-    height: 280px;
-    max-height: 280px;
-    min-height: 280px;
+  .chart-col :deep(.trend-column) {
+    overflow: visible;
+    height: auto;
   }
 }
 
-/* 手机：热图与收支上下叠；项目/趋势锁屏宽，明细表内部横滑 */
 .chart-container.is-mobile {
   width: auto;
   max-width: 100%;
-  /* 明细展开会改变高度；预留滚动条槽，避免内容宽度跟着跳 */
   scrollbar-gutter: stable;
 }
 
-.chart-container.is-mobile.top-with-ledger .chart-top {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-}
-
-/* 手机 H|L 上下叠，热图不再给右侧收支让位 */
 .chart-container.is-mobile .heatmap-block {
   justify-content: center;
-}
-
-.chart-container.is-mobile .ledger-slot {
-  display: flex;
-  justify-content: stretch;
-  width: 100%;
-  max-width: 100%;
-  margin-top: 12px; /* 与下方项目列同样拉开 */
-}
-
-.chart-container.is-mobile .col-ledger {
-  align-items: stretch;
-  margin-top: 12px;
-  margin-bottom: 6px;
-}
-
-.chart-container.is-mobile .col-charts {
-  overflow: visible;
-  max-width: 100%;
-  min-width: 0;
-  margin-bottom: 12px; /* 与下边缘留空，避免贴底 */
-}
-
-/* 手机看 task 细节或项目细节旁的 Review：与项目列同样留边 */
-.chart-container.is-mobile .col-charts.is-preview,
-.chart-container.is-mobile .col-charts.is-review {
-  margin-left: 12px;
-  margin-right: 8px;
-  width: auto;
 }
 </style>

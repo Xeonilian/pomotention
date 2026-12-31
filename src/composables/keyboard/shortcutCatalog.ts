@@ -127,7 +127,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     mode: "sequence",
     category: "navigation",
     action: "页面跳转",
-    note: "仪表盘（Dashboard）",
+    note: "复盘（Review）",
   },
   { sequence: "ve", actionId: "route.go.settings", mode: "sequence", category: "navigation", action: "页面跳转", note: "设置（Setting）" },
   {

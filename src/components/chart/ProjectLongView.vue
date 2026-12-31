@@ -23,13 +23,7 @@
       <span v-for="(part, i) in metaParts" :key="i" class="long-meta-item">{{ part }}</span>
     </div>
 
-    <div
-      v-if="showYearDots && (dots.length || progressItemsFallback)"
-      ref="dotsRef"
-      class="long-dots"
-      :class="{ 'is-capped': dotsCapped }"
-      :style="capHeight ? { maxHeight: capHeight } : undefined"
-    >
+    <div v-if="showYearDots && dots.length" class="long-dots">
       <template v-for="item in dotItems" :key="item.key">
         <button
           v-if="item.type === 'dot'"
@@ -40,28 +34,15 @@
           :title="item.dot.jumpIso"
           @click="emit('select-dot', item.dot.jumpIso)"
         />
-        <span v-else class="long-progress" :class="{ 'is-edit': item.month === progressMonth }">
-          <input
-            v-if="item.month === progressMonth && editingProgress"
-            :ref="bindProgressInput"
-            v-model="progressDraft"
-            v-bind="formField('chart-project-progress')"
-            class="long-progress-input"
-            maxlength="3"
-            inputmode="numeric"
-            @blur="commitProgress"
-            @keydown.enter.prevent="commitProgress"
-            @keydown.esc.prevent="editingProgress = false"
-          />
-          <button v-else-if="item.month === progressMonth" type="button" class="long-progress-btn" @click="startProgressEdit">
-            <span>{{ item.value != null ? item.value : "" }}</span>
-            <span>%</span>
-          </button>
-          <template v-else>
-            <span>{{ item.value != null ? item.value : "" }}</span>
-            <span v-if="item.value != null">%</span>
-          </template>
-        </span>
+        <button
+          v-else
+          type="button"
+          class="long-month"
+          :title="item.month"
+          @click="emit('select-dot', `${item.month}-01`)"
+        >
+          {{ item.letter }}
+        </button>
       </template>
     </div>
 
@@ -72,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed } from "vue";
 import { NIcon, NTag } from "naive-ui";
 import { Dismiss20Regular } from "@vicons/fluent";
 import type { ProjectYearDot } from "@/services/chart/reviewStatsService";
@@ -81,7 +62,6 @@ import type { RepeatFreq } from "@/services/project/repeatRule";
 import ProjectMonthDetailTable from "@/components/chart/ProjectMonthDetailTable.vue";
 import TagRenderer from "@/components/TagSystem/TagRenderer.vue";
 import { useDevice } from "@/composables/platform/useDevice";
-import { formField } from "@/core/utils/formField";
 
 const props = defineProps<{
   title: string;
@@ -99,82 +79,44 @@ const props = defineProps<{
   monthDoneCount: number;
   /** 本月应到次数；无周期为 0 */
   expectedCount: number;
-  /** 有周期：done/expected；无周期：null */
+  /** 有周期：done/expected；无周期：当前月手填，未填则 null */
   completionRate: number | null;
   detailRows: ProjectMonthDetailRow[];
   selectedActivityId?: number | null;
-  /** 无周期手填进度；有周期不传 */
-  progress?: Record<string, number>;
-  /** 当前仪表盘月 YYYY-MM */
-  progressMonth?: string;
 }>();
 
 const emit = defineEmits<{
   close: [];
   "select-row": [row: ProjectMonthDetailRow];
   "select-dot": [jumpIso: string];
-  progress: [pct: number | null];
 }>();
 
 const freqLabel = computed(() => props.freq ?? "");
 
-type LongDotItem = { type: "dot"; key: string; dot: ProjectYearDot } | { type: "pct"; key: string; month: string; value: number | null };
+/** 与热图同一套月份首字母 */
+const MONTH_LETTER = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 
-/** 无周期：每月点阵末尾插入手填进度，方便看变化 */
+type LongDotItem =
+  | { type: "dot"; key: string; dot: ProjectYearDot }
+  | { type: "month"; key: string; month: string; letter: string };
+
+/** 日/周/无周期按天：月份变化时插入灰色首字母；月/年本身已按月年一颗 */
+const insertMonthLetter = computed(() => props.freq !== "monthly" && props.freq !== "yearly");
+
 const dotItems = computed<LongDotItem[]>(() => {
   const items: LongDotItem[] = [];
-  const insertPct = !props.freq && props.progress != null;
   let lastMonth = "";
-  const flushMonth = (month: string) => {
-    if (!insertPct || !month) return;
-    const value = props.progress?.[month];
-    items.push({ type: "pct", key: `pct-${month}`, month, value: value ?? null });
-  };
   for (const d of props.dots) {
     const month = d.iso.slice(0, 7);
-    if (lastMonth && month !== lastMonth) flushMonth(lastMonth);
+    if (insertMonthLetter.value && month !== lastMonth) {
+      const m = Number(month.slice(5, 7)) - 1;
+      items.push({ type: "month", key: `month-${month}`, month, letter: MONTH_LETTER[m] ?? "" });
+    }
     items.push({ type: "dot", key: d.iso, dot: d });
     lastMonth = month;
   }
-  flushMonth(lastMonth);
-  // 尚无完成日、只有手填进度：仍列出各月数字
-  if (insertPct && props.dots.length === 0) {
-    const months = new Set([...Object.keys(props.progress ?? {}), props.progressMonth].filter((m): m is string => !!m));
-    for (const month of [...months].sort()) flushMonth(month);
-  }
   return items;
 });
-
-const editingProgress = ref(false);
-const progressDraft = ref("");
-const progressInputRef = ref<HTMLInputElement | null>(null);
-
-function bindProgressInput(el: unknown) {
-  progressInputRef.value = el instanceof HTMLInputElement ? el : null;
-}
-
-const progressItemsFallback = computed(() => !props.freq && props.progress != null);
-
-function startProgressEdit() {
-  if (!props.progressMonth) return;
-  editingProgress.value = true;
-  const cur = props.progress?.[props.progressMonth];
-  progressDraft.value = cur != null ? String(cur) : "";
-  void nextTick(() => progressInputRef.value?.focus());
-}
-
-function commitProgress() {
-  if (!editingProgress.value) return;
-  editingProgress.value = false;
-  const raw = progressDraft.value.trim();
-  if (!raw) {
-    emit("progress", null);
-    return;
-  }
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return;
-  emit("progress", Math.round(n));
-}
 
 /** 无说明文字：起止日期、完成/应到、百分比 */
 const metaParts = computed(() => {
@@ -187,11 +129,6 @@ const metaParts = computed(() => {
 });
 
 const { isMobile } = useDevice();
-const dotsRef = ref<HTMLElement | null>(null);
-const capHeight = ref<string | null>(null);
-/** 桌面 365；手机半年 183。无结束且超过上限：高度定在上限点，其余滚动 */
-const dotCap = computed(() => (isMobile.value ? 183 : 365));
-const dotsCapped = computed(() => props.showYearDots && props.untilIso == null && props.dots.length > dotCap.value);
 
 /** 与当月点阵同一套：做了实心；安排日未做同色空心；没色则空圈，已做灰实心 */
 function dotStyle(d: ProjectYearDot): Record<string, string> | undefined {
@@ -204,46 +141,6 @@ function dotStyle(d: ProjectYearDot): Record<string, string> | undefined {
   if (d.scheduled) return { backgroundColor: "transparent", borderColor: c };
   return undefined;
 }
-
-function measureCap() {
-  const el = dotsRef.value;
-  if (!el || !dotsCapped.value) {
-    capHeight.value = null;
-    return;
-  }
-  const mark = el.querySelectorAll<HTMLElement>(".long-dot")[dotCap.value - 1];
-  if (!mark) {
-    capHeight.value = null;
-    return;
-  }
-  capHeight.value = `${mark.offsetTop + mark.offsetHeight}px`;
-}
-
-watch(
-  () => [props.dots.length, props.untilIso, props.showYearDots, dotCap.value] as const,
-  async () => {
-    await nextTick();
-    measureCap();
-  },
-);
-
-let dotsRo: ResizeObserver | null = null;
-
-function bindDotsObserver(el: HTMLElement | null) {
-  dotsRo?.disconnect();
-  dotsRo = null;
-  if (!el) return;
-  dotsRo = new ResizeObserver(() => measureCap());
-  dotsRo.observe(el);
-  measureCap();
-}
-
-onMounted(() => bindDotsObserver(dotsRef.value));
-watch(dotsRef, (el) => bindDotsObserver(el));
-onBeforeUnmount(() => {
-  dotsRo?.disconnect();
-  dotsRo = null;
-});
 </script>
 
 <style scoped>
@@ -334,20 +231,20 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 3px;
   align-content: flex-start;
-  flex-shrink: 0;
-}
-
-.long-dots.is-capped {
+  /* 高度不够时在点阵内滚，不把多出来的天藏掉 */
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
 }
 
-/* 手机封顶后仍可滑，条隐藏 */
-.long-view.is-mobile .long-dots.is-capped {
+/* 手机跟页滚，不在点阵里再出竖条 */
+.long-view.is-mobile .long-dots {
+  overflow: visible;
   scrollbar-width: none;
 }
 
-.long-view.is-mobile .long-dots.is-capped::-webkit-scrollbar {
+.long-view.is-mobile .long-dots::-webkit-scrollbar {
   display: none;
 }
 
@@ -372,24 +269,25 @@ onBeforeUnmount(() => {
   border-style: solid;
 }
 
-.long-progress {
-  min-width: 1.6em;
-  padding: 0 2px;
-  font-size: 10px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-secondary);
-  align-self: center;
-}
-
-.long-progress-btn,
-.long-progress-input {
+/* 换月首字母：与点同大的灰圈，避免把后面的点挤歪 */
+.long-month {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
   padding: 0;
   border: none;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  text-align: center;
+  border-radius: 50%;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 7px;
+  font-weight: 600;
+  line-height: 8px;
+  color: var(--color-text-secondary);
+  background: var(--color-background-light);
+  cursor: pointer;
 }
 
 .long-detail {
@@ -399,7 +297,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  margin-bottom: 10px;
 }
 
 /* 窄屏底栏随内容增高，明细跟页滚，避免 overflow 裁掉表体 */

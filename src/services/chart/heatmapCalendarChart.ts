@@ -14,9 +14,9 @@ const WEEK_DAYS = 7;
 /** 窄屏年历：每列 14 天（两周一轮），列数约减半以适配屏宽 */
 export const FORTNIGHT_DAYS = 14;
 const MIN_CELL = 8;
-/** 桌面允许略放大，H|L 时才能吃满左侧槽 */
+/** 手机按高度定格时的上限；桌面按列宽铺满，不再卡这个数 */
 const MAX_CELL = 20;
-/** 桌面侧栏缩放基准（与 calcCellSize 上限一致） */
+/** 桌面侧栏缩放基准 */
 export const HEATMAP_MAX_CELL = MAX_CELL;
 /** 低于此可用宽走 14 天/列年历 */
 export const NARROW_HEATMAP_MAX_WIDTH = 420;
@@ -91,13 +91,13 @@ export function layoutInsets(mobile: boolean) {
   };
 }
 
-/** 仅看可用宽度：够窄才用 14 天/列 */
+/** 可用宽够窄才用 14 天/列；是否手机由调用方决定 */
 export function useNarrowHeatmap(wrapW: number): boolean {
   return wrapW > 0 && wrapW < NARROW_HEATMAP_MAX_WIDTH;
 }
 
 /**
- * 手机：按高度定格（可横滑）；桌面：按可用宽度定格，高度随格子走，避免 wrap 高度循环压扁。
+ * 手机：按高度定格（可横滑）；桌面：按可用宽度铺满，高度随格子走，避免 wrap 高度循环压扁。
  */
 export function calcCellSize(
   mobile: boolean,
@@ -111,8 +111,8 @@ export function calcCellSize(
     return Math.max(MIN_CELL, Math.min(MAX_CELL, byH));
   }
   const weeks = calendarWeekCount(year);
-  const byW = Math.floor((wrapW - left - PAD_R) / weeks);
-  return Math.max(MIN_CELL, Math.min(MAX_CELL, byW));
+  const byW = (wrapW - left - PAD_R) / Math.max(1, weeks);
+  return Math.max(MIN_CELL, byW);
 }
 
 /** 窄屏带侧栏字母 / 顶栏月份的边距 */
@@ -124,7 +124,7 @@ function fortnightInsets() {
 export function calcFortnightCellSize(year: number, wrapW: number): number {
   const { left } = fortnightInsets();
   const cols = calendarFortnightCount(year);
-  const byW = Math.floor((wrapW - left - PAD_R) / Math.max(1, cols));
+  const byW = (wrapW - left - PAD_R) / Math.max(1, cols);
   return Math.max(MIN_CELL, byW);
 }
 

@@ -30,7 +30,7 @@ export interface ReviewOverview {
 
 export interface ProjectReview {
   projectId: number;
-  /** rule.name ?? P 标题 */
+  /** P 标题 */
   title: string;
   freq: RepeatFreq;
   /** 实到：窗内 done 的根 T 条数（不封顶，同日多条如实呈现） */
@@ -46,8 +46,8 @@ export interface ReviewResult {
   projects: ProjectReview[];
 }
 
-/** 月本打卡格：空心占位 / 空心非计划日 / 彩色空心计划日 / 彩色已做 */
-export type CheckinCell = "blank" | "off" | "miss" | "done";
+/** 月本打卡格：空心占位 / 空心非计划日 / 彩色空心计划日 / 彩色已做 / 彩色空心取消 */
+export type CheckinCell = "blank" | "off" | "miss" | "done" | "cancelled";
 
 export interface MonthCheckinRow {
   projectId: number;
@@ -154,7 +154,7 @@ export function computeReview(input: {
 
     projects.push({
       projectId: p.id,
-      title: rule.name ?? p.title,
+      title: p.title,
       freq: rule.freq,
       actual: doneRoots.length,
       expected,
@@ -198,11 +198,11 @@ function indexTodosByActivity(todos: Todo[]): Map<number, Todo[]> {
   return map;
 }
 
-/** 一次扫描：projectId → 已完成根 Activity */
-function indexRootDoneByProject(activities: Activity[]): Map<number, Activity[]> {
+/** 一次扫描：projectId → 指定状态的根 Activity */
+function indexRootByProjectStatus(activities: Activity[], status: "done" | "cancelled"): Map<number, Activity[]> {
   const map = new Map<number, Activity[]>();
   for (const a of activities) {
-    if (a.deleted || a.projectId == null || a.parentId != null || a.status !== "done") continue;
+    if (a.deleted || a.projectId == null || a.parentId != null || a.status !== status) continue;
     const list = map.get(a.projectId);
     if (list) list.push(a);
     else map.set(a.projectId, [a]);
@@ -211,7 +211,7 @@ function indexRootDoneByProject(activities: Activity[]): Map<number, Activity[]>
 }
 
 /**
- * 实到日：根 T/S 且 Activity done。
+ * 根 T/S 落到哪一天（done 与 cancelled 共用）。
  * - S：dueRange[0]（与 schedulesForAppDate 同源）
  * - T：关联 Todo.id 所在日（与 todosForAppDate 同源；不用 Activity.dueDate）
  */
@@ -361,19 +361,22 @@ export function computeMonthCheckin(input: {
 
   const rows: MonthCheckinRow[] = [];
   const todosByActivity = indexTodosByActivity(input.todos);
-  const rootDoneByProject = indexRootDoneByProject(input.activities);
+  const rootDoneByProject = indexRootByProjectStatus(input.activities, "done");
+  const rootCancelledByProject = indexRootByProjectStatus(input.activities, "cancelled");
 
   for (const p of input.projects) {
     if (p.deleted) continue;
     const rule = parseRepeatRule(p.description);
     const rootDone = rootDoneByProject.get(p.id) ?? [];
+    const rootCancelled = rootCancelledByProject.get(p.id) ?? [];
     const doneDays = doneActivityDaySet(rootDone, todosByActivity, startIso, endIso);
+    const cancelledDays = doneActivityDaySet(rootCancelled, todosByActivity, startIso, endIso);
     const doneDaysAll = doneActivityDaySet(rootDone, todosByActivity);
 
     if (rule) {
       // 窗内月份始终上榜；窗外月份只有本月做过才上，避免完成日被裁掉
       const inWindow = !(endIso < rule.start) && !(rule.until != null && startIso > rule.until);
-      if (!inWindow && doneDays.size === 0) continue;
+      if (!inWindow && doneDays.size === 0 && cancelledDays.size === 0) continue;
       // 年重复：当月无安排且无相关 Activity 不上榜
       if (rule.freq === "yearly") {
         const hasDue = dayIsos.some((iso) => isRepeatDueOn(rule, iso));
@@ -385,9 +388,11 @@ export function computeMonthCheckin(input: {
 
       for (const iso of dayIsos) {
         const scheduled = isRepeatDueOn(rule, iso);
-        // 做了就涂上，起止日之外也一样
+        // 做了就涂上，起止日之外也一样；取消优先于空心计划日
         if (doneDays.has(iso)) {
           cells.push("done");
+        } else if (cancelledDays.has(iso)) {
+          cells.push("cancelled");
         } else if (iso < rule.start || (rule.until != null && iso > rule.until)) {
           cells.push("blank");
         } else if (!scheduled) {
@@ -405,7 +410,7 @@ export function computeMonthCheckin(input: {
 
       rows.push({
         projectId: p.id,
-        title: rule.name ?? p.title,
+        title: p.title,
         kind: "cyclic",
         freq: rule.freq,
         tagId: p.tagId,
@@ -422,9 +427,13 @@ export function computeMonthCheckin(input: {
 
     // 无周期：本月 0 次且从未手填进度不上榜；填过进度的每月都上，方便 review
     const progress = readProjectProgress(p.description);
-    if (doneDays.size === 0 && Object.keys(progress).length === 0) continue;
+    if (doneDays.size === 0 && cancelledDays.size === 0 && Object.keys(progress).length === 0) continue;
 
-    const cells: CheckinCell[] = dayIsos.map((iso) => (doneDays.has(iso) ? "done" : "blank"));
+    const cells: CheckinCell[] = dayIsos.map((iso) => {
+      if (doneDays.has(iso)) return "done";
+      if (cancelledDays.has(iso)) return "cancelled";
+      return "blank";
+    });
     const doneCount = dayIsos.filter((iso) => doneDays.has(iso) && iso <= todayIso).length;
     const manualPct = progress[monthKey];
 
@@ -464,7 +473,7 @@ function resolveProjectLongDotRange(input: ProjectLongDotInput): ProjectLongDotR
   const todayIso = input.todayIso ?? getDateKey(Date.now());
   const rule = parseRepeatRule(input.project.description);
   const todosByActivity = indexTodosByActivity(input.todos);
-  const rootDone = indexRootDoneByProject(input.activities).get(input.project.id) ?? [];
+  const rootDone = indexRootByProjectStatus(input.activities, "done").get(input.project.id) ?? [];
   const doneDays = doneActivityDaySet(rootDone, todosByActivity);
   const doneIsos = [...doneDays].sort();
   const firstDone = doneIsos[0];
@@ -595,10 +604,14 @@ function computeProjectYearPeriodDots(input: ProjectLongDotInput): ProjectYearDo
   return dots;
 }
 
+/** 展开长线只留最近这些天；再长的仍截最近一段，栏内超出用滚动看 */
+const LONG_DOT_MAX_DAYS = 365;
+
 /** 展开长线：日/周/无周期按天；月按月；年按年 */
 export function computeProjectLongDots(input: ProjectLongDotInput): ProjectYearDot[] {
   const rule = parseRepeatRule(input.project.description);
   if (rule?.freq === "monthly") return computeProjectMonthDots(input);
   if (rule?.freq === "yearly") return computeProjectYearPeriodDots(input);
-  return computeProjectYearDots(input);
+  const dots = computeProjectYearDots(input);
+  return dots.length > LONG_DOT_MAX_DAYS ? dots.slice(-LONG_DOT_MAX_DAYS) : dots;
 }

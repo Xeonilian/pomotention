@@ -241,6 +241,11 @@ import { CAPTURE_UI_ENABLED } from "@/core/capture";
 import { getLifeRecordKind, LIFE_RECORD_DEFS, lifeRecordDayOf } from "@/core/lifeRecord";
 import { findLifeRecordTaskForDay } from "@/services/lifeRecord/lifeRecordService";
 import { usePublicHolidays, plannerHolidayMapKey, plannerHolidayRangeKey } from "@/composables/planner/usePublicHolidays";
+import {
+  markPlannerCalendarCycleApply,
+  nextPlannerViewFromCalendarClick,
+  syncPlannerCalendarCycleOnViewChange,
+} from "@/composables/planner/plannerCalendarCycle";
 import { registerPlannerKeyboardCommandApi } from "@/composables/keyboard/usePlannerKeyboardCommands";
 import { registerPlannerDayEnterEditTitle, registerPlannerDaySpaceToggleCheck } from "@/composables/keyboard/usePlannerKeyboardNavigator";
 import {
@@ -442,6 +447,7 @@ watch(daySheetActive, (active) => {
 watch(
   () => settingStore.settings.viewSet,
   (view, prev) => {
+    syncPlannerCalendarCycleOnViewChange();
     lifePlannerLayerStore.onViewSetChange(view);
     // 日视图的录入区只占下方任务区；离开日视图先关掉，避免切到周/月后铺满中间
     if (prev === "day" && view !== "day") lifePlannerLayerStore.closeDaySheet();
@@ -1462,20 +1468,17 @@ function onDateSet(direction: "prev" | "next" | "today" | "query", queryTs?: num
   selectedTaskId.value = null;
 }
 
-// 切换视图
+// 切换视图：非日先回日；从日连点则日→周→月→年
 function onViewSet() {
-  const order: readonly ViewType[] = ["day", "week", "month", "year"] as const;
   const cur = settingStore.settings.viewSet as ViewType;
-  const idx = order.indexOf(cur);
-  const next = order[(idx + 1) % order.length];
+  const next = nextPlannerViewFromCalendarClick(cur);
+  markPlannerCalendarCycleApply();
   settingStore.settings.viewSet = next;
-  if (cur === "week") {
+  if (next === "week" || next === "month") {
     settingStore.settings.topHeight = 610;
-  } else if (cur === "day") {
-    settingStore.settings.topHeight = 610;
-  } else if (cur === "month") {
+  } else if (next === "year") {
     settingStore.settings.topHeight = 450;
-  } else if (cur === "year") {
+  } else {
     settingStore.settings.topHeight = 300;
   }
 }

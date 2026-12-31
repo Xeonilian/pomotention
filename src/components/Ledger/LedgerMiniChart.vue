@@ -18,6 +18,7 @@ import { TooltipComponent, GridComponent, LegendComponent, GraphicComponent } fr
 import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts";
 import type { LedgerPieSlice, LedgerTrendBucket } from "@/services/ledger/ledgerQueryService";
+import { useDevice } from "@/composables/platform/useDevice";
 
 echarts.use([PieChart, BarChart, TooltipComponent, GridComponent, LegendComponent, GraphicComponent, CanvasRenderer]);
 
@@ -47,6 +48,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   trendDayClick: [dayStart: number];
 }>();
+
+const { isMobile } = useDevice();
 
 const chartStyle = computed(() => (props.fill ? { height: "100%", minHeight: "160px" } : { height: `${props.height}px` }));
 
@@ -123,7 +126,10 @@ function buildPieOption(): EChartsOption {
       {
         type: "pie",
         radius: ["42%", "68%"],
-        label: { show: true, formatter: "{b}" },
+        // 手机画布扁宽：标签贴边，用满左右空隙；默认 alignTo none 会提前 truncate
+        label: isMobile.value
+          ? { show: true, formatter: "{b}", alignTo: "edge", edgeDistance: 6, bleedMargin: 2 }
+          : { show: true, formatter: "{b}" },
         labelLine: { show: true },
         data: props.pieSlices.map((s) => ({ name: s.name, value: s.value })),
       },
@@ -259,7 +265,7 @@ function trendBucketsKey(buckets: LedgerTrendBucket[]): string {
 watch(
   () =>
     props.kind === "pie"
-      ? [props.kind, pieSlicesKey(props.pieSlices), props.emptyLabel, props.fill, props.height]
+      ? [props.kind, pieSlicesKey(props.pieSlices), props.emptyLabel, props.fill, props.height, isMobile.value]
       : [
           props.kind,
           trendBucketsKey(props.trendBuckets),

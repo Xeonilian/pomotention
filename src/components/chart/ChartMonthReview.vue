@@ -1,16 +1,36 @@
 <template>
   <section class="month-review" :class="{ 'is-mobile': isMobile }" :style="markdownReaderStyle">
-    <div class="month-review__actions">
-      <n-button text circle size="small" title="书写模板" @mousedown.prevent @click="openTemplateDialog">
-        <template #icon>
-          <n-icon><BookAdd20Regular /></n-icon>
-        </template>
-      </n-button>
-      <n-button text circle size="small" title="下载 CSV" :disabled="busy" @mousedown.prevent @click="downloadCsv">
-        <template #icon>
-          <n-icon><ArrowDownload20Regular /></n-icon>
-        </template>
-      </n-button>
+    <div class="month-review__toolbar">
+      <div class="month-review__month">
+        <n-button text size="small" title="上一月" @click="emit('prev-month')">
+          <template #icon>
+            <n-icon><ArrowLeft24Filled /></n-icon>
+          </template>
+        </n-button>
+        <span class="month-review__month-label">{{ monthLabel }}</span>
+        <n-button text size="small" title="下一月" :disabled="!canNextMonth" @click="emit('next-month')">
+          <template #icon>
+            <n-icon><ArrowRight24Filled /></n-icon>
+          </template>
+        </n-button>
+      </div>
+      <div class="month-review__actions">
+        <n-button text circle size="small" title="复盘布局" @mousedown.prevent @click="emit('open-layout')">
+          <template #icon>
+            <n-icon><SquareMultiple20Regular /></n-icon>
+          </template>
+        </n-button>
+        <n-button text circle size="small" title="书写模板" @mousedown.prevent @click="openTemplateDialog">
+          <template #icon>
+            <n-icon><BookAdd20Regular /></n-icon>
+          </template>
+        </n-button>
+        <n-button text circle size="small" title="下载 CSV" :disabled="busy" @mousedown.prevent @click="downloadCsv">
+          <template #icon>
+            <n-icon><ArrowDownload20Regular /></n-icon>
+          </template>
+        </n-button>
+      </div>
     </div>
     <div
       v-if="!editing"
@@ -19,7 +39,7 @@
       title="单击启动编辑"
       @click="startEdit"
     >
-      <div v-if="!draft" class="month-review__placeholder">单击开启本月回顾</div>
+      <div v-if="!draft" class="month-review__placeholder">单击开启月度复盘</div>
       <div v-else v-html="html"></div>
     </div>
     <textarea
@@ -43,15 +63,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, toValue, watch } from "vue";
 import { NButton, NIcon, useNotification } from "naive-ui";
-import { ArrowDownload20Regular, BookAdd20Regular } from "@vicons/fluent";
+import { ArrowDownload20Regular, ArrowLeft24Filled, ArrowRight24Filled, BookAdd20Regular, SquareMultiple20Regular } from "@vicons/fluent";
 import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
-import {
-  collapseMonthReview,
-  readMonthReviewMarkdown,
-  saveMonthReviewMarkdown,
-} from "@/services/chart/monthReviewRecord";
+import { collapseMonthReview, readMonthReviewMarkdown, saveMonthReviewMarkdown } from "@/services/chart/monthReviewRecord";
 import { monthKeyFromTs } from "@/services/project/projectProgress";
 import { formField } from "@/core/utils/formField";
 import { markdownReaderCssVars } from "@/core/utils/markdownReaderStyle";
@@ -77,6 +93,16 @@ import {
 const props = defineProps<{
   dateRange: DateRange;
   checkinRows: MonthCheckinRow[];
+  monthLabel: string;
+  canNextMonth: boolean;
+}>();
+
+const emit = defineEmits<{
+  "prev-month": [];
+  "next-month": [];
+  "open-layout": [];
+  "review-open": [];
+  "review-close": [];
 }>();
 
 const { isMobile } = useDevice();
@@ -160,6 +186,7 @@ function freshMarkdown(): string {
 function syncFromMonth() {
   collapseMonthReview(monthKey.value);
   draft.value = saved.value ?? "";
+  if (editing.value) emit("review-close");
   editing.value = false;
 }
 
@@ -177,6 +204,7 @@ function startEdit() {
   }
   baseline.value = draft.value;
   editing.value = true;
+  emit("review-open");
   nextTick(() => textareaRef.value?.focus());
 }
 
@@ -187,6 +215,7 @@ function finishEdit() {
     saveMarkdown(draft.value);
   }
   editing.value = false;
+  emit("review-close");
 }
 
 function openTemplateDialog() {
@@ -233,6 +262,7 @@ async function downloadCsv() {
 
 watch(monthKey, () => {
   draft.value = "";
+  if (editing.value) emit("review-close");
   editing.value = false;
   syncFromMonth();
 });
@@ -251,7 +281,7 @@ watch(saved, (text) => {
 <style scoped>
 .month-review {
   position: relative;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -259,21 +289,50 @@ watch(saved, (text) => {
   max-width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 0;
+  height: auto;
+  padding: 6px 8px;
   overflow: hidden;
   box-sizing: border-box;
-  margin-bottom: 4px;
+
+  /* 与明细表同一套细框 */
+  border: 1px solid var(--n-border-color, var(--color-border, #eaeef2));
+  border-radius: 8px;
 }
-.month-review__actions {
-  position: absolute;
-  top: 8px;
-  right: 2px;
-  z-index: 1;
+.month-review__toolbar {
+  flex: 0 0 auto;
   display: flex;
-  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0 6px;
+}
+
+.month-review__month {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.month-review__month-label {
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  min-width: 5.5em;
+  text-align: center;
+  color: #24292f;
+}
+
+.month-review__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
 }
 .month-review__body {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   overflow: auto;
   min-width: 0;
   min-height: 0;
@@ -415,19 +474,21 @@ watch(saved, (text) => {
 .month-review__placeholder {
   color: var(--color-text-secondary, #8b949e);
   box-sizing: border-box;
-  height: 100%;
+  min-height: 180px;
   display: flex;
   padding-top: 20px;
   justify-content: center;
   text-align: center;
 }
 .month-review__textarea {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   width: 100%;
-  height: 100%;
-  min-height: 0;
+  height: auto;
+  min-height: 180px;
+  field-sizing: content;
+  overflow: auto;
   margin: 0;
-  padding: 6px 64px 6px 8px; /* 右上角按钮不挡编辑文字 */
+  padding: 6px 8px;
   border: none;
   border-radius: 12px;
   resize: none;
@@ -440,10 +501,10 @@ watch(saved, (text) => {
 }
 /* 手机：Review 固定高度，编辑时也不跟着内容长高 */
 .month-review.is-mobile {
-  flex: 0 0 280px;
-  height: 280px;
-  max-height: 280px;
-  min-height: 280px;
+  flex: 0 0 560px;
+  height: 560px;
+  max-height: 560px;
+  min-height: 560px;
   overflow: hidden;
 }
 
@@ -451,16 +512,17 @@ watch(saved, (text) => {
 .month-review.is-mobile .month-review__textarea {
   flex: 1 1 auto;
   min-height: 0;
+  height: 100%;
   overflow: auto;
 }
 
 /* 900px 起单列：尚未算手机时也给同样默认高度，避免缩成内容高 */
 @media (max-width: 900px) {
   .month-review {
-    flex: 0 0 280px;
-    height: 280px;
-    max-height: 280px;
-    min-height: 280px;
+    flex: 0 0 560px;
+    height: 560px;
+    max-height: 560px;
+    min-height: 560px;
     overflow: hidden;
   }
 
@@ -468,6 +530,7 @@ watch(saved, (text) => {
   .month-review__textarea {
     flex: 1 1 auto;
     min-height: 0;
+    height: 100%;
     overflow: auto;
   }
 }
