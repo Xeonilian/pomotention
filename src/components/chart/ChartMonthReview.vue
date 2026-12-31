@@ -67,11 +67,7 @@ import { ArrowDownload20Regular, ArrowLeft24Filled, ArrowRight24Filled, BookAdd2
 import type { Activity } from "@/core/types/Activity";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
-import {
-  collapseMonthReview,
-  readMonthReviewMarkdown,
-  saveMonthReviewMarkdown,
-} from "@/services/chart/monthReviewRecord";
+import { collapseMonthReview, readMonthReviewMarkdown, saveMonthReviewMarkdown } from "@/services/chart/monthReviewRecord";
 import { monthKeyFromTs } from "@/services/project/projectProgress";
 import { formField } from "@/core/utils/formField";
 import { markdownReaderCssVars } from "@/core/utils/markdownReaderStyle";
@@ -294,10 +290,13 @@ watch(saved, (text) => {
   min-width: 0;
   min-height: 0;
   height: auto;
-  padding: 0;
+  padding: 6px 8px;
   overflow: hidden;
   box-sizing: border-box;
-  margin-bottom: 4px;
+
+  /* 与明细表同一套细框 */
+  border: 1px solid var(--n-border-color, var(--color-border, #eaeef2));
+  border-radius: 8px;
 }
 .month-review__toolbar {
   flex: 0 0 auto;
@@ -502,10 +501,10 @@ watch(saved, (text) => {
 }
 /* 手机：Review 固定高度，编辑时也不跟着内容长高 */
 .month-review.is-mobile {
-  flex: 0 0 280px;
-  height: 280px;
-  max-height: 280px;
-  min-height: 280px;
+  flex: 0 0 560px;
+  height: 560px;
+  max-height: 560px;
+  min-height: 560px;
   overflow: hidden;
 }
 
@@ -520,10 +519,10 @@ watch(saved, (text) => {
 /* 900px 起单列：尚未算手机时也给同样默认高度，避免缩成内容高 */
 @media (max-width: 900px) {
   .month-review {
-    flex: 0 0 280px;
-    height: 280px;
-    max-height: 280px;
-    min-height: 280px;
+    flex: 0 0 560px;
+    height: 560px;
+    max-height: 560px;
+    min-height: 560px;
     overflow: hidden;
   }
 

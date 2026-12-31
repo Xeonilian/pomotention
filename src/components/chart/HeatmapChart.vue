@@ -151,7 +151,8 @@ function paint(forceData = false) {
   // const sideChrome = mobile ? 0 : 28;
   const sideChrome = 0;
   const measureW = mobile ? Math.max(rect.width, rootW) : Math.max(200, Math.max(0, rootW - sideChrome));
-  const narrow = useNarrowHeatmap(measureW);
+  /* 电脑始终 7 行周历；14 行只留给手机窄宽 */
+  const narrow = mobile && useNarrowHeatmap(measureW);
 
   const metric = props.config.metricName as MetricName;
   const byDay = pomodoroByDayForYear(currentYear.value, metric, dataStore.getAggregatedData);

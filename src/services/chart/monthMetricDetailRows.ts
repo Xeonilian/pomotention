@@ -5,22 +5,9 @@ import type { Task } from "@/core/types/Task";
 import type { DateRange } from "@/core/types/ChartConfig";
 import { getDateRangeBounds } from "@/core/types/ChartConfig";
 import { countCompletedPomos } from "@/services/timer/realPomoState";
-import {
-  drinkKindLabel,
-  drinkKindOf,
-  eatCourseLabel,
-  getLifeRecordKind,
-  parseLifeRecordPlaceholder,
-} from "@/core/lifeRecord";
-export type ChartMetricDetailKind =
-  | "pomodoro"
-  | "interrupt"
-  | "energy"
-  | "reward"
-  | "drink"
-  | "eat"
-  | "sleep"
-  | "activity";
+import { drinkKindLabel, drinkKindOf, eatCourseLabel, getLifeRecordKind, parseLifeRecordPlaceholder } from "@/core/lifeRecord";
+import { isDayEnergyActivityTitle } from "@/core/dayEnergy";
+export type ChartMetricDetailKind = "pomodoro" | "interrupt" | "energy" | "reward" | "drink" | "eat" | "sleep" | "activity";
 
 export type MetricDetailColumn = { key: string; label: string };
 
@@ -53,6 +40,13 @@ function fmtDate(ts: number): string {
 function fmtHm(ts: number): string {
   const d = new Date(ts);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** 日精力桶占位标题对外显示为精力打卡 */
+function displayTaskTitle(title?: string | null): string {
+  const t = title?.trim() || "";
+  if (isDayEnergyActivityTitle(t)) return "精力打卡";
+  return t;
 }
 
 export function buildMonthMetricDetailTable(input: {
@@ -88,7 +82,7 @@ export function buildMonthMetricDetailTable(input: {
         cells: {
           date: fmtDate(when),
           time: fmtHm(when),
-          title: todo.activityTitle?.trim() || "",
+          title: displayTaskTitle(todo.activityTitle),
           project: todo.projectName?.trim() || "",
           count: String(completed),
           est: est > 0 ? String(est) : "",
@@ -121,7 +115,7 @@ export function buildMonthMetricDetailTable(input: {
             time: fmtHm(ts),
             type: r.interruptionType,
             mins: typeof r.durationMinutes === "number" && r.durationMinutes > 0 ? String(r.durationMinutes) : "",
-            activity: task.activityTitle?.trim() || "",
+            activity: displayTaskTitle(task.activityTitle),
             what: r.description?.trim() || "",
           },
         });
@@ -153,7 +147,7 @@ export function buildMonthMetricDetailTable(input: {
             date: fmtDate(ts),
             time: fmtHm(ts),
             value: String(r.value),
-            activity: task.activityTitle?.trim() || "",
+            activity: displayTaskTitle(task.activityTitle),
             note: r.description?.trim() || "",
           },
         });

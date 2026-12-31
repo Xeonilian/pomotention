@@ -61,8 +61,8 @@ onBeforeUnmount(() => {
   stackMq = null;
 });
 
-/** 窄列：够写两位数字；日期列保持可读 */
-const NUM_W = 28;
+/** 分值列：够写 2.5 这类一位小数，不换行 */
+const NUM_W = 30;
 const DATE_W = 48;
 const CLASS_W = 28;
 
@@ -112,20 +112,15 @@ const sortedRows = computed(() => {
 const columns = computed<DataTableColumns<ProjectMonthDetailRow>>(() => [
   {
     title: () =>
-      h(
-        "button",
-        { type: "button", class: "hdr-btn", title: "按日期排序", onClick: onDateHeaderClick },
-        [
-          h(
-            NIcon,
-            { size: 16 },
-            {
-              default: () =>
-                h(sortKey.value === "date" && sortDir.value === "asc" ? ArrowSortUp24Filled : ArrowSortDown24Filled),
-            },
-          ),
-        ],
-      ),
+      h("button", { type: "button", class: "hdr-btn", title: "按日期排序", onClick: onDateHeaderClick }, [
+        h(
+          NIcon,
+          { size: 16 },
+          {
+            default: () => h(sortKey.value === "date" && sortDir.value === "asc" ? ArrowSortUp24Filled : ArrowSortDown24Filled),
+          },
+        ),
+      ]),
     key: "date",
     width: DATE_W,
     titleAlign: "center",
@@ -137,39 +132,42 @@ const columns = computed<DataTableColumns<ProjectMonthDetailRow>>(() => [
     width: CLASS_W,
     align: "center",
     render: (row) =>
-      h(
-        NTag,
-        { size: "tiny", round: true, bordered: false, class: row.class === "S" ? "is-s" : "is-t" },
-        { default: () => row.class },
-      ),
+      h(NTag, { size: "tiny", round: true, bordered: false, class: row.class === "S" ? "is-s" : "is-t" }, { default: () => row.class }),
   },
   {
     title: () => h("button", { type: "button", class: "hdr-btn", onClick: () => onMetricHeaderClick("pomo") }, "🍅"),
     key: "pomo",
     width: NUM_W,
-    align: "right",
+    titleAlign: "center",
+    align: "center",
+    className: "is-metric",
     render: (row) => cellNum(row.pomo, "count"),
   },
   {
     title: () => h("button", { type: "button", class: "hdr-btn", onClick: () => onMetricHeaderClick("energy") }, "⚡"),
     key: "energy",
     width: NUM_W,
-    align: "right",
+    titleAlign: "center",
+    align: "center",
+    className: "is-metric",
     render: (row) => cellNum(row.energy, "avg"),
   },
   {
     title: () => h("button", { type: "button", class: "hdr-btn", onClick: () => onMetricHeaderClick("reward") }, "😀"),
     key: "reward",
     width: NUM_W,
-    align: "right",
+    titleAlign: "center",
+    align: "center",
+    className: "is-metric",
     render: (row) => cellNum(row.reward, "avg"),
   },
   {
-    title: () =>
-      h("button", { type: "button", class: "hdr-btn", onClick: () => onMetricHeaderClick("interrupt") }, "💭"),
+    title: () => h("button", { type: "button", class: "hdr-btn", onClick: () => onMetricHeaderClick("interrupt") }, "💭"),
     key: "interrupt",
     width: NUM_W,
-    align: "right",
+    titleAlign: "center",
+    align: "center",
+    className: "is-metric",
     render: (row) => cellNum(row.interrupt, "count"),
   },
   {
@@ -235,6 +233,25 @@ function rowProps(row: ProjectMonthDetailRow) {
 .project-detail-table :deep(.n-data-table-td) {
   padding: 5px 6px !important;
   vertical-align: middle;
+}
+
+/* 四个分值：等宽略小，单行写完 2.5 */
+.project-detail-table :deep(.n-data-table-th.is-metric),
+.project-detail-table :deep(.n-data-table-td.is-metric) {
+  text-align: center;
+}
+
+.project-detail-table :deep(.n-data-table-td.is-metric) {
+  font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-detail-table :deep(.n-data-table-th.is-metric .n-data-table-th__title-wrapper),
+.project-detail-table :deep(.n-data-table-th.is-metric .hdr-btn) {
+  justify-content: center;
+  width: 100%;
 }
 
 /* 表头不用 Naive 灰底；滚动时仍用栏底色挡住行字 */

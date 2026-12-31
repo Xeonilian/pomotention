@@ -91,7 +91,7 @@ export function layoutInsets(mobile: boolean) {
   };
 }
 
-/** 仅看可用宽度：够窄才用 14 天/列 */
+/** 可用宽够窄才用 14 天/列；是否手机由调用方决定 */
 export function useNarrowHeatmap(wrapW: number): boolean {
   return wrapW > 0 && wrapW < NARROW_HEATMAP_MAX_WIDTH;
 }

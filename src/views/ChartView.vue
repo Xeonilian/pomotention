@@ -1,10 +1,9 @@
 <template>
   <!--
-    栏数只跟宽度：≤900 一栏；901–1279 两栏；≥1280 三栏。
-    3 栏：左 P1 列表 + 选中后同栏出 P3 细节，中 月度复盘，右 H + L + T
-    2 栏：左 月度复盘（P3 也在左），右 L + H + 列表 + T
+    栏数只跟宽度：≤900 一栏；更宽最多两栏，不再出三栏。
+    2 栏：左 月度复盘在上、项目列表在下并贴底拉满；右 H + L + T
+    选中项目：列表和 HTL 用 display:none 藏起，细节和 task 预览出现在右列
     1 栏：L → T → H → 列表/P3 → 月度复盘
-    关一块只从原栏拿掉；月度复盘在三栏中列、两栏左列（单列时在最底）。
   -->
   <div ref="chartRoot" class="chart-container" :class="[`is-cols-${colCount}`, `is-visible-${visibleCols}`, { 'is-mobile': isMobile }]">
     <div class="chart-rail">
@@ -14,8 +13,8 @@
           class="chart-col"
           :class="{
             'chart-col-review': colCount === 2,
-            'chart-col-list': colCount === 3,
-            'has-detail': (colCount === 2 || colCount === 3) && selectedProjectId != null,
+            'has-project-list': colCount === 2 && showP && selectedProjectId == null,
+            'has-detail': colCount === 2 && selectedProjectId != null,
           }"
         >
           <template v-if="colCount === 1">
@@ -65,7 +64,7 @@
               @review-close="reviewPaneOpen = false"
             />
           </template>
-          <!-- 两列：复盘在左列；点开项目后细节仍在左列，列表先收起 -->
+          <!-- 两列：复盘在上，列表在下；选中后列表 display:none，不卸载 -->
           <ChartMonthReview
             v-if="colCount === 2"
             :date-range="monthRange"
@@ -79,19 +78,8 @@
             @review-close="reviewPaneOpen = false"
           />
           <ChartProjectColumn
-            v-if="colCount === 2 && showP && selectedProjectId != null"
-            :month-offset="monthOffset"
-            :date-range="monthRange"
-            :selected-project-id="selectedProjectId"
-            :preview-activity-id="previewActivityId"
-            @select="onSelectProject"
-            @close="onCloseProject"
-            @select-row="onSelectActivityRow"
-            @select-dot="onLongDotSelect"
-          />
-          <!-- 三列：列表在左列，选中后细节也在左列下方 -->
-          <ChartProjectColumn
-            v-if="colCount === 3 && showP"
+            v-if="colCount === 2 && showP"
+            v-show="selectedProjectId == null"
             pane="list"
             uncapped
             :month-offset="monthOffset"
@@ -103,8 +91,46 @@
             @select-row="onSelectActivityRow"
             @select-dot="onLongDotSelect"
           />
+        </section>
+
+        <section
+          v-if="showRightCol"
+          class="chart-col"
+          :class="{
+            'chart-col-ledger': colCount === 2 && selectedProjectId == null,
+            'ledger-open': ledgerEntriesOpen,
+            'has-detail': colCount === 2 && selectedProjectId != null,
+          }"
+        >
+          <!-- 选中后 HTL 用 display:none 藏起，图不卸载 -->
+          <div v-show="selectedProjectId == null" class="chart-hlt">
+            <div v-if="colCount !== 1 && showH" class="heatmap-block">
+              <HeatmapChart
+                :config="heatmapConfig"
+                :selected-year="heatmapYear"
+                :selected-month="heatmapMonth"
+                @select-month="onHeatmapSelectMonth"
+              />
+            </div>
+            <ChartLedgerBlock
+              v-if="showL"
+              :date-range="monthRange"
+              dockable
+              :docked="ledgerEntriesOpen"
+              :show-entries="ledgerEntriesOpen"
+              @toggle-entries="toggleLedgerEntries"
+            />
+            <ChartTrendColumn
+              v-if="showTrends && colCount !== 1"
+              v-show="!ledgerEntriesOpen"
+              :date-range="monthRange"
+              :show-focus="showFocus"
+              :show-life="showLife"
+            />
+          </div>
           <ChartProjectColumn
-            v-if="colCount === 3 && showP && selectedProjectId != null"
+            v-if="colCount === 2 && showP"
+            v-show="selectedProjectId != null"
             pane="detail"
             :month-offset="monthOffset"
             :date-range="monthRange"
@@ -114,67 +140,6 @@
             @close="onCloseProject"
             @select-row="onSelectActivityRow"
             @select-dot="onLongDotSelect"
-          />
-        </section>
-
-        <section v-if="showMidCol" class="chart-col chart-col-mid chart-col-review">
-          <ChartMonthReview
-            :date-range="monthRange"
-            :checkin-rows="reviewCheckinRows"
-            :month-label="monthLabel"
-            :can-next-month="monthOffset < 0"
-            @prev-month="shiftMonth(-1)"
-            @next-month="shiftMonth(1)"
-            @open-layout="showLayoutDialog = true"
-            @review-open="reviewPaneOpen = true"
-            @review-close="reviewPaneOpen = false"
-          />
-        </section>
-
-        <section v-if="showRightCol" class="chart-col" :class="{ 'chart-col-ledger': colCount === 3, 'ledger-open': ledgerEntriesOpen }">
-          <div v-if="colCount === 3 && showH" class="heatmap-block">
-            <HeatmapChart
-              :config="heatmapConfig"
-              :selected-year="heatmapYear"
-              :selected-month="heatmapMonth"
-              @select-month="onHeatmapSelectMonth"
-            />
-          </div>
-          <ChartLedgerBlock
-            v-if="showL"
-            :date-range="monthRange"
-            dockable
-            :docked="ledgerEntriesOpen"
-            :show-entries="ledgerEntriesOpen"
-            @toggle-entries="toggleLedgerEntries"
-          />
-          <template v-if="colCount === 2">
-            <div v-if="showH" class="heatmap-block">
-              <HeatmapChart
-                :config="heatmapConfig"
-                :selected-year="heatmapYear"
-                :selected-month="heatmapMonth"
-                @select-month="onHeatmapSelectMonth"
-              />
-            </div>
-            <ChartProjectColumn
-              v-if="showP && selectedProjectId == null"
-              :month-offset="monthOffset"
-              :date-range="monthRange"
-              :selected-project-id="null"
-              :preview-activity-id="null"
-              @select="onSelectProject"
-              @close="onCloseProject"
-              @select-row="onSelectActivityRow"
-              @select-dot="onLongDotSelect"
-            />
-          </template>
-          <ChartTrendColumn
-            v-if="showTrends && colCount !== 1"
-            v-show="!ledgerEntriesOpen"
-            :date-range="monthRange"
-            :show-focus="showFocus"
-            :show-life="showLife"
           />
         </section>
       </div>
@@ -227,21 +192,15 @@ const selectedProjectId = ref<number | null>(viewState.chartProjectId);
 const { checkin } = useMonthCheckinCache(monthOffset);
 const reviewCheckinRows = computed(() => checkin.value?.rows ?? []);
 
-/** 单列整页；两列左列放复盘；三列左列放项目列表，选中后也不收列 */
-const showLeftCol = computed(() => {
-  if (colCount.value !== 3) return true;
-  return showP.value;
-});
-const showMidCol = computed(() => colCount.value === 3);
+/** 单列整页；两列左列始终放复盘（列表可关） */
+const showLeftCol = computed(() => true);
 const showRightCol = computed(() => {
   if (colCount.value === 1) return false;
-  if (colCount.value === 2) return showL.value || showTrends.value || showH.value || showP.value;
-  return showH.value || showL.value || showTrends.value;
+  return showH.value || showL.value || showTrends.value || selectedProjectId.value != null;
 });
 const visibleCols = computed(() => {
   let n = 0;
   if (showLeftCol.value) n += 1;
-  if (showMidCol.value) n += 1;
   if (showRightCol.value) n += 1;
   return Math.max(1, n);
 });
@@ -369,8 +328,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .chart-container {
   --chart-metric-row-min-h: 40px;
-  --chart-col-gap: 8px;
-  --chart-col-max: 800px;
+  --chart-col-gap: 10px;
+  --chart-col-max: 650px;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -414,12 +373,9 @@ onBeforeUnmount(() => {
 }
 
 .chart-container.is-visible-2 .chart-board {
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
-}
-
-.chart-container.is-visible-3 .chart-board {
-  /* 第一列比均分宽 50px，其余两列平分剩下的 */
-  grid-template-columns: minmax(0, calc((100% - 2 * var(--chart-col-gap)) / 3 + 50px)) minmax(0, 1fr) minmax(0, 1fr);
+  /* 两栏各最多 850；多出来的宽度左右留白，两列一起居中 */
+  grid-template-columns: minmax(0, var(--chart-col-max)) minmax(0, var(--chart-col-max));
+  justify-content: center;
 }
 
 .chart-col {
@@ -430,36 +386,105 @@ onBeforeUnmount(() => {
   min-height: 0;
   width: 100%;
   max-width: var(--chart-col-max);
-  /* 封顶后贴左，多出来的宽度留在右侧 */
-  justify-self: start;
+  justify-self: stretch;
   overflow: hidden;
 }
 
-/* 左栏复盘、中栏项目：按内容收住，不拉满窗口；超出再在栏内滚 */
-.chart-col-review,
-.chart-col-mid,
-.chart-col-list {
-  align-self: start;
-  height: auto;
-  max-height: 100%;
-  overflow: auto;
+/* 只剩一栏时拉满可用宽度，右侧不再空一大块 */
+.chart-container.is-cols-1 .chart-col,
+.chart-container.is-visible-1 .chart-col {
+  max-width: none;
 }
 
-/* 三列左栏项目列表：上方 20px，左右留空，不贴边 */
-.chart-col-list {
+/* 两列左栏：复盘吃掉列表上方剩余高度，列表按内容贴底 */
+.chart-col-review.has-project-list {
+  align-self: stretch;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
   padding: 20px 10px 0;
   box-sizing: border-box;
 }
 
-/* 选中后左栏拉满，细节吃掉列表下面剩下的高度 */
-.chart-col-list.has-detail {
+.chart-col-review.has-project-list :deep(.month-review) {
+  flex: 1 1 auto;
+  min-height: 180px;
+  height: auto;
+  max-height: none;
+  margin-bottom: 0;
+}
+
+.chart-col-review.has-project-list :deep(.month-review__body),
+.chart-col-review.has-project-list :deep(.month-review__textarea),
+.chart-col-review.has-project-list :deep(.month-review__placeholder) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+.chart-col-review.has-project-list :deep(.col-projects),
+.chart-col-review.has-project-list :deep(.col-projects.is-uncapped),
+.chart-col-review.has-project-list :deep(.col-projects-main),
+.chart-col-review.has-project-list :deep(.checkin-grid),
+.chart-col-review.has-project-list :deep(.checkin-scroll) {
+  flex: 0 0 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+/* 列表过高时仍可贴底滚动，不把复盘挤没 */
+.chart-col-review.has-project-list :deep(.col-projects) {
+  flex-shrink: 1;
+  max-height: calc(100% - 180px);
+  overflow: hidden;
+}
+
+.chart-col-review.has-project-list :deep(.checkin-scroll) {
+  overflow: auto;
+}
+
+/* 选中后左栏只留复盘，复盘拉满高度 */
+.chart-col-review.has-detail {
   align-self: stretch;
   height: 100%;
   max-height: 100%;
   overflow: hidden;
 }
 
-.chart-col-list.has-detail :deep(.col-projects.is-detail) {
+.chart-col-review.has-detail :deep(.month-review) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+}
+
+.chart-col-review.has-detail :deep(.month-review__body),
+.chart-col-review.has-detail :deep(.month-review__textarea),
+.chart-col-review.has-detail :deep(.month-review__placeholder) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
+/* 编辑区跟细框一起拉满，不被内容高度卡住 */
+.chart-col-review.has-detail :deep(.month-review__textarea) {
+  field-sizing: fixed;
+}
+
+.chart-hlt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chart-col.has-detail :deep(.col-projects.is-detail) {
   flex: 1 1 auto;
   min-height: 160px;
   max-height: none;
@@ -491,21 +516,6 @@ onBeforeUnmount(() => {
   flex: 0 1 auto;
   min-height: 160px;
   max-height: 100%;
-}
-
-/* 三列中列：细节按内容排，超出在栏内滚 */
-.chart-col-mid :deep(.col-projects.is-detail) {
-  flex: 0 1 auto;
-  min-height: 160px;
-  max-height: 100%;
-}
-
-.chart-col-mid :deep(.col-projects.is-uncapped) {
-  flex: 0 0 auto;
-}
-
-.chart-col-mid {
-  overflow: auto;
 }
 
 .chart-col-ledger :deep(.ledger-block) {
@@ -543,31 +553,6 @@ onBeforeUnmount(() => {
   max-height: 100%;
 }
 
-.chart-col-review.has-detail:not(.has-project-list) :deep(.month-review) {
-  flex: 0 1 auto;
-  min-height: 160px;
-  height: auto;
-  max-height: 100%;
-}
-
-.chart-col-review.has-project-list {
-  overflow: auto;
-}
-
-/* 复盘在上、列表在下：写作区按内容排，列表跟在下面 */
-.chart-col-review.has-project-list :deep(.month-review) {
-  flex: 0 1 auto;
-  min-height: 180px;
-  height: auto;
-  max-height: 100%;
-}
-
-.chart-col-review.has-detail :deep(.month-review) {
-  flex: 0 1 auto;
-  min-height: 160px;
-  height: auto;
-  max-height: 100%;
-}
 
 .chart-col :deep(.trend-column) {
   flex: 1 1 auto;
@@ -598,6 +583,7 @@ onBeforeUnmount(() => {
     overflow: visible;
     min-height: auto;
     height: auto;
+    max-width: none;
   }
 
   .chart-col :deep(.col-projects) {
@@ -607,10 +593,10 @@ onBeforeUnmount(() => {
   }
 
   .chart-col :deep(.month-review) {
-    flex: 0 0 280px;
-    height: 280px;
-    max-height: 280px;
-    min-height: 280px;
+    flex: 0 0 560px;
+    height: 560px;
+    max-height: 560px;
+    min-height: 560px;
     margin-left: 12px;
     margin-right: 8px;
     width: auto;

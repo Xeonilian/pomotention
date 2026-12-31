@@ -75,10 +75,15 @@
               :class="`is-${row.cells[idx]}`"
               :style="dotStyle(row, row.cells[idx]!)"
               :title="dotTitle(row, idx)"
-            />
+            >
+              {{ row.cells[idx] === "cancelled" ? "/" : "" }}
+            </span>
           </div>
         </div>
         <template v-if="!stacked">
+          <span class="checkin-name-cell">
+            <span class="checkin-name" :title="row.title">{{ row.title }}</span>
+          </span>
           <span class="checkin-stats">
             <span
               class="stat-pct"
@@ -103,9 +108,6 @@
               <span v-else class="stat-pct-num">{{ pctNum(row) }}</span>
               <span v-if="showPctSign(row)" class="stat-pct-sign">%</span>
             </span>
-          </span>
-          <span class="checkin-name-cell">
-            <span class="checkin-name" :title="row.title">{{ row.title }}</span>
           </span>
         </template>
       </div>
@@ -207,10 +209,7 @@ function commitUntil(row: MonthCheckinRow) {
 
 /** daily / weekly / … / 无周期；默认选中时只留当前行 */
 const visibleRows = computed(() => {
-  const list =
-    props.keepAllRows || props.selectedId == null
-      ? props.rows
-      : props.rows.filter((r) => r.projectId === props.selectedId);
+  const list = props.keepAllRows || props.selectedId == null ? props.rows : props.rows.filter((r) => r.projectId === props.selectedId);
   return [...list].sort((a, b) => {
     const d = rowSortKey(a) - rowSortKey(b);
     if (d !== 0) return d;
@@ -220,7 +219,7 @@ const visibleRows = computed(() => {
 
 const dotLines = computed(() => {
   const n = props.dayIsos.length;
-  // 电脑、手机都一排；手机靠缩小圈宽塞进一行
+  // 电脑一排：当月有几天就几颗，不改原来的颗数
   return [Array.from({ length: n }, (_, i) => i)];
 });
 
@@ -293,6 +292,8 @@ function dotStyle(row: MonthCheckinRow, cell: CheckinCell) {
   if (cell === "done") return { backgroundColor: c, borderColor: c };
   // 周期安排日：用完成实心同色做空心边框
   if (cell === "miss") return { backgroundColor: "transparent", borderColor: c };
+  // 取消：同色空心，/ 跟边框同色
+  if (cell === "cancelled") return { backgroundColor: "transparent", borderColor: c, color: c };
   return undefined;
 }
 
@@ -300,6 +301,7 @@ function cellLabel(cell: CheckinCell): string {
   if (cell === "off") return "非计划日";
   if (cell === "miss") return "计划重复";
   if (cell === "done") return "已做";
+  if (cell === "cancelled") return "已取消";
   return "占位";
 }
 
@@ -311,8 +313,8 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 <style scoped>
 .checkin-grid {
-  /* 点阵略收，给名称留宽；统计固定 */
-  --checkin-dot: 10px;
+  /* 电脑圈比原来大 2px；一排仍是当月全部天数 */
+  --checkin-dot: 12px;
   --checkin-dot-gap: 2px;
   --checkin-dots-w: calc(31 * var(--checkin-dot) + 30 * var(--checkin-dot-gap));
   --checkin-stats-w: 4.5ch;
@@ -336,7 +338,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 }
 
 .checkin-empty {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--color-text-secondary);
   padding: 12px;
 }
@@ -364,8 +366,8 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 .checkin-row {
   display: grid;
-  /* 点阵 → 统计 → 题目 */
-  grid-template-columns: var(--checkin-dots-w) var(--checkin-stats-w) minmax(var(--checkin-name-min), 1fr);
+  /* 点阵 → 题目 → 百分比贴右 */
+  grid-template-columns: var(--checkin-dots-w) minmax(0, 1fr) var(--checkin-stats-w);
   align-items: center;
   column-gap: 4px;
   width: 100%;
@@ -373,7 +375,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   border: none;
   background: transparent;
   /* 左不加 padding，与上方 H 左缘对齐 */
-  padding: 0;
+  padding: 4px 4px;
   line-height: 1.25;
   border-radius: 6px;
   cursor: pointer;
@@ -430,18 +432,19 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 .checkin-grid.is-stacked .checkin-name {
   flex: 1 1 auto;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .checkin-plan-meta {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: 5.5ch 5.5ch 4.5ch 3.5ch;
+  /* 起止 + 百分比；不要多留一列，否则 % 对不齐无周期行 */
+  grid-template-columns: 5.5ch 5.5ch 4.8ch;
   column-gap: 4px;
   align-items: center;
   overflow: visible;
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
 }
@@ -454,18 +457,27 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   white-space: nowrap;
 }
 
+.checkin-plan-meta .checkin-pct,
+.checkin-plain-meta .checkin-pct {
+  width: 4.8ch;
+  justify-content: flex-end;
+}
+
 .checkin-plain-meta {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   flex-shrink: 0;
+  /* 与有周期行同一总宽，% 贴同一右边 */
+  width: calc(5.5ch + 5.5ch + 4.8ch + 8px);
 }
 
 .checkin-plain-count {
   flex-shrink: 0;
   min-width: 2.5ch;
   font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
 }
@@ -559,8 +571,13 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   border-width: 1px;
 }
 
+.checkin-grid.is-mobile .checkin-dot.is-cancelled {
+  font-size: 8px;
+}
+
 .checkin-name-cell {
   min-width: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -570,7 +587,7 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 .checkin-name {
   min-width: 0;
   flex: 1 1 auto;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.25;
   font-weight: 600;
   text-align: left;
@@ -608,7 +625,8 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
 
 .checkin-dot.is-off,
 .checkin-dot.is-blank,
-.checkin-dot.is-miss {
+.checkin-dot.is-miss,
+.checkin-dot.is-cancelled {
   border-color: var(--color-background-dark-dark);
   background: transparent;
 }
@@ -617,8 +635,20 @@ function dotTitle(row: MonthCheckinRow, idx: number): string {
   border-style: solid;
 }
 
+/* 取消：空圈里写 / */
+.checkin-dot.is-cancelled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-background-dark-dark);
+}
+
 .checkin-stats {
   width: var(--checkin-stats-w);
+  justify-self: end;
   display: flex;
   justify-content: flex-end;
   align-items: baseline;

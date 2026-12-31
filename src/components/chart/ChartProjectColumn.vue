@@ -38,14 +38,11 @@
         :month-done-count="selectedLong.monthDoneCount"
         :expected-count="selectedLong.expectedCount"
         :completion-rate="selectedLong.completionRate"
-        :progress="selectedLong.progress"
-        :progress-month="selectedLong.progressMonth"
         :detail-rows="selectedLong.detailRows"
         :selected-activity-id="previewActivityId"
         @close="emit('close')"
         @select-row="emit('select-row', $event)"
         @select-dot="emit('select-dot', $event)"
-        @progress="(pct) => selectedProjectId != null && onProjectProgress(selectedProjectId, pct)"
       />
       <ChartActivityPreview v-if="previewActivityId != null" :activity-id="previewActivityId" />
     </template>
@@ -222,7 +219,7 @@ const selectedLong = computed(() => {
     title: row?.title ?? project.title,
     color,
     dots: selectedYearDots.value,
-    showYearDots: selectedYearDots.value.length > 0 || (!rule && progress != null),
+    showYearDots: selectedYearDots.value.length > 0,
     tagId: project.tagId,
     startIso: rule?.start,
     untilIso: rule?.until ?? undefined,
@@ -230,8 +227,6 @@ const selectedLong = computed(() => {
     monthDoneCount: row?.doneCount ?? 0,
     expectedCount: row?.expectedCount ?? 0,
     completionRate: row?.completionRate ?? (manualPct != null ? manualPct / 100 : null),
-    progress,
-    progressMonth,
     detailRows: buildProjectMonthActivityDetail({
       projectId: id,
       activities: dataStore.activityList,
@@ -498,12 +493,12 @@ defineExpose({ selectedLong, checkinRows, onProjectProgress });
     --checkin-8rows: calc(8 * var(--checkin-row-h) + 4px);
   }
 
-  /* 盖过宽屏 flex:1 / min-height:0，单列时 Review 保持 280px */
+  /* 盖过宽屏 flex:1 / min-height:0，单列时 Review 保持 560px */
   .col-projects.has-month-review :deep(.month-review) {
-    flex: 0 0 280px;
-    height: 280px;
-    max-height: 280px;
-    min-height: 280px;
+    flex: 0 0 560px;
+    height: 560px;
+    max-height: 560px;
+    min-height: 560px;
   }
 }
 </style>

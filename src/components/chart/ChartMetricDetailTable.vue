@@ -1,5 +1,5 @@
 <template>
-  <div class="detail-table-wrap" :class="{ 'is-mobile': isMobile, 'has-table': table.rows.length }">
+  <div class="detail-table-wrap" :class="{ 'is-fill': fillHeight, 'is-mobile': isMobile, 'has-table': table.rows.length }">
     <n-empty v-if="!table.rows.length" description="本月暂无记录" size="small" class="detail-empty" />
     <n-data-table
       v-else
@@ -11,7 +11,8 @@
       :data="data"
       :row-key="rowKey"
       :scroll-x="scrollX"
-      :max-height="detailMaxHeight"
+      :flex-height="fillHeight"
+      :max-height="fillHeight ? undefined : detailMaxHeight"
     />
     <!-- 手机：格子显示不全时点击弹出全文，水平贴屏 -->
     <Teleport to="body">
@@ -33,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, onUnmounted, ref, watch, type CSSProperties } from "vue";
+import { computed, h, onBeforeUnmount, onMounted, onUnmounted, ref, watch, type CSSProperties } from "vue";
 import { NDataTable, NEllipsis, NEmpty } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 import type { MetricDetailTable } from "@/services/chart/monthMetricDetailRows";
@@ -44,14 +45,41 @@ const props = defineProps<{
 }>();
 
 const { isMobile } = useDevice();
+/** 与 ChartView 两栏同一断点：宽屏父级有确定高度，表体铺满剩余空间 */
+const STACK_MQ = "(max-width: 900px)";
+const stacked = ref(typeof window !== "undefined" && window.matchMedia(STACK_MQ).matches);
+const fillHeight = computed(() => !stacked.value);
+
+let stackMq: MediaQueryList | null = null;
+
+function onStackMqChange() {
+  stacked.value = stackMq?.matches ?? false;
+}
+
+onMounted(() => {
+  stackMq = window.matchMedia(STACK_MQ);
+  stacked.value = stackMq.matches;
+  stackMq.addEventListener("change", onStackMqChange);
+});
+
+onBeforeUnmount(() => {
+  stackMq?.removeEventListener("change", onStackMqChange);
+  stackMq = null;
+});
 
 type Row = { id: string } & Record<string, string>;
 
-/** 日期/时间 32；最窄 26；中等 64；项目固定 72；任务吃剩余宽 */
+/** 日期/时间 36；电脑数值列加宽并居中；中等 64；项目固定 72；任务吃剩余宽 */
 const COL_DATE_TIME = 36;
 const COL_NARROW = 26;
+/** 手机打扰：类 / 长 略宽于窄列，单字表头和数字能居中放下 */
+const COL_INTERRUPT_MOBILE = 32;
+/** 手机睡眠时长：表头「时长h」和 8.5 这类小数能放下 */
+const COL_SLEEP_HOURS_MOBILE = 44;
+const COL_NARROW_DESKTOP = 44;
 const COL_MEDIUM = 64;
 const COL_PROJECT = 72;
+const COL_PROJECT_DESKTOP = 108;
 
 const DATE_TIME = new Set(["date", "time", "startTime", "endTime", "kind", "course"]);
 const NARROW = new Set(["count", "est", "value", "mins", "hours", "src", "hunger", "satiety", "energy", "type"]);
@@ -64,11 +92,18 @@ function isFlexCol(key: string): boolean {
 
 function colWidth(key: string): number | undefined {
   if (isFlexCol(key)) return undefined;
-  if (key === "project" || key === "activity") return COL_PROJECT;
+  if (key === "project" || key === "activity") return stacked.value ? COL_PROJECT : COL_PROJECT_DESKTOP;
   if (DATE_TIME.has(key)) return COL_DATE_TIME;
-  if (NARROW.has(key)) return COL_NARROW;
+  if (isMobile.value && (key === "type" || key === "mins")) return COL_INTERRUPT_MOBILE;
+  if (isMobile.value && key === "hours") return COL_SLEEP_HOURS_MOBILE;
+  if (NARROW.has(key)) return isMobile.value ? COL_NARROW : COL_NARROW_DESKTOP;
   if (MEDIUM.has(key)) return COL_MEDIUM;
   return COL_MEDIUM;
+}
+
+/** 电脑上数值列与表头一起居中 */
+function isValueCol(key: string): boolean {
+  return NARROW.has(key) || key === "ml";
 }
 
 /** 桌面 ellipsis popover：限制宽度，长文换行 */
@@ -126,23 +161,58 @@ function renderCell(row: Row, key: string, mobile: boolean) {
 
 const columns = computed<DataTableColumns<Row>>(() => {
   const mobile = isMobile.value;
+  const lastKey = props.table.columns[props.table.columns.length - 1]?.key;
   return props.table.columns.map((col) => {
     const width = colWidth(col.key);
+    // 表头：最后一列靠左，其余居中
+    const headCenter = col.key !== lastKey;
+    const headAlign = headCenter ? "center" : "left";
+    const headClass = headCenter ? "is-head-center" : undefined;
     // 任务/内容/备注列不写死宽，吃剩余；其余列宽=最小=最大，避免被重新分配
     if (isFlexCol(col.key)) {
       return {
         title: col.label,
         key: col.key,
         minWidth: COL_MEDIUM,
+        titleAlign: headAlign,
+        className: headClass,
         render: (row: Row) => renderCell(row, col.key, mobile),
       };
     }
+    // 手机窄列表头收成单字；🍅/估/类/长/悦/精/喝水种类/吃饭饿饱/睡眠与活动精 居中
+    const title =
+      mobile && col.key === "est"
+        ? "估"
+        : mobile && col.key === "type"
+          ? "类"
+          : mobile && col.key === "mins"
+            ? "长"
+            : mobile && props.table.kind === "reward" && col.key === "value"
+              ? "悦"
+              : mobile && props.table.kind === "energy" && col.key === "value"
+                ? "精"
+                : mobile && (props.table.kind === "sleep" || props.table.kind === "activity") && col.key === "energy"
+                  ? "精"
+                  : col.label;
+    const pomoPair = col.key === "count" || col.key === "est";
+    const interruptPair = col.key === "type" || col.key === "mins";
+    const moodValue = (props.table.kind === "reward" || props.table.kind === "energy") && col.key === "value";
+    const drinkKind = props.table.kind === "drink" && col.key === "kind";
+    const eatScore = props.table.kind === "eat" && (col.key === "hunger" || col.key === "satiety");
+    const lifeEnergy = (props.table.kind === "sleep" || props.table.kind === "activity") && col.key === "energy";
+    const centerValue =
+      (!mobile && isValueCol(col.key)) ||
+      (mobile && (pomoPair || interruptPair || moodValue || drinkKind || eatScore || lifeEnergy));
+    const className = [headClass, centerValue ? "is-value" : ""].filter(Boolean).join(" ") || undefined;
     return {
-      title: col.label,
+      title,
       key: col.key,
       width,
       minWidth: width,
       maxWidth: width,
+      titleAlign: headAlign,
+      align: centerValue ? "center" : undefined,
+      className,
       render: (row: Row) => renderCell(row, col.key, mobile),
     };
   });
@@ -157,7 +227,7 @@ const data = computed<Row[]>(() =>
 
 const scrollX = computed(() => props.table.columns.reduce((sum, col) => sum + (colWidth(col.key) ?? COL_MEDIUM), 8));
 
-/** 不用 flex-height：父级常为 display:contents / 高度不定，会压成空白 */
+/** 堆叠时父级高度不定，仍按 280 封顶，避免 flex-height 把表体压成 0 */
 const detailMaxHeight = 280;
 
 function rowKey(row: Row) {
@@ -182,6 +252,11 @@ onUnmounted(() => closeMobilePopover());
   box-sizing: border-box;
 }
 
+.detail-table-wrap.is-fill {
+  min-height: 0;
+  height: 100%;
+}
+
 .detail-empty {
   margin: auto;
   padding: 12px;
@@ -198,6 +273,11 @@ onUnmounted(() => closeMobilePopover());
   flex: 0 1 auto;
   min-height: 0;
   font-size: 12px;
+}
+
+.detail-table-wrap.is-fill .detail-table {
+  flex: 1 1 auto;
+  height: 100%;
 }
 
 .detail-table :deep(table) {
@@ -233,6 +313,44 @@ onUnmounted(() => closeMobilePopover());
   overflow: visible;
   text-overflow: clip;
   white-space: nowrap;
+}
+
+/* 表头：除最后一列外全部居中 */
+.detail-table :deep(.n-data-table-th.is-head-center),
+.detail-table :deep(.n-data-table-th.is-head-center .n-data-table-th__title-wrapper) {
+  text-align: center;
+  justify-content: center;
+  width: 100%;
+}
+
+/* 电脑数值列：够宽、不换行、与表头居中 */
+.detail-table-wrap:not(.is-mobile) :deep(.n-data-table-th.is-value),
+.detail-table-wrap:not(.is-mobile) :deep(.n-data-table-td.is-value) {
+  text-align: center;
+  white-space: nowrap;
+  padding-left: 3px !important;
+  padding-right: 3px !important;
+}
+
+.detail-table-wrap:not(.is-mobile) :deep(.n-data-table-th.is-value .n-data-table-th__title-wrapper) {
+  justify-content: center;
+  width: 100%;
+}
+
+/* 手机短列：🍅 / 估 / 类 / 长 / 悦 / 精 / 喝水种类 / 饿 / 饱 / 睡眠与活动精 一起居中 */
+.detail-table-wrap.is-mobile :deep(.n-data-table-th.is-value),
+.detail-table-wrap.is-mobile :deep(.n-data-table-td.is-value) {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.detail-table-wrap.is-mobile :deep(.n-data-table-th.is-value .n-data-table-th__title-wrapper) {
+  justify-content: center;
+  width: 100%;
+}
+
+.detail-table-wrap.is-mobile :deep(.n-data-table-td.is-value .detail-ellipsis-hit) {
+  text-align: center;
 }
 
 /* 手机明细仍可内滑，条隐藏；各指标同一套 */
