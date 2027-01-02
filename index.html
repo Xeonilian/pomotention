@@ -89,27 +89,6 @@
         text-decoration: underline;
         text-underline-offset: 3px;
       }
-      .pwa-boot__retry {
-        display: none;
-        margin-top: 4px;
-        border: 1px solid #1a1a1a;
-        background: #1a1a1a;
-        color: #ffffff;
-        font: inherit;
-        font-size: 14px;
-        line-height: 1.4;
-        padding: 10px 18px;
-        border-radius: 8px;
-        cursor: pointer;
-        -webkit-tap-highlight-color: transparent;
-      }
-      .pwa-boot__retry.is-visible {
-        display: inline-block;
-      }
-      .pwa-boot__retry:disabled {
-        opacity: 0.55;
-        cursor: default;
-      }
     </style>
   </head>
 
@@ -119,7 +98,6 @@
         <img src="/icon-192.png" alt="" class="pwa-boot__icon" width="96" height="96" />
         <span class="pwa-boot__name">Pomotention</span>
         <span id="pwa-boot-status" class="pwa-boot__status">Starting…</span>
-        <button id="pwa-boot-retry" type="button" class="pwa-boot__retry">Refresh</button>
       </div>
     </div>
     <div id="app" style="height: 100%"></div>
@@ -127,7 +105,6 @@
       (function () {
         var boot = document.getElementById("pwa-boot");
         var statusEl = document.getElementById("pwa-boot-status");
-        var retryBtn = document.getElementById("pwa-boot-retry");
         if (!boot || !statusEl) return;
 
         // 仅「本会话故意为升级刷新」才显示 Updating；其余首次/冷启动统一 Starting…
@@ -143,6 +120,7 @@
             localStorage.removeItem("pwa-updating");
           }
         } catch (e) {}
+        var waitingForUpdate = false;
 
         // 浏览器 / PWA 一律先盖启动屏，避免主包未到时纯白；shell-ready 后再撤
         boot.classList.add("is-visible");
@@ -153,7 +131,6 @@
         var hadControllerOnLoad = "serviceWorker" in navigator && !!navigator.serviceWorker.controller;
         // 细阶段只给调试时间线；启动屏收成 Starting / Updating / Syncing / Preparing
         var phaseId = "";
-        var slowHint = "";
         var skipSyncRequested = false;
 
         function isSyncPhase(id) {
@@ -161,6 +138,7 @@
         }
 
         function uiPhaseLabel() {
+          if (waitingForUpdate) return "Updating…";
           if (skipSyncRequested) return "Preparing…";
           if (isSyncPhase(phaseId)) return "Syncing…";
           if (phaseId === "nav-home" || phaseId === "warm-home" || phaseId === "shell-ready") {
@@ -169,9 +147,8 @@
           return updating ? "Updating…" : "Starting…";
         }
 
-        function formatPhaseStatus() {
-          var base = uiPhaseLabel();
-          return slowHint ? base + " · " + slowHint : base;
+        function canSkipUpdate() {
+          return waitingForUpdate && !shellReady;
         }
 
         function canSkipSync() {
@@ -179,8 +156,8 @@
         }
 
         function paintStatus() {
-          statusEl.textContent = formatPhaseStatus();
-          var skippable = canSkipSync();
+          statusEl.textContent = uiPhaseLabel();
+          var skippable = canSkipUpdate() || canSkipSync();
           statusEl.classList.toggle("is-skippable", skippable);
           if (skippable) {
             statusEl.setAttribute("role", "button");
@@ -189,19 +166,6 @@
             statusEl.removeAttribute("role");
             statusEl.removeAttribute("tabindex");
           }
-          if (!boot.classList.contains("is-visible")) {
-            boot.classList.add("is-visible");
-          }
-        }
-
-        function setStatus(text) {
-          // 已有阶段时只记慢提示，不盖掉当前那句
-          if (phaseId) {
-            slowHint = text;
-            paintStatus();
-            return;
-          }
-          statusEl.textContent = text;
           if (!boot.classList.contains("is-visible")) {
             boot.classList.add("is-visible");
           }
@@ -219,31 +183,57 @@
           paintStatus();
         }
 
+        function requestSkipUpdate() {
+          if (!canSkipUpdate()) return;
+          waitingForUpdate = false;
+          updating = false;
+          try {
+            window.dispatchEvent(new CustomEvent("pwa-boot-skip-update"));
+          } catch (e) {}
+          paintStatus();
+        }
+
         function onBootPhase(ev) {
           var detail = (ev && ev.detail) || {};
           var nextId = detail.id != null ? String(detail.id) : "";
           if (!nextId) return;
           if (nextId !== phaseId) {
             phaseId = nextId;
-            slowHint = "";
           }
           paintStatus();
         }
 
         window.addEventListener("pomo-boot-phase", onBootPhase);
+        window.addEventListener("pwa-boot-show-updating", function () {
+          waitingForUpdate = true;
+          updating = true;
+          paintStatus();
+        });
+        window.addEventListener("pwa-boot-hide-updating", function () {
+          waitingForUpdate = false;
+          updating = false;
+          paintStatus();
+        });
         statusEl.addEventListener("click", function (ev) {
           ev.preventDefault();
+          if (canSkipUpdate()) {
+            requestSkipUpdate();
+            return;
+          }
           requestSkipSync();
         });
         statusEl.addEventListener("keydown", function (ev) {
           if (ev.key !== "Enter" && ev.key !== " ") return;
           ev.preventDefault();
+          if (canSkipUpdate()) {
+            requestSkipUpdate();
+            return;
+          }
           requestSkipSync();
         });
 
         function hideBoot() {
           shellReady = true;
-          if (retryBtn) retryBtn.classList.remove("is-visible");
           if (!boot.classList.contains("is-visible")) return;
           boot.classList.add("is-hiding");
           window.setTimeout(function () {
@@ -258,20 +248,6 @@
 
         window.addEventListener("pwa-shell-ready", hideBoot);
 
-        // 普通冷启动：20s / 30s 出 Refresh。刚更新那次更慢：催等待、60s 再出 Refresh
-        window.setTimeout(function () {
-          if (shellReady) return;
-          setStatus(updating ? "Still preparing…" : "Still loading…");
-        }, 20000);
-        window.setTimeout(
-          function () {
-            if (shellReady) return;
-            setStatus(updating ? "Still preparing — try Refresh if stuck" : "Taking a while — try Refresh");
-            if (retryBtn) retryBtn.classList.add("is-visible");
-          },
-          updating ? 60000 : 30000,
-        );
-
         function markUpdating() {
           try {
             localStorage.setItem("pwa-updating", "1");
@@ -282,7 +258,9 @@
           // SW 未接管时不跳，避免掉进浏览器连接错误页
           if (!("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return;
           markUpdating();
-          setStatus("Updating…");
+          waitingForUpdate = true;
+          updating = true;
+          paintStatus();
           var url = window.location.href.split("#")[0];
           url = url.replace(/([?&])pwa_recover=\d+/g, "$1").replace(/[?&]$/, "");
           url += (url.indexOf("?") >= 0 ? "&" : "?") + "pwa_recover=" + Date.now();
@@ -301,31 +279,7 @@
           hardReload();
         }
 
-        // 普通刷新（等同 F5）：不删 Cache、不卸 SW；先改文案再 reload，避免像没点到
-        function softReload() {
-          setStatus("Refreshing…");
-          if (retryBtn) {
-            retryBtn.disabled = true;
-            retryBtn.textContent = "Refreshing…";
-          }
-          window.setTimeout(function () {
-            try {
-              window.location.reload();
-            } catch (e) {
-              try {
-                window.location.href = window.location.href.split("#")[0];
-              } catch (e2) {}
-            }
-          }, 50);
-        }
-
-        if (retryBtn) {
-          retryBtn.addEventListener("click", function (ev) {
-            ev.preventDefault();
-            if (retryBtn.disabled) return;
-            softReload();
-          });
-        }
+        paintStatus();
 
         // 不在此处 register SW：等首页就绪后由 usePwaUpdate 注册，避免与首次加载抢网
         if ("serviceWorker" in navigator) {

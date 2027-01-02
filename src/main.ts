@@ -16,6 +16,7 @@ import {
   capturePwaBootAssetFingerprint,
   persistPwaBootAssetFingerprint,
 } from "@/composables/platform/requestPwaAppRefresh";
+import { waitForBootPwaUpdateGate } from "@/composables/platform/bootPwaUpdateGate";
 
 bootPhase("main", "加载主程序");
 bootMark("main-entry");
@@ -59,21 +60,32 @@ import "./styles/markdown-reader-themes.css";
 
 app.use(pinia);
 persistPwaBootAssetFingerprint();
-app.use(router);
-app.directive("stamp-field", vStampField);
-bootPhase("mount", "挂载界面");
-bootMark("before-mount");
-app.mount("#app");
-bootMark("after-mount");
-// 墙钟校准放到首帧绘制之后，避免阻塞首屏；双 rAF 确保在浏览器完成首次 paint 之后再跑
-requestAnimationFrame(() => {
+
+async function mountApp() {
+  // 发现新部署时先停在 Updating：不点则等整包，点了再挂旧版
+  try {
+    await waitForBootPwaUpdateGate();
+  } catch (err) {
+    console.warn("[PWA] boot update gate failed:", err);
+  }
+  app.use(router);
+  app.directive("stamp-field", vStampField);
+  bootPhase("mount", "挂载界面");
+  bootMark("before-mount");
+  app.mount("#app");
+  bootMark("after-mount");
+  // 墙钟校准放到首帧绘制之后，避免阻塞首屏；双 rAF 确保在浏览器完成首次 paint 之后再跑
   requestAnimationFrame(() => {
-    bootMark("reconcile");
-    useTimerStore().reconcilePhaseFromWallClock();
-    // 从帮助整页返回：计时已 hydrate，但 HTML 白噪音需补起（pageshow 常早于监听注册）
-    void resumeSharedAudioAfterForegroundAsync();
+    requestAnimationFrame(() => {
+      bootMark("reconcile");
+      useTimerStore().reconcilePhaseFromWallClock();
+      // 从帮助整页返回：计时已 hydrate，但 HTML 白噪音需补起（pageshow 常早于监听注册）
+      void resumeSharedAudioAfterForegroundAsync();
+    });
   });
-});
+}
+
+void mountApp();
 // PWA Service Worker 注册与更新提示见 PwaUpdateNotifier.vue（避免重复注册）
 
 if (isTauri()) {

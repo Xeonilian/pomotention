@@ -14,7 +14,7 @@
 | **主题**   | Chart 细节 |
 | **分支**   | `dev` |
 | **更新**   | 2026-12-31 |
-| **停在哪** | 合完 [#159](https://github.com/Xeonilian/pomotention/pull/159) 后继续改 Chart 细节。 |
+| **停在哪** | Chart 细节未改完。开机更新：Updating 可跳过进旧版；探测 4 秒失败即放行；整包含进首页 chunk。待生产手测 Updating。 |
 
 ---
 

@@ -42,6 +42,39 @@ function extractAssetPaths(html: string, origin: string): string[] {
   return Array.from(paths);
 }
 
+function resolveJsAssetPath(fromPath: string, spec: string): string | null {
+  if (!/\.(?:js|css)$/i.test(spec)) return null;
+  if (spec.startsWith("/assets/")) return spec.split("?")[0] ?? spec;
+  if (spec.startsWith("assets/")) return `/${spec.split("?")[0]}`;
+  if (spec.startsWith("./") || spec.startsWith("../")) {
+    try {
+      return new URL(spec, `https://local.invalid${fromPath}`).pathname;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** 从已下载的 JS 里抽出同目录 hashed chunk（含动态 import / mapDeps） */
+function extractJsAssetPaths(jsText: string, fromPath: string): string[] {
+  const paths: string[] = [];
+  const seen = new Set<string>();
+  const re = /["']((?:\.\.?\/|\/)?(?:assets\/)?[^"']+\.(?:js|css))["']/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(jsText))) {
+    const resolved = resolveJsAssetPath(fromPath, match[1] ?? "");
+    if (!resolved || !resolved.startsWith("/assets/") || seen.has(resolved)) continue;
+    seen.add(resolved);
+    paths.push(resolved);
+  }
+  return paths;
+}
+
+function isHomeBootSeedPath(path: string): boolean {
+  return /\/(?:MainLayout|HomeView)-[^/]+\.(?:js|css)$/i.test(path);
+}
+
 /** Vite 产物指纹：index 里 /assets/ 路径排序拼接；不看 package 版本号 */
 function assetFingerprint(html: string, origin: string): string {
   return extractAssetPaths(html, origin).slice().sort().join("|");
@@ -152,6 +185,45 @@ async function resolveLiveCacheName(): Promise<string> {
   return "pomotention-cache-v15";
 }
 
+/** 从入口 JS 找到 MainLayout / HomeView，再顺着依赖把进首页要用的包写入暂存 */
+async function stageHomeBootAssets(
+  staging: Cache,
+  origin: string,
+  entryPaths: string[],
+  jsTextByPath: Map<string, string>,
+): Promise<void> {
+  const entrySet = new Set(entryPaths);
+  const queued = new Set<string>();
+  const queue: string[] = [];
+
+  const enqueue = (path: string) => {
+    if (!path || entrySet.has(path) || queued.has(path)) return;
+    queued.add(path);
+    queue.push(path);
+  };
+
+  for (const path of entryPaths) {
+    const text = jsTextByPath.get(path);
+    if (!text) continue;
+    for (const ref of extractJsAssetPaths(text, path)) {
+      if (isHomeBootSeedPath(ref)) enqueue(ref);
+    }
+  }
+
+  while (queue.length) {
+    const path = queue.shift();
+    if (!path) break;
+    const res = await fetchNoStore(`${origin}${path}`, REFRESH_FILE_TIMEOUT_MS);
+    if (!isRefreshOk(res, path)) {
+      throw new Error(`home asset ${path} not ok (${res.status})`);
+    }
+    const text = /\.m?js$/i.test(path) ? await res.clone().text() : "";
+    await staging.put(path, res);
+    if (!text) continue;
+    for (const ref of extractJsAssetPaths(text, path)) enqueue(ref);
+  }
+}
+
 /** 页面侧同一套：暂存拉齐 → 写入现网 cache；不依赖 SW 消息 */
 async function refreshViaCaches(): Promise<PwaAppRefreshResult> {
   if (typeof caches === "undefined") {
@@ -196,13 +268,17 @@ async function refreshViaCaches(): Promise<PwaAppRefreshResult> {
       }
       throw new Error("no /assets/ entries in index.html");
     }
+    const jsTextByPath = new Map<string, string>();
     for (const path of assetPaths) {
       const res = await fetchNoStore(`${origin}${path}`, REFRESH_FILE_TIMEOUT_MS);
       if (!isRefreshOk(res, path)) {
         throw new Error(`asset ${path} not ok (${res.status})`);
       }
+      if (/\.m?js$/i.test(path)) jsTextByPath.set(path, await res.clone().text());
       await staging.put(path, res);
     }
+    // 入口之外还要拉进首页：MainLayout / HomeView 及其依赖，避免重载后再卡启动屏
+    await stageHomeBootAssets(staging, origin, assetPaths, jsTextByPath);
 
     const live = await caches.open(await resolveLiveCacheName());
     const staged = await staging.keys();
@@ -284,8 +360,8 @@ async function rememberFingerprintFromRemoteIndex(): Promise<void> {
  * 不调用 reg.update / SKIP_WAITING。
  * 先比线上与 settings 里「正在用」指纹；相同则 upToDate，不整包拉、不刷新。
  */
-export async function requestPwaAppRefresh(): Promise<PwaAppRefreshResult> {
-  if (await probeAlreadyUpToDate()) {
+export async function requestPwaAppRefresh(options?: { skipUpToDateProbe?: boolean }): Promise<PwaAppRefreshResult> {
+  if (!options?.skipUpToDateProbe && (await probeAlreadyUpToDate())) {
     return { ok: true, upToDate: true };
   }
   if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {

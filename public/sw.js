@@ -4,7 +4,8 @@
 // v14: /sounds/ Range 从整文件缓存切片，避免媒体双轨分段重复上网
 // v15: /assets/ 禁 HTML 入缓存；命中缓存时拒 text/html，保留 SWR（弱网仍用旧包）
 // 本文件可增 REFRESH_APP，但勿轻易改 CACHE_VERSION：换代会删旧包，弱网易空窗
-// 策略（不升 CACHE_VERSION）：普通 navigate 改回「有壳先出本地 + 后台刷新」；文档失败不回空 503
+// 策略（不升 CACHE_VERSION）：普通 navigate 有壳先出本地；不在后台只写新 HTML
+// 整包更新走 REFRESH_APP：HTML、入口 /assets/、进首页 chunk 一起就绪后再切换
 const CACHE_VERSION = "v15";
 const CACHE_NAME = `pomotention-cache-${CACHE_VERSION}`;
 
@@ -46,13 +47,15 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      // 只缓存壳，失败跳过；不在此拉取 /assets 清单
+      // 只补缺失的壳，不覆盖已有 HTML，避免新壳配旧包；不在此拉取 /assets 清单
       await Promise.all(
-        APP_SHELL.map((url) =>
-          addWithTimeout(cache, url, FILE_TIMEOUT_MS).catch((err) => {
+        APP_SHELL.map(async (url) => {
+          const hit = await cache.match(url);
+          if (hit) return;
+          await addWithTimeout(cache, url, FILE_TIMEOUT_MS).catch((err) => {
             console.warn("[Service Worker] shell precache skipped:", url, err);
-          }),
-        ),
+          });
+        }),
       );
       await self.skipWaiting();
     })(),
@@ -130,6 +133,78 @@ function fetchNetworkNoStore(url, timeoutMs) {
         reject(err);
       });
   });
+}
+
+function resolveJsAssetPath(fromPath, spec) {
+  if (!/\.(?:js|css)$/i.test(spec)) return null;
+  if (spec.indexOf("/assets/") === 0) return spec.split("?")[0];
+  if (spec.indexOf("assets/") === 0) return "/" + spec.split("?")[0];
+  if (spec.indexOf("./") === 0 || spec.indexOf("../") === 0) {
+    try {
+      return new URL(spec, "https://local.invalid" + fromPath).pathname;
+    } catch (err) {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** 从已下载的 JS 抽出 hashed chunk（含动态 import / mapDeps） */
+function extractJsAssetPaths(jsText, fromPath) {
+  const paths = [];
+  const seen = {};
+  const re = /["']((?:\.\.?\/|\/)?(?:assets\/)?[^"']+\.(?:js|css))["']/g;
+  let match;
+  while ((match = re.exec(jsText))) {
+    const resolved = resolveJsAssetPath(fromPath, match[1] || "");
+    if (!resolved || resolved.indexOf("/assets/") !== 0 || seen[resolved]) continue;
+    seen[resolved] = true;
+    paths.push(resolved);
+  }
+  return paths;
+}
+
+function isHomeBootSeedPath(path) {
+  return /\/(?:MainLayout|HomeView)-[^/]+\.(?:js|css)$/i.test(path);
+}
+
+/** 从入口 JS 找到 MainLayout / HomeView，再顺着依赖把进首页要用的包写入暂存 */
+async function stageHomeBootAssets(staging, origin, entryPaths, jsTextByPath) {
+  const entrySet = {};
+  for (let i = 0; i < entryPaths.length; i++) entrySet[entryPaths[i]] = true;
+  const queued = {};
+  const queue = [];
+
+  function enqueue(path) {
+    if (!path || entrySet[path] || queued[path]) return;
+    queued[path] = true;
+    queue.push(path);
+  }
+
+  for (let i = 0; i < entryPaths.length; i++) {
+    const path = entryPaths[i];
+    const text = jsTextByPath[path];
+    if (!text) continue;
+    const refs = extractJsAssetPaths(text, path);
+    for (let j = 0; j < refs.length; j++) {
+      if (isHomeBootSeedPath(refs[j])) enqueue(refs[j]);
+    }
+  }
+
+  while (queue.length) {
+    const path = queue.shift();
+    const res = await fetchNetworkNoStore(new URL(path, origin).href, REFRESH_FILE_TIMEOUT_MS);
+    const req = new Request(path);
+    if (!isRefreshCacheable(req, res)) {
+      throw new Error("home asset " + path + " not cacheable (" + res.status + ")");
+    }
+    let text = null;
+    if (/\.m?js$/i.test(path)) text = await res.clone().text();
+    await staging.put(req, res);
+    if (!text) continue;
+    const refs = extractJsAssetPaths(text, path);
+    for (let j = 0; j < refs.length; j++) enqueue(refs[j]);
+  }
 }
 
 /** 从 index.html 抽出同域 /assets/ 入口 */
@@ -223,14 +298,18 @@ async function handleRefreshApp(port, force) {
     if (assetPaths.length === 0) {
       throw new Error("no /assets/ entries in index.html");
     }
+    const jsTextByPath = {};
     for (const path of assetPaths) {
       const res = await fetchNetworkNoStore(new URL(path, origin).href, REFRESH_FILE_TIMEOUT_MS);
       const req = new Request(path);
       if (!isRefreshCacheable(req, res)) {
         throw new Error(`asset ${path} not cacheable (${res.status})`);
       }
+      if (/\.m?js$/i.test(path)) jsTextByPath[path] = await res.clone().text();
       await staging.put(req, res);
     }
+    // 入口之外还要拉进首页 chunk，避免重载后再卡启动屏
+    await stageHomeBootAssets(staging, origin, assetPaths, jsTextByPath);
 
     const live = await caches.open(CACHE_NAME);
     const staged = await staging.keys();
@@ -378,22 +457,10 @@ async function navigateNetworkFirst(request) {
   return navigateOfflineFallbackHtml();
 }
 
-/** 有壳先出本地（不挡离线软刷新），后台再尝试更新壳；无壳才等网 */
+/** 有壳先出本地；不在后台只写新 HTML。整包更新由页面 REFRESH_APP 完成 */
 async function navigateShellFirst(request) {
   const cached = (await matchAppShellHtml()) || (await caches.match(request));
-  if (cached) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), NAVIGATE_NETWORK_MS);
-    fetch(request, { signal: controller.signal })
-      .then((response) => {
-        clearTimeout(timer);
-        if (response && response.ok) return putAppShellHtml(response);
-      })
-      .catch(() => {
-        clearTimeout(timer);
-      });
-    return cached;
-  }
+  if (cached) return cached;
   return navigateNetworkFirst(request);
 }
 
